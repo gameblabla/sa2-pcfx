@@ -1,0 +1,105 @@
+#include <pcfx/types.h>
+#include <pcfx/king.h>
+#include <pcfx/tetsu.h>
+#include "input.h"
+#include "wait_frame.h"
+#include "world.h"
+#include "actors.h"
+static Player player;
+
+volatile unsigned fields, errors, held, pressed;
+volatile struct { unsigned tick; Controls state; } pad_trace[32];
+volatile unsigned pad_count;
+
+static void put(unsigned address, unsigned value)
+{
+    king_set_kram_write(address, 1);
+    king_kram_write(value);
+}
+
+static void upload(unsigned addr, const u16 *data, unsigned bytes)
+{
+    king_set_kram_write(addr, 1);
+    for (unsigned i = 0; i < bytes/2; i++)
+        king_kram_write(data[i]);
+}
+
+static void display(void)
+{
+    static u16 code[] = {
+        KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
+        KING_CODE_BG2_BATCG_0, KING_CODE_BG2_BATCG_1,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_BG2_BAT_0,
+        KING_CODE_BG0_BATCG_0, KING_CODE_BG0_BATCG_1,
+        KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_BG3_BAT_0
+    };
+    const king_bg layers[] = {KING_BG0, KING_BG1, KING_BG2, KING_BG3};
+    const unsigned bat[] = {0x20000, 0, 4096, 0x21000};
+    const unsigned cg[] = {0x22000, 0x2000, 0x2000, 0x2a000};
+    king_init();
+    king_set_kram_mode(1);
+    king_set_kram_pages(1,0,0,1);
+    king_disable_microprogram();
+    for (unsigned i=0; i<4; i++)
+        put(((i&2)<<30) | ((i&1)<<17), 0x5310+i);
+    for (unsigned i=0; i<4; i++) {
+        king_set_kram_read(((i&2)<<30) | ((i&1)<<17), 1);
+        if (king_kram_read() != 0x5310+i) errors |= 1<<i;
+    }
+    tetsu_init();
+    init_actors();
+    tetsu_set_priorities(6,4,2,5,3,1,7);
+    tetsu_set_king_palette(0,0,0,0);
+    for (int i=0; i<256; i++) tetsu_set_palette(i, colors[i]);
+    upload(cg[1], terrain, sizeof terrain);
+    upload(cg[3], scenery, sizeof scenery);
+    upload(cg[0], cloud_tiles, sizeof cloud_tiles);
+    for (int i=0; i<4096; i++) {
+        put(bat[0]+i, cloud_map[(i/64%30)*32+(i&31)]);
+        put(bat[3]+i, sky[(i/64%30)*32+(i&31)]);
+    }
+    for (int i=0; i<4; i++) {
+        king_set_bg_size(layers[i],KING_BGSIZE_512,KING_BGSIZE_512,0,0);
+        king_set_bat_cg_addr(layers[i],bat[i]>>10,cg[i]>>10);
+        king_set_scroll(layers[i],0,0);
+    }
+    int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
+    king_set_bg_mode(mode,mode,mode,mode);
+    king_set_bg_prio(2,4,3,1,0);
+    king_write_microprogram(code,0,16);
+    king_enable_microprogram();
+    tetsu_set_video_mode(TETSU_LINES_262,0,TETSU_DOTCLOCK_5MHz,
+                         TETSU_COLORS_256,TETSU_COLORS_16,0,1,1,1,1,1,0);
+}
+
+int main(void)
+{
+    Controls state = { .y = 535 };
+    display();
+    restart(&player);
+    int camera = 0;
+    contrlr_pad_init(0);
+    for (;;) {
+        read_controls(&state, contrlr_pad_read(0));
+        if (state.pressed & KEY_SELECT) camera ^= 1;
+        if (camera) pan(&state, MAX_X, MAX_Y);
+        else simulate(&player, &state);
+        held = state.held;
+        pressed = state.pressed;
+        if ((state.pressed || state.released) && pad_count < 32) {
+            pad_trace[pad_count].tick = fields;
+            pad_trace[pad_count].state = state;
+            pad_count++;
+        }
+        int x = state.x, y = state.y;
+        update(x,y);
+        game_screen_wait_frame();
+        draw(&player, &state, camera);
+        king_set_scroll(KING_BG1,x&511,y&511);
+        king_set_scroll(KING_BG2,x&511,y&511);
+        king_set_scroll(KING_BG0,x>>6,y>>9);
+        king_set_scroll(KING_BG3,(x>>4)&511,0);
+        fields++;
+    }
+}

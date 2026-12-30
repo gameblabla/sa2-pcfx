@@ -1,0 +1,51 @@
+"""Check the headless RAM capture against addresses from this build."""
+import sys
+from pathlib import Path
+from struct import unpack_from
+
+replay = sys.argv[1:] == ['pad']
+mode = sys.argv[1] if len(sys.argv) > 1 else 'test'
+ram = Path(f'build/{mode}.ram').read_bytes()
+addresses = {}
+for line in Path('build/sa2fx.map').read_text().splitlines():
+    parts = line.split()
+    if parts and parts[-1] in ('_fields', '_errors', '_pad_count', '_pad_trace', '_player'):
+        addresses[parts[-1]] = int(parts[0], 16)
+
+
+def word(name):
+    return unpack_from('<I', ram, addresses[name])[0]
+
+
+print('fields', word('_fields'), 'KRAM errors', word('_errors'))
+assert word('_fields') > 60 and word('_errors') == 0
+
+if replay:
+    # Relative tick, held, pressed, released, camera x/y, pause.
+    expected = [
+        (-4, 4, 4, 0, 0, 535, 0),
+        (-2, 0, 0, 4, 0, 535, 0),
+        (0, 16, 16, 0, 4, 535, 0),
+        (4, 17, 1, 0, 40, 535, 0),
+        (28, 24, 8, 1, 592, 535, 1),
+        (32, 32, 32, 24, 592, 535, 1),
+        (36, 40, 8, 0, 588, 535, 0),
+        (40, 128, 128, 40, 576, 539, 0),
+        (44, 0, 0, 128, 576, 551, 0),
+    ]
+    assert word('_pad_count') == len(expected), word('_pad_count')
+    start = word('_pad_trace') + 4
+    for i, wanted in enumerate(expected):
+        tick, *state = unpack_from('<7I', ram, addresses['_pad_trace'] + 28 * i)
+        actual = (tick - start, *state)
+        assert actual == wanted, (i, actual, wanted)
+    print('All nine controller transitions matched')
+
+if mode == 'play':
+    assert word('_pad_count') == 4
+    trace = [unpack_from('<7I', ram, addresses['_pad_trace'] + 28*i) for i in range(4)]
+    assert [t[1] for t in trace] == [16, 0, 1, 0]
+    assert trace[3][5] < trace[2][5] - 80, trace
+    x, feet, vx, vy, grounded, left, ticks, count = unpack_from('<8i', ram, addresses['_player'])
+    print('player', x/256, feet/256, 'rings', count)
+    assert (x//256, feet//256, vx, vy, grounded, count) == (768, 688, 0, 0, 1, 1)
