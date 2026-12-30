@@ -5,6 +5,15 @@ static u16 sprite_sat[2][64][4];
 static unsigned sprite_count[2];
 static u8 sprite_lines[2][HEIGHT];
 
+// Emulator checks can count what a field failed to show, by cause.
+enum { DROP_SAT, DROP_PATTERN, DROP_PALETTE, DROP_CLIP, DROP_PLAYER, DROP_SHARED, DROP_CAUSES };
+#ifdef PCFX_TEST_STATS
+volatile unsigned sprite_drops[DROP_CAUSES], sprite_peak[2];
+#define DROP(cause) (sprite_drops[cause]++)
+#else
+#define DROP(cause) ((void)0)
+#endif
+
 static inline unsigned sat_width_cells(unsigned attr)
 {
     return (attr & 0x100u) ? 2u : 1u;
@@ -84,7 +93,8 @@ static void spill_object(int x, int y, unsigned pattern, unsigned attr)
         unsigned abs_slot = (spill_base + spill_used + count - 1u) & ~(count - 1u);
         slot = abs_slot - spill_base;
     }
-    if (slot + count > limit || !sprite_queue(VDC0, x, y, spill_base + slot, attr)) return;
+    if (slot + count > limit) { DROP(DROP_PATTERN); return; }
+    if (!sprite_queue(VDC0, x, y, spill_base + slot, attr)) { DROP(DROP_SAT); return; }
     if (slot + count <= spill_used) return;
     while (spill_used < slot) spill_src[spill_used++] = ~0u;
     for (unsigned i = 0; i < count; i++) spill_src[spill_used++] = pattern + i;

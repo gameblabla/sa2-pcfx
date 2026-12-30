@@ -3,7 +3,11 @@
 #include "core.h"
 #if PLATFORM_PCFX
 #include "platform/pcfx/tiles.h"
+#include "constants/sa2/animations.h"
 unsigned PcfxTileKeys[VRAM_SIZE / 32];
+unsigned short PcfxMatrixPose[32];
+PcfxPlayerFrame PcfxPlayerFrames[PCFX_PLAYER_FRAMES];
+static u8 sPcfxPlayerFrame;
 #endif
 #include "flags.h"
 #include "sprite.h"
@@ -414,6 +418,10 @@ NONMATCH("asm/non_matching/engine/TransformSprite.inc", void TransformSprite(Spr
         big.affineIndex = s->frameFlags & SPRITE_FLAG_MASK_ROT_SCALE;
 
         affine = (void *)&gOamBuffer[big.affineIndex * 4].all.affineParam;
+#if PLATFORM_PCFX
+        PcfxMatrixPose[big.affineIndex & 31] = ((transform->rotation >> 2) & 255) | ((transform->qScaleX < 0) << 8)
+            | ((transform->qScaleY < 0) << 9);
+#endif
 #if 0
         sub_80047A0(transform->rotation & ONE_CYCLE, transform->qScaleX, transform->qScaleY, big.affineIndex);
 #else
@@ -838,6 +846,20 @@ void DisplaySprite(Sprite *sprite)
                     oam->split.tileNum += oam->split.tileNum;
                 }
                 oam->split.tileNum += GET_TILE_NUM(sprite->graphics.dest);
+#if PLATFORM_PCFX
+                // Every character animation precedes the companion's.
+                if (i == 0 && sprite->graphics.anim < SA2_ANIM_CHEESE_HOVERING) {
+                    PcfxPlayerFrame *frame = PcfxPlayerFrames;
+                    while (frame < PcfxPlayerFrames + PCFX_PLAYER_FRAMES && frame->tile != oam->split.tileNum)
+                        frame++;
+                    if (frame == PcfxPlayerFrames + PCFX_PLAYER_FRAMES)
+                        frame = &PcfxPlayerFrames[sPcfxPlayerFrame++ % PCFX_PLAYER_FRAMES];
+                    frame->tile = oam->split.tileNum;
+                    frame->w = sprDims->width;
+                    frame->h = sprDims->height;
+                    frame->flip = sprDims->flip & 3;
+                }
+#endif
 #endif
             }
         }

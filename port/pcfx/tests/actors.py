@@ -46,6 +46,11 @@ for index, (sector, length) in enumerate(directory):
     else:
         expected_var = index - 19 if index >= 21 else (4 + index // 3)
         assert present.intersection(labels) == {labels[expected_var]}
+    # Boss stages ask for BOSS ATTACK! in place of the zone name.
+    names = [r[0] for r in records.values() if r[3] == 1117]
+    wanted = names[28:29] if index == 21 else names[29:33] if index == 22 else (
+        names[33:37] if index % 3 == 2 else names[index//3*4:index//3*4+4])
+    assert set(wanted) == present.intersection(names), index
     extras = {2: (129, 130, 135, 466, 467, 468), 8: (222, 223), 14: (315, 316), 22: (791,)}
     for anim in extras.get(index, ()):
         keys = {key for key, r in records.items() if r[3] == anim}

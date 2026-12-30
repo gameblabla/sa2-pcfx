@@ -9,49 +9,66 @@
 static int cutscene_active;
 static int cutscene_bg_ids[3] = { -1, -1, -1 };
 
-static int cutscene_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int copy_pal)
+// KING planes for GBA BG0 (unlock caption), BG1 (dialogue) and BG2 (slide).
+// The 240x160 picture sits one tile in and five tiles down.
+static const struct { u16 bat, cg, row; } cutscene_planes[3] = {
+    { 0x20000 >> 10, 0x22000 >> 10, 9 },    // GBA scroll -36, four lines left over
+    { 0x00000 >> 10, 0x02000 >> 10, 20 },   // GBA scroll -120
+    { 0x21000 >> 10, 0x2a000 >> 10, 5 },
+};
+
+static u8 *cutscene_bank(unsigned bg) { return level_start + bg * 0x4000; }
+
+static int cutscene_load_bg(unsigned bg, unsigned id)
 {
     if (id >= sizeof screens / sizeof screens[0]) return 0;
     unsigned bytes = screens[id].bytes;
-    if (bytes < 544 || bytes > 0x54000 ||
-        !load_bank(BINARY_LBA_SCREENS_BIN + screens[id].sector, level_start, level_start + bytes))
+    u8 *bank = cutscene_bank(bg);
+    if (bytes < 544 || bytes > 0x4000 ||
+        !load_bank(BINARY_LBA_SCREENS_BIN + screens[id].sector, bank, bank + bytes))
         return 0;
-    unsigned w = read32(level_start), h = read32(level_start + 4);
-    unsigned size = read32(level_start + 12);
-    if (!w || !h || w > 64 || h > 64 || size > bytes - 544 - w * h * 2) return 0;
-    const u16 *palette = (const u16 *)(level_start + 32);
-    const u16 *map = palette + 256;
-    const u16 *cg = map + w * h;
-    if (copy_pal) {
-        for (int i = 1; i < 256; i++) tetsu_set_palette(i, palette[i]);
-        menu_backdrop = palette[0];
-    }
+    unsigned w = read32(bank), h = read32(bank + 4), size = read32(bank + 12);
+    return w == 30 && h && h <= 20 && w * h * 2 <= bytes - 544 && size <= bytes - 544 - w * h * 2;
+}
+
+static void cutscene_upload(unsigned bg)
+{
+    const u8 *bank = cutscene_bank(bg);
+    unsigned w = read32(bank), size = read32(bank + 12);
+    int h = read32(bank + 4), top = cutscene_planes[bg].row;
+    const u16 *palette = (const u16 *)(bank + 32), *map = palette + 256, *cg = map + w * h;
+    unsigned cg_addr = cutscene_planes[bg].cg << 10;
+    // Pattern 0 is ordinary art. Captions need a blank one around them.
+    static const u16 blank[16];
+    unsigned empty = size / 32;
     upload(cg_addr, cg, size);
-    int ox = (w == 30) ? 1 : 0;
-    int oy = (h == 20) ? 5 : (h <= 6 ? (24 - (int)h) : 0);
-    king_set_kram_write(bat_addr, 1);
+    upload(cg_addr + size / 2, blank, sizeof blank);
+    if (bg == 2) memcpy(title_base_pal, palette, sizeof title_base_pal);
+    king_set_kram_write(cutscene_planes[bg].bat << 10, 1);
     king_kram_stream();
     for (int y = 0; y < 64; y++) {
-        int sy = y - oy;
         for (int x = 0; x < 64; x++) {
-            int sx = x - ox;
-            u16 tile = 0;
-            if (sy >= 0 && sy < (int)h && sx >= 0 && sx < (int)w)
-                tile = map[sy * w + sx];
-            else if (copy_pal && w == 30 && h == 20) {
-                int cy = sy < 0 ? 0 : (sy >= (int)h ? (int)h - 1 : sy);
-                int cx = sx < 0 ? 0 : (sx >= (int)w ? (int)w - 1 : sx);
-                tile = map[cy * w + cx];
+            int sx = x - 1, sy = y - top;
+            if (bg == 2) {
+                // Extend the border color of the slide to the PC-FX picture.
+                sx = sx < 0 ? 0 : sx >= (int)w ? (int)w - 1 : sx;
+                sy = sy < 0 ? 0 : sy >= h ? h - 1 : sy;
             }
-            king_kram_put(tile);
+            int inside = sx >= 0 && sx < (int)w && sy >= 0 && sy < h;
+            king_kram_put(inside ? map[sy * w + sx] : empty);
         }
     }
-    return 1;
+}
+
+static void cutscene_fade(void)
+{
+    unsigned control, alpha, brightness;
+    PcfxReadBlend(&control, &alpha, &brightness);
+    title_apply_fade(control, alpha, brightness);
 }
 
 void PcfxCutsceneEnter(void)
 {
-    effects_timer_stop();
     begin_screen_load();
     resident_act = -1;
     resident_actors_sector = -1;
@@ -71,9 +88,12 @@ void PcfxCutsceneEnter(void)
     king_set_bg_mode(0, mode, 0, mode);
     king_set_bg_prio(2, 4, 3, 1, 0);
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
-    king_set_scroll(KING_BG0, 0, 0);
-    king_set_scroll(KING_BG1, 0, 0);
-    king_set_scroll(KING_BG3, 0, 0);
+    const king_bg planes[] = {KING_BG0, KING_BG1, KING_BG3};
+    for (unsigned i = 0; i < 3; i++) {
+        king_set_bg_size(planes[i], KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
+        king_set_bat_cg_addr(planes[i], cutscene_planes[i].bat, cutscene_planes[i].cg);
+        king_set_scroll(planes[i], 0, i ? 0 : -4 & 511);
+    }
 }
 
 void PcfxCutsceneBg(unsigned bg_id, unsigned tilemap_id)
@@ -81,17 +101,25 @@ void PcfxCutsceneBg(unsigned bg_id, unsigned tilemap_id)
     if (!cutscene_active) PcfxCutsceneEnter();
     if (bg_id > 2 || cutscene_bg_ids[bg_id] == (int)tilemap_id) return;
     cutscene_bg_ids[bg_id] = (int)tilemap_id;
+    if (!cutscene_load_bg(bg_id, tilemap_id)) { errors |= 0x4000; return; }
+    // The engine draws the caption before its slide. Show both at once.
+    if (bg_id == 1) return;
+    game_screen_wait_frame();
+    king_disable_microprogram();
+    for (unsigned i = 0; i < 256; i++) tetsu_set_palette(i, 0x0088);
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     if (bg_id == 2) {
-        cutscene_load_bg(tilemap_id, 0x21000, 0x2a000, 1);
-    } else if (bg_id == 1) {
-        cutscene_load_bg(tilemap_id, 0x00000, 0x02000, 0);
-        king_set_bg_mode(0, mode, 0, mode);
+        cutscene_upload(1);
+        cutscene_upload(2);
     } else {
-        cutscene_load_bg(tilemap_id, 0x20000, 0x22000, 0);
-        king_set_bg_mode(mode, mode, 0, mode);
+        cutscene_upload(0);
     }
-    reveal_menu(menu_backdrop);
+    king_set_bg_mode(bg_id ? 0 : mode, mode, 0, mode);
+    game_screen_wait_frame();
+    title_last_fade = -1;
+    cutscene_fade();
+    king_enable_microprogram();
+    menu_pending = 0;
 }
 
 void PcfxCutsceneExit(void)

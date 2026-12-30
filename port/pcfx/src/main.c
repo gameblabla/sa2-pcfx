@@ -124,8 +124,8 @@ void bind_act(unsigned index);
 static int load_bank(unsigned lba, u8 *start, u8 *end);
 #include "stage_bank.h"
 #include "occlusion.h"
-#include "objects.h"
 #include "effects.h"
+#include "objects.h"
 
 
 #include "special.h"
@@ -170,6 +170,7 @@ static int load_player(unsigned ch)
 
 // Retire both SATs before reusing menu or level pattern memory. A task
 // may change screens while its caller still has a VDC write stream open.
+static int pending_title_valid;
 static unsigned screen_generation;
 static int menu_pending;
 
@@ -184,6 +185,8 @@ static void reveal_menu(u16 backdrop)
 
 static void begin_screen_load(void)
 {
+    pending_title_valid = 0;
+    effects_timer_stop();
     screen_generation++;
     menu_pending = 1;
     king_disable_microprogram();
@@ -263,6 +266,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end)
 {
     unsigned bytes = (unsigned)end - (unsigned)start;
     int ok;
+    effects_timer_stop(); // The BIOS polls KING's SCSI side.
     if (audio_cdda_ok) eris_cdda_before_read();
     ok = eris_cd_read(lba, start, bytes) == bytes;
     if (audio_cdda_ok) eris_cdda_notify_cd_read();
@@ -318,6 +322,8 @@ static void stage_background(unsigned frame)
     int brightness = frame < 150 ? 0 : frame < 166 ? (int)frame - 150 : 16;
     if (brightness == stage_brightness) return;
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
+    // Swapping planes in the picture would show one with the other's tiles.
+    if (!brightness || stage_brightness <= 0) game_screen_wait_frame();
     if (!brightness) {
         tetsu_set_palette(1, 0x0088);
         tetsu_set_palette(2, panel[PcfxSelectedCharacter()]);
@@ -326,13 +332,13 @@ static void stage_background(unsigned frame)
         king_set_scroll(KING_BG0, 0, 0);
         king_set_bg_mode(mode, 0, 0, 0);
     } else {
-        for (unsigned i = 0; i < 256; i++)
-            tetsu_set_palette(i, blend_yuv(0x0088, colors[i], brightness));
         if (stage_brightness <= 0) {
             king_set_bg_size(KING_BG0, KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
             king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
             king_set_bg_mode(player.level / 4 == 0 ? mode : 0, mode, mode, mode);
         }
+        for (unsigned i = 0; i < 256; i++)
+            tetsu_set_palette(i, blend_yuv(0x0088, colors[i], brightness));
     }
     stage_brightness = brightness;
 }
@@ -353,12 +359,20 @@ int main(void)
     display();
     audio_init();
     contrlr_pad_init(0);
+#ifdef PCFX_TEST_LEVEL
+    // Emulator checks boot straight into one level ID.
+    PcfxStartAct(PCFX_TEST_LEVEL);
+#else
     if (!title_menu(&state)) { errors |= 0x800; return 1; }
     /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE
      * selected in the title / character select flow. */
     PcfxStartSelectedAct();
+#endif
     if (errors) return 1;
     for (;;) {
+#ifdef PCFX_TEST_CUTSCENE
+        if (fields == 300) PcfxStartCutscene(PCFX_TEST_CUTSCENE);
+#endif
         // Menu branches can continue before the gameplay renderer runs.
         audio_pump();
         fields++;
@@ -376,8 +390,8 @@ int main(void)
             continue;
         }
         if (cutscene_active) {
-            effects_timer_stop();
             run_game_frame(&state.held, &state.pressed, &state.released);
+            cutscene_fade();
             continue;
         }
         if (charsel_active) {
@@ -433,16 +447,20 @@ int main(void)
         unsigned arena_room = (player_end < VDC_MAX_PATTERNS) ? (VDC_MAX_PATTERNS - player_end) / 2 : 0;
         unsigned arena_base = player_end + (fields & 1) * arena_room;
         if (!stage_brightness) {
+            effects_timer_stop();
             sprite_begin();
+            // No pose is on screen yet. Lend its slots to the icon row.
+            cached_pose = cached_comp = 65535;
+            player_end = sizeof actor_tiles / 128 + active_layout[4];
+            arena_room = (VDC_MAX_PATTERNS - player_end) / 2;
+            arena_base = player_end + (fields & 1) * arena_room;
             draw_objects(&player, camera, x, y, arena_base, arena_room, 0);
             continue;
         }
         unsigned fx_used = draw(&player, &state, camera, arena_base, arena_room);
+        raster_wait_shown();
+        present_scroll(&player, x, y);
         draw_objects(&player, camera, x, y, arena_base, arena_room, fx_used);
-        king_set_scroll(KING_BG1,x&511,y&511);
-        king_set_scroll(KING_BG2,x&511,y&511);
-        king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
-        apply_zone_effects(&player, x);
-        apply_pending_bands_this_frame();
+        raster_pending = 1;
     }
 }

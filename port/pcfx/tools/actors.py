@@ -20,6 +20,9 @@ BOSS_EXTRAS = {
     8: {791},                           # TA53 extra cutscene capsule
 }
 
+# Stage intro letters, logo, wheel, icons and names, then the countdown.
+RESIDENT_UI = (1112, 1114, 1115, 1116, 1117, 1118, 1129)
+
 # HuC6270 hardware sprite shapes encoded in piece pattern bits 12..14.
 # Only strictly contiguous (CGX=1 or 16x16) shapes are emitted because HuC6270
 # CGY stride skips bit 0 (16x32 uses p+0,p+2; 16x64 uses p+0,p+2,p+4,p+6).
@@ -76,6 +79,15 @@ def make_bank(selected, records, archive):
     # Prefer multi-cell packing for bosses and large countdown/UI sprites.
     def allow_multicell(anim, w, h):
         return (628 <= anim < 724) or anim in (1130, 223, 316, 791) or (w >= 32 and h >= 32)
+
+    # The stage intro shows its wheel, icons and zone name at once, more than
+    # the overflow cache holds. Number that art first so it stays resident.
+    records = list(records)
+    for key, off, size, anim, w, h, _ in records:
+        if anim in RESIDENT_UI and anim in selected and not allow_multicell(anim, w, h):
+            for pos in range(off+32, off+32+size, 128):
+                if any(archive[pos:pos+128]):
+                    pattern_id(patterns, archive[pos:pos+128])
 
     for key, off, size, anim, w, h, _ in records:
         if anim not in selected:
@@ -200,7 +212,10 @@ def build():
         selected.update(range(1066, 1072))
         selected.update(range(1112, 1119))
         icon_key = intro_icons[zone_idx]
-        name_keys = set(intro_names[zone_idx * 4:zone_idx * 4 + 4])
+        # XX has one name frame, then True Area 53 and BOSS ATTACK! have four each.
+        assert len(intro_names) == 37
+        first = 33 if index < 21 and index % 3 == 2 else 29 if index == 22 else zone_idx * 4
+        name_keys = set(intro_names[first:first + (1 if index == 21 else 4)])
         active = (
             r for r in records
             if (r[3] != 1123 or r[0] in label_keys)

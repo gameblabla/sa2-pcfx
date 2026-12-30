@@ -88,6 +88,24 @@ void PcfxStartAct(unsigned level)
     GameStageStart();
 }
 
+// Same teardown stage_results.c performs before a rescue cutscene.
+void PcfxStartCutscene(unsigned group)
+{
+    extern void CreateCharacterUnlockCutScene(u8 zone);
+    TasksDestroyAll();
+    PAUSE_BACKGROUNDS_QUEUE();
+    gBgSpritesCount = 0;
+    PAUSE_GRAPHICS_QUEUE();
+    CreateCharacterUnlockCutScene(group);
+}
+
+void PcfxReadBlend(unsigned *control, unsigned *alpha, unsigned *brightness)
+{
+    *control = gBldRegs.bldCnt;
+    *alpha = gBldRegs.bldAlpha;
+    *brightness = gBldRegs.bldY;
+}
+
 unsigned PcfxSelectedCharacter(void)
 {
     return (unsigned)gSelectedCharacter < NUM_CHARACTERS ? (unsigned)gSelectedCharacter : 0u;
@@ -154,6 +172,8 @@ void PcfxReadStage(StageView *view)
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;
     view->oam = OAM;
+    view->matrices = PcfxMatrixPose;
+    view->player_frames = PcfxPlayerFrames;
     view->keys = PcfxTileKeys + BG_VRAM_SIZE / 32;
 }
 #endif

@@ -22,7 +22,6 @@ static const struct { u16 pat; u8 x, y; } *title_pieces;
 /* Staged during the game tick and latched strictly at the start of VBlank
  * (inside PcfxVBlankCommit) so KING microprogram / water-page switches never
  * fire mid-scanline and cause a stray black horizontal line. */
-static int pending_title_valid;
 static int pending_title_mode_key = -1;
 static int pending_title_bg1_mode, pending_title_bg3_mode;
 static int pending_title_water;
@@ -249,7 +248,8 @@ static void title_write_microprogram_key(int mode_key)
 
 void PcfxVBlankCommit(void)
 {
-    if (!in_title || !pending_title_valid) return;
+    if (!in_title || !pending_title_valid || charsel_active || coursesel_active || menu_active)
+        return;
     pending_title_valid = 0;
     title_write_microprogram_key(pending_title_mode_key);
     if (pending_title_water) {

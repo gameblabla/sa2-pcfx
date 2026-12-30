@@ -252,7 +252,11 @@ struct SoundMixerState {
 #if PLATFORM_GBA
     s8 pcmBuffer[PCM_DMA_BUF_SIZE * 2];
 #else
+#if PLATFORM_PCFX
+    fixed8_24 pcmBuffer[2]; // CD-DA and ADPCM replace the software mixer.
+#else
     fixed8_24 pcmBuffer[PCM_DMA_BUF_SIZE * 2];
+#endif
 #endif
 };
 

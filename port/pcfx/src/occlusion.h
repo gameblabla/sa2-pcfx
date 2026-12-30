@@ -59,6 +59,7 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
         if (!any) continue;
         unsigned slot = ((base + used + count - 1) & ~(count - 1)) - base;
         if (all == 65535 || slot + count > room) {
+            if (all != 65535) DROP(DROP_CLIP);
             s[0] = 0;
             continue;
         }

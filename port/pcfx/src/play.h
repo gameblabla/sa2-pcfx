@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../../include/platform/pcfx/frames.h"
+
 // Read-only presentation snapshot. Player and camera use world pixels. Pose anchors use screen pixels.
 typedef struct {
     int x, y, vx, vy, grounded, left, ticks, count, camera_x, camera_y;
@@ -13,9 +15,13 @@ typedef struct {
     int obj_prio, zone7_bg, hblank_active;
     const unsigned short *hblank_offsets;
     unsigned boss_flash_mask;
+    const unsigned short *matrices;
+    const PcfxPlayerFrame *player_frames;
 } StageView;
 
 void PcfxReadStage(StageView *view);
 void PcfxStartAct(unsigned level);
 void PcfxStartSelectedAct(void);
+void PcfxStartCutscene(unsigned group);
 unsigned PcfxSelectedCharacter(void);
+void PcfxReadBlend(unsigned *control, unsigned *alpha, unsigned *brightness);

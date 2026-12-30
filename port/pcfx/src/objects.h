@@ -168,6 +168,9 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
     spill_base = spill_start;
     spill_limit = avail;
     spill_used = 0;
+#ifdef PCFX_TEST_STATS
+    sprite_peak[0] = sprite_count[0]; sprite_peak[1] = sprite_count[1];
+#endif
     int boss_idx = active_boss_index(view->level);
     unsigned flash_mask = (boss_idx >= 0) ? view->boss_flash_mask : 0u;
     if (flash_mask && boss_flash_pal_loaded != boss_idx) {
@@ -189,9 +192,15 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             hw_pal = BOOST_PALETTE;
         } else {
             hw_pal = bind_object_palette(f->palette);
-            if (hw_pal < 0) continue;
+            if (hw_pal < 0) { DROP(DROP_PALETTE); continue; }
         }
-        unsigned flip = entry[2]&1 ? 0 : (entry[2]>>11)&3;
+        unsigned flip = (entry[2]>>11)&3;
+        if (entry[2]&1) {
+            // Mirrors and half turns need no extra art. Other angles do.
+            unsigned pose = view->matrices[(entry[2]>>8)&31];
+            flip = pose >> 8;
+            if (((pose + 64) & 255) >= 128) flip ^= 3;
+        }
         for (int j=0; j<f->count; j++) {
             const ObjectPiece *p = object_pieces+f->first+j;
             int pw, ph;
@@ -201,7 +210,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             int sy = y + (flip&2 ? f->height-ph-p->y : p->y);
             if (sx<=-pw || sy<=-ph || sx>=WIDTH || sy>=HEIGHT) continue;
             unsigned pattern = visible_pattern(p->pattern & 0x7ff);
-            if (pattern >= VDC_PATTERNS) continue;
+            if (pattern >= VDC_PATTERNS) { DROP(DROP_PATTERN); continue; }
             unsigned attr = (unsigned)hw_pal | terrain_priority(entry) | shape_attr
                 | (((flip & 1) << 11) ^ (p->pattern & 0x800)) | ((flip & 2) << 14);
             if (!sprite_queue(VDC1, sx, sy, pattern, attr) && avail)
@@ -212,6 +221,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
     unsigned clip_room = (spill_used < avail) ? (avail - spill_used) : 0u;
     clip_sat(VDC0, clip_base, clip_room, cx, cy);
     clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
+    raster_avoid_blank();
     sprite_commit_sat(VDC0);
     sprite_commit_sat(VDC1);
 }

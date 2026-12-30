@@ -3,11 +3,11 @@
 /*
  * Per-zone HBlank / raster band-scroll effects driven live from SA2's engine state.
  *
- * Uses KING BG3 scroll registers (0x36 = HOFS, 0x37 = VOFS) synced to the
- * active scanline during gameplay only (stopped before any CD access or stage
- * transition). Consecutive scanlines with identical (bx, by) are run-length
- * merged so flat sky rows cost zero writes and molten lava waves update every
- * changing scanline cleanly.
+ * A game tick lasts several fields. KING's raster interrupt repeats the BG3
+ * scroll bands on every one of them, and applies new scrolls in vertical blank
+ * together with the sprite tables. It runs during gameplay only and stops
+ * before any CD access. Consecutive scanlines with identical (bx, by) are
+ * run-length merged so flat sky rows cost no interrupts.
  */
 
 enum { EFFECTS_MAX_BANDS = 128 };
@@ -18,7 +18,9 @@ typedef struct {
     unsigned short by;
 } HBlankBand;
 
-static HBlankBand fx_bands[EFFECTS_MAX_BANDS];
+// One table is shown while the other is built.
+static HBlankBand fx_tables[2][EFFECTS_MAX_BANDS];
+static HBlankBand *fx_bands = fx_tables[0];
 static unsigned fx_band_count;
 
 static void push_band(unsigned line, unsigned bx, unsigned by)
@@ -102,43 +104,139 @@ static void build_zone_bands(const StageView *p, int cam_x)
 }
 
 #ifdef PCFX_DISC
+#include <pcfx/v810.h>
+
+enum {
+    RASTER_BLANK = 4,   // Vertical blank, after the SATB transfer starts.
+    RASTER_TOP = 22,    // Raster count of the first picture line.
+    RASTER_LAST = RASTER_TOP + HEIGHT
+};
+
+typedef struct {
+    unsigned short scroll[3][2]; // BG0, BG1, BG2
+    unsigned count;
+    const HBlankBand *bands;
+} RasterFrame;
+
+static RasterFrame raster_frames[2];
+static volatile int raster_shown, raster_pending, raster_running;
+static unsigned raster_next;
+volatile unsigned raster_fields;
+
+// The counter can return one bad sample while it changes.
+static int raster_line(void)
+{
+    int a, b = tetsu_get_raster();
+    do {
+        a = b;
+        b = tetsu_get_raster();
+    } while (a != b);
+    return a;
+}
+
+static void raster_irq(void)
+{
+    unsigned select;
+    // Reading the select port acknowledges the interrupt.
+    __asm__ volatile ("in.h 0x600[r0], %0" : "=r"(select));
+    if (select & 0x800u) {
+        const RasterFrame *f = &raster_frames[raster_shown];
+        int line = raster_line();
+        if (line < RASTER_TOP - 2 || line >= RASTER_LAST) {
+            if (raster_pending) {
+                raster_pending = 0;
+                raster_shown ^= 1;
+                f = &raster_frames[raster_shown];
+                king_set_scroll(KING_BG0, f->scroll[0][0], f->scroll[0][1]);
+                king_set_scroll(KING_BG1, f->scroll[1][0], f->scroll[1][1]);
+                king_set_scroll(KING_BG2, f->scroll[2][0], f->scroll[2][1]);
+            }
+            if (f->count) king_set_scroll(KING_BG3, f->bands[0].bx, f->bands[0].by);
+            raster_next = 1;
+            raster_fields++;
+        }
+        for (;;) {
+            // A band is written during the line above its first one.
+            unsigned due = raster_next;
+            while (due < f->count && f->bands[due].line + RASTER_TOP - 1 <= line) due++;
+            if (due != raster_next) {
+                raster_next = due;
+                king_set_scroll(KING_BG3, f->bands[due - 1].bx, f->bands[due - 1].by);
+            }
+            if (due >= f->count) {
+                gfx_king_reg_(0x44, RASTER_BLANK);
+                break;
+            }
+            int target = f->bands[due].line + RASTER_TOP - 1;
+            gfx_king_reg_(0x44, target);
+            line = raster_line();
+            // Too late for the comparator. Handle it here.
+            if (line < target) break;
+        }
+    } else {
+        // ADPCM shares the line. Its status port releases it.
+        unsigned status;
+        __asm__ volatile ("out.h %1, 0x600[r0]\n\tin.h 0x604[r0], %0" : "=r"(status) : "r"(0x53));
+        (void)status;
+    }
+    __asm__ volatile ("out.h %0, 0x600[r0]" : : "r"(select & 0x7fu) : "memory");
+}
+
+static void raster_stop(void)
+{
+    if (!raster_running) return;
+    irq_disable();
+    raster_running = 0;
+    raster_pending = 0;
+    gfx_king_reg_(0x40, 0);
+}
+
+static void raster_start(void)
+{
+    if (raster_running) return;
+    raster_frames[raster_shown].count = 0;
+    raster_next = 0;
+    raster_running = 1;
+    irq_set_handler(0xD, raster_irq);
+    irq_set_mask(0xFB);     // KING only
+    irq_set_level(8);
+    gfx_king_reg_(0x44, RASTER_BLANK);
+    gfx_king_reg_(0x40, 2);
+    irq_enable();
+}
+
 static void effects_timer_stop(void)
 {
     fx_band_count = 0;
+    raster_stop();
 }
 
-static void apply_zone_effects(const StageView *p, int cam_x)
+// The previous frame has to be on screen before its table can be replaced.
+static void raster_wait_shown(void)
 {
-    build_zone_bands(p, cam_x);
-    if (fx_band_count) {
-        king_set_scroll(KING_BG3, fx_bands[0].bx, fx_bands[0].by);
-    }
+    unsigned start = raster_fields;
+    while (raster_running && raster_pending && raster_fields - start < 2) {}
 }
 
-/* Apply queued scanline bands across the full active display without aborting
- * early during VBlank or mid-screen on a fast V810 poll loop. */
-static void apply_pending_bands_this_frame(void)
+// SATB transfers and scrolls take effect in the same vertical blank only if
+// both are queued before it starts.
+static void raster_avoid_blank(void)
 {
-    if (fx_band_count <= 1u) return;
-    unsigned next = 1u;
-    int prev_r = tetsu_get_raster();
-    /* If we are still in VBlank tail (lines 240..261), wait for wrap to active line 0. */
-    if (prev_r >= 240) {
-        for (unsigned w = 0; w < 60000u; w++) {
-            int r = tetsu_get_raster();
-            if (r < 240) { prev_r = r; break; }
-        }
-    }
-    if (prev_r >= 240) return;
-    /* Track scanlines through line 239 with a generous watchdog so we never hang. */
-    for (unsigned guard = 0; guard < 260000u && next < fx_band_count; guard++) {
-        int r = tetsu_get_raster();
-        if (r >= 242 || r < prev_r) break;
-        prev_r = r;
-        while (next < fx_band_count && r >= (int)fx_bands[next].line) {
-            king_set_scroll(KING_BG3, fx_bands[next].bx, fx_bands[next].by);
-            next++;
-        }
-    }
+    int line;
+    do line = raster_line(); while (line >= RASTER_LAST - 14 || line <= RASTER_BLANK + 2);
+}
+
+static void present_scroll(const StageView *p, int x, int y)
+{
+    fx_bands = fx_tables[raster_shown ^ 1];
+    build_zone_bands(p, x);
+    RasterFrame *f = &raster_frames[raster_shown ^ 1];
+    f->scroll[0][0] = p->bg0_x & 511;
+    f->scroll[0][1] = p->bg0_y & 511;
+    f->scroll[1][0] = f->scroll[2][0] = x & 511;
+    f->scroll[1][1] = f->scroll[2][1] = y & 511;
+    f->count = fx_band_count;
+    f->bands = fx_bands;
+    raster_start();
 }
 #endif

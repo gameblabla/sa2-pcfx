@@ -34,7 +34,7 @@ build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bi
 build/main.o: build/actors.h src/objects.h src/occlusion.h src/patterns.h src/kram_map.h src/effects.h src/special.h
 build/main.o: build/acts.h src/stage_bank.h src/entities.h build/screens.h
 build/main.o: CFLAGS += -I../../include/constants/sa2
-build/main.o: CFLAGS += -DPCFX_DISC
+build/main.o: CFLAGS += -DPCFX_DISC $(EXTRA_CFLAGS)
 .PHONY: FORCE
 $(CORE): FORCE
 	$(MAKE) -C ../.. -f port/pcfx/core.mk core PCFX_TOOLKIT_ROOT="$(PCFX_TOOLKIT_ROOT)"

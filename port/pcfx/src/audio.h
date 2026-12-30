@@ -71,13 +71,13 @@ static void audio_play_sfx(unsigned start_word, unsigned word_count, unsigned vo
     unsigned addr = KRAM_ADPCM_ADDR + start_word;
     unsigned end_addr = addr + word_count - 1u;
     if (voice == 0) {
-        audio_king_reg16(0x51, 0x0002); /* sequential one-shot */
+        audio_king_reg16(0x51, 0); /* sequential one-shot, no end interrupt */
         audio_king_reg16(0x58, (u16)(addr >> 8));
         audio_king_reg32(0x59, end_addr);
         adpcm_set_volume(0, SA2_ADPCM_VOLUME, SA2_ADPCM_VOLUME);
         audio_king_reg16(0x50, (u16)(0x0001u | (SA2_ADPCM_RATE_CODE << 2)));
     } else {
-        audio_king_reg16(0x52, 0x0002);
+        audio_king_reg16(0x52, 0);
         audio_king_reg16(0x5C, (u16)(addr >> 8));
         audio_king_reg32(0x5D, end_addr);
         adpcm_set_volume(1, SA2_ADPCM_VOLUME, SA2_ADPCM_VOLUME);

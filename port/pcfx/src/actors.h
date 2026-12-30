@@ -29,26 +29,13 @@ static int shared_sprite(int front, int x, int y, unsigned pattern, unsigned att
 {
     if (front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr)) return 1;
     if (sprite_queue(VDC0, x, y, pattern, attr)) return 1;
-    return !front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr);
+    if (!front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr)) return 1;
+    DROP(DROP_SHARED);
+    return 0;
 }
 
 // Bits 4-5 are software-only until the SAT is clipped.
 static unsigned terrain_priority(const u16 *entry) { return (entry[4] >> 6) & 0x30; }
-
-// Decode GBA EXTENDED_OAM sprite dimensions (entry[2]: shape in bits 6-7, size in bits 13-14).
-static void oam_dims(unsigned attr1, int *w, int *h)
-{
-    static const u8 sizes[3][4][2] = {
-        { { 8,  8}, {16, 16}, {32, 32}, {64, 64} }, // square
-        { {16,  8}, {32,  8}, {32, 16}, {64, 32} }, // horizontal
-        { { 8, 16}, { 8, 32}, {16, 32}, {32, 64} }, // vertical
-    };
-    unsigned shape = (attr1 >> 6) & 3u;
-    unsigned size = (attr1 >> 13) & 3u;
-    if (shape > 2u) { *w = 16; *h = 16; return; }
-    *w = sizes[shape][size][0];
-    *h = sizes[shape][size][1];
-}
 
 // The engine publishes extended OAM in display order. Each HUD entry
 // references a complete preconverted frame through its logical OBJ slot.
@@ -144,6 +131,27 @@ static unsigned resolve_rotated_frame(unsigned base_key, unsigned angle_idx, uns
     return base_frame;
 }
 
+// Exact N-angle x 4-flip symmetry matching GBA TransformSprite.
+// N = 2 * (rot_steps + 1): 16 angles (rot_steps=7) or 8 angles (rot_steps=3).
+// Returns the offline frame nearest to the rotation and adjusts the mirror bits.
+static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsigned *fy)
+{
+    unsigned half = active_layout[8] + 1u, angles = 2u * half;
+    if (half == 1u) return frame;
+    unsigned a = ((rotation * angles + 128u) >> 8) & (angles - 1u);
+    unsigned turn = 0;
+    if (*fx ^ *fy) a = (angles - a) & (angles - 1u);
+    if (a >= half) { a -= half; turn = 1; }
+    if (a) {
+        unsigned rotated = resolve_rotated_frame(player_frames[2*frame], a, frame);
+        if (rotated == frame) return frame;
+        frame = rotated;
+    }
+    *fx ^= turn;
+    *fy ^= turn;
+    return frame;
+}
+
 static int find_player_frame(unsigned rel_key)
 {
     unsigned base_count = active_layout[6];
@@ -189,28 +197,20 @@ static unsigned draw_player_fx_oam(const StageView *view, unsigned fx_base, unsi
         if (frame_idx < 0) continue;
 
         unsigned frame = (unsigned)frame_idx;
-        int ow, oh;
-        oam_dims(entry[2], &ow, &oh);
-        // Double-size affine sprites shift top-left by half width/height; anchor bottom center.
-        int is_affine = (entry[2] & 1u);
-        unsigned hw_fx, hw_fy;
-        int ax, ay;
-        if (is_affine) {
-            hw_fx = view->flip_x ? 1u : 0u;
-            hw_fy = view->flip_y ? 1u : 0u;
-            if ((entry[2] & 3u) == 3u) {
-                ax = x + ow;
-                ay = y + oh + oh / 2;
-            } else {
-                ax = x + ow / 2;
-                ay = y + oh;
-            }
-        } else {
-            hw_fx = (entry[2] >> 11) & 1u;
-            hw_fy = (entry[2] >> 12) & 1u;
-            ax = x + ow / 2;
-            ay = y + oh;
+        // Each afterimage carries the rotation Sonic had when it was recorded.
+        const PcfxPlayerFrame *dims = NULL;
+        for (int j = 0; j < PCFX_PLAYER_FRAMES && !dims; j++)
+            if (view->player_frames[j].tile == (entry[4] & 1023u)) dims = &view->player_frames[j];
+        if (!dims) continue;
+        int ow = dims->w, oh = dims->h;
+        unsigned hw_fx = (entry[2] >> 11) & 1u, hw_fy = (entry[2] >> 12) & 1u;
+        if (entry[2] & 1u) {
+            unsigned pose = view->matrices[(entry[2] >> 8) & 31u];
+            hw_fx = ((pose >> 8) ^ dims->flip) & 1u;
+            hw_fy = ((pose >> 9) ^ (dims->flip >> 1)) & 1u;
+            frame = pose_frame(frame, pose & 255u, &hw_fx, &hw_fy);
         }
+        int ax = x + ow / 2, ay = y + oh;
 
         // GBA palId == 1 marks boost afterimages; 4/5 mark character attack FX
         // (Sonic Insta-Shield pal_002, Tails Super Tail Swipe pal_014, Knuckles pal_023, Amy pal_014).
@@ -331,28 +331,11 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
         unsigned key_base = active_layout[9];
         unsigned key = (raw_key >= key_base && raw_key != 65535) ? (raw_key - key_base) : 65535;
         unsigned fixed = active_layout[4], slots = active_layout[5];
-        unsigned rot_steps = active_layout[8];
         int found = (key != 65535) ? find_player_frame(key) : -1;
         unsigned frame = found >= 0 ? (unsigned)found : 0;
-        unsigned base_key = player_frames[2*frame];
         unsigned hw_fx = p->flip_x ? 1u : 0u;
         unsigned hw_fy = p->flip_y ? 1u : 0u;
-        if (p->rot_scale && p->rotation && rot_steps) {
-            // Exact N-angle x 4-flip symmetry matching GBA TransformSprite.
-            // N = 2 * (rot_steps + 1): 16 angles (rot_steps=7) or 8 angles (rot_steps=3).
-            unsigned n_angles = 2u * (rot_steps + 1u);
-            unsigned half = rot_steps + 1u;
-            unsigned a = ((((unsigned)p->rotation * n_angles) + 128u) >> 8) & (n_angles - 1u);
-            if (a) {
-                if (hw_fx ^ hw_fy) a = (n_angles - a) & (n_angles - 1u);
-                if (a >= half) { a -= half; hw_fx ^= 1u; hw_fy ^= 1u; }
-                if (a) {
-                    unsigned rot_frame = resolve_rotated_frame(base_key, a, frame);
-                    if (rot_frame != frame) frame = rot_frame;
-                    else { hw_fx = p->flip_x ? 1u : 0u; hw_fy = p->flip_y ? 1u : 0u; }
-                }
-            }
-        }
+        if (p->rot_scale) frame = pose_frame(frame, p->rotation, &hw_fx, &hw_fy);
         if (p->frame_h) prepare_pose(frame);
         draw_hud(p);
         n = sprite_count[VDC0];
@@ -367,7 +350,8 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
             unsigned pfy = (raw >> 14) & 1u;
             if (pattern >= fixed)
                 pattern = fixed + pose_slot*slots + (i-player_frames[2*frame+1])/2;
-            sprite_queue(VDC0, p->anchor_x + dx, p->anchor_y + dy, sizeof actor_tiles/128+pattern,(p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15));
+            if (!sprite_queue(VDC0, p->anchor_x + dx, p->anchor_y + dy, sizeof actor_tiles/128+pattern,(p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15)))
+                DROP(DROP_PLAYER);
             n++;
         }
         // Draw Cream's companion Cheese if active.
