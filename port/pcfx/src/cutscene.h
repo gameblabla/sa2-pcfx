@@ -10,9 +10,10 @@ static int cutscene_active;
 static int cutscene_bg_ids[3] = { -1, -1, -1 };
 
 // KING planes for GBA BG0 (unlock caption), BG1 (dialogue) and BG2 (slide).
-// The 240x160 picture sits one tile in and five tiles down.
+// The 240x160 picture sits one tile in and five tiles down. BG0 does not wrap
+// at 512 like the others, it shows its sub-screen there. Keep its scroll positive.
 static const struct { u16 bat, cg, row; } cutscene_planes[3] = {
-    { 0x20000 >> 10, 0x22000 >> 10, 9 },    // GBA scroll -36, four lines left over
+    { 0x20000 >> 10, 0x22000 >> 10, 10 },   // GBA scroll -36, moved up four lines
     { 0x00000 >> 10, 0x02000 >> 10, 20 },   // GBA scroll -120
     { 0x21000 >> 10, 0x2a000 >> 10, 5 },
 };
@@ -92,7 +93,7 @@ void PcfxCutsceneEnter(void)
     for (unsigned i = 0; i < 3; i++) {
         king_set_bg_size(planes[i], KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
         king_set_bat_cg_addr(planes[i], cutscene_planes[i].bat, cutscene_planes[i].cg);
-        king_set_scroll(planes[i], 0, i ? 0 : -4 & 511);
+        king_set_scroll(planes[i], 0, i ? 0 : 4);
     }
 }
 

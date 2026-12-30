@@ -253,7 +253,8 @@ static void present_scroll(const StageView *p, int x, int y)
     fx_bands = fx_tables[raster_shown ^ 1];
     build_zone_bands(p, x);
     RasterFrame *f = &raster_frames[raster_shown ^ 1];
-    f->scroll[0][0] = p->bg0_x & 511;
+    // BG0 shows its sub-screen past 512. The clouds repeat every 256.
+    f->scroll[0][0] = p->bg0_x & 255;
     f->scroll[0][1] = p->bg0_y & 511;
     f->scroll[1][0] = f->scroll[2][0] = x & 511;
     f->scroll[1][1] = f->scroll[2][1] = y & 511;

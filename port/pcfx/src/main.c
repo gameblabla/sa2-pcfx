@@ -399,7 +399,8 @@ int main(void)
         }
         if (cutscene_active) {
             run_game_frame(&state.held, &state.pressed, &state.released);
-            cutscene_fade();
+            // The scene may have just opened Course Select with its own palette.
+            if (cutscene_active) cutscene_fade();
             continue;
         }
         if (charsel_active) {
