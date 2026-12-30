@@ -99,7 +99,7 @@ def build():
             and (r[3] != 1117 or r[0] in name_keys)
         )
         bank, sizes = make_bank(selected, active, archive)
-        assert sizes[0] <= 24576 and sizes[1] <= 40 and sizes[2] <= 1856, (name, sizes)
+        assert sizes[0] <= 16384 and sizes[1] <= 32 and sizes[2] <= 1760, (name, sizes)
         directory.append(f'    {{ {len(banks)//2048}, {len(bank)} }},')
         banks.extend(bank)
     Path('build/actors.bin').write_bytes(banks)
