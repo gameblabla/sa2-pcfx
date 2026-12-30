@@ -14,14 +14,14 @@ boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
 build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
-build/acts.h build/level.bin &: tools/acts.py resident.ld tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
+build/acts.h build/level.bin &: tools/acts.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/fg/tileset_anim.4bpp) resident.ld tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
 	python3 $< $(CORE) $(LD)
 build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
 	python3 $< $(CORE) $(LD)
 build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
 build/main.o: build/actors.h src/objects.h
-build/main.o: build/acts.h src/entities.h build/screens.h
+build/main.o: build/acts.h src/stage_bank.h src/entities.h build/screens.h
 build/main.o: CFLAGS += -I../../include/constants/sa2
 build/main.o: CFLAGS += -DPCFX_DISC
 .PHONY: FORCE

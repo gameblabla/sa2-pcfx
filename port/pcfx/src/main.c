@@ -124,6 +124,7 @@ int PcfxPrepareStage(unsigned level)
         errors |= 0x200;
         return 0;
     }
+    terrain_frame = 0;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
     upload(0x2a000, scenery, scenery_bytes);
     for (unsigned i = 0; i < 256; i++) tetsu_set_palette(i, colors[i]);
@@ -224,6 +225,8 @@ int main(void)
             pad_count++;
         }
         int x = state.x, y = state.y;
+        const u16 *frame = terrain_update(player.ticks);
+        if (frame) upload(0x2000 + animation[0]*16, frame, animation[1]);
         update(x,y);
         draw(&player, &state, camera);
         draw_objects(&player, camera);

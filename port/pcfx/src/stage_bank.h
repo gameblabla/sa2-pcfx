@@ -1,5 +1,18 @@
 #pragma once
 
+static const u16 *animation;
+static unsigned terrain_frame;
+
+static const u16 *terrain_update(unsigned ticks)
+{
+    if (!animation[2]) return 0;
+    unsigned frame = ticks / animation[3] % animation[2];
+    if (frame == terrain_frame) return 0;
+    terrain_frame = frame;
+    if (!frame) return terrain_lookup + 4096 + animation[0]*16;
+    return animation + 4 + (frame-1)*(animation[1]/2);
+}
+
 static int load_act(unsigned index)
 {
     if (index >= sizeof acts / sizeof acts[0]) return 0;
@@ -25,6 +38,12 @@ static int load_act(unsigned index)
     colors = (const u16 *)(level_start+scene+4);
     sky = colors+256;
     scenery = sky+4096;
+    unsigned end = scene + 8708 + scenery_bytes;
+    if (bytes-end < 8) return 0;
+    animation = (const u16 *)(level_start+end);
+    unsigned first = animation[0], stride = animation[1], count = animation[2];
+    if (count && (!animation[3] || !stride || (stride & 31)
+        || first*32 + stride != terrain_bytes || (count-1)*stride > bytes-end-8)) return 0;
     terrain_lookup = (const unsigned short *)(level_start+offset);
     return 1;
 }

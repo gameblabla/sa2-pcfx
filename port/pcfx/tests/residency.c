@@ -30,6 +30,16 @@ static void check_residency(void)
             continue;
         }
         assert(ensure_act(level) && reads == before+1);
+        terrain_frame = 0;
+        assert(!terrain_update(0));
+        if (animation[2]) {
+            assert(!terrain_update(animation[3]-1));
+            for (unsigned f = 1; f < animation[2]; f++) {
+                assert(terrain_update(f*animation[3]) == animation+4+(f-1)*animation[1]/2);
+                assert(!terrain_update(f*animation[3]));
+            }
+            assert(terrain_update(animation[2]*animation[3]) == terrain_lookup+4096+animation[0]*16);
+        }
         assert(bound == level - level/4);
         assert(ensure_act(level) && reads == before+1);
     }

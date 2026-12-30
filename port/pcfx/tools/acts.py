@@ -1,7 +1,7 @@
 """Link one sector-aligned image per act at the same V810 address."""
 from pathlib import Path
 from struct import pack, unpack_from
-from terrain import terrain_bank
+from terrain import animated_bank
 from scenery import scenery_bank
 import subprocess
 import sys
@@ -64,9 +64,12 @@ for zone in range(1, 9):
         # Leave its terrain pointer and length zero instead of reading past it.
         if stem != 'zone_final_act_unused':
             descriptors = unpack_from(f'<{(max_meta+1)*144}H', data, meta-BASE)
-            bank = terrain_bank(data[tiles-BASE:tiles-BASE+size], descriptors)
+            stride, count, delay = unpack_from('<HBB', data, front-BASE+4)
+            extra = (entities.parent / 'tilemaps/fg/tileset_anim.4bpp').read_bytes() if count else b''
+            bank, animation = animated_bank(data[tiles-BASE:tiles-BASE+size], descriptors,
+                                            stride, count, delay, extra)
             data = data[:32] + pack('<II', BASE+len(data), len(bank)-8192) + data[40:] + bank
-            data += scenery_bank(data, BASE, background, entities.parent, descriptors)
+            data += scenery_bank(data, BASE, background, entities.parent, descriptors) + animation
             data += bytes(-len(data) % 2048)
         assert len(data) <= LIMIT-BASE, stem
         index.append(f'    {{ {len(archive)//2048}, {len(data)} }}, /* {stem} */')

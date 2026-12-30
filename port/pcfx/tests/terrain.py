@@ -12,7 +12,7 @@ index = Path('build/acts.h').read_text()
 base = int(re.search(r'ACT_BASE (\d+)', index)[1])
 records = re.findall(r'{ (\d+), (\d+) }, /\* (\w+) \*/', index)
 assert len(records) == 24
-checked = 0
+checked = animated = 0
 for sector, length, name in records:
     root = Path('../../data/sa2/maps') / name.replace('_act_', '/act_') / 'tilemaps/fg'
     start = int(sector) * 2048
@@ -61,4 +61,32 @@ for sector, length, name in records:
     assert unpack_from('<4096H', data, scene+516) == tuple(bat), name
     assert length == len(pixels)*2, name
     assert unpack_from(f'<{len(pixels)}H', data, scene+8708) == tuple(pixels), name
+    pos = scene + 8708 + length
+    first, stride, count, delay = unpack_from('<4H', data, pos)
+    path = root / 'tileset_anim.png'
+    if not path.exists():
+        assert not count
+        continue
+    frames = Image.open(path)
+    moving = {key for key in used if (key & 1023)*8 < frames.width}
+    if not moving:
+        continue
+    assert delay == 5 and count == 1 + frames.height//8
+    for key in moving:
+        offset = (lookup[key]-first)*32
+        assert 0 <= offset < stride
+        x = (key & 1023)*8
+        for i in range(count-1):
+            tile = frames.crop((x, i*8, x+8, i*8+8))
+            if key & 1024:
+                tile = tile.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if key & 2048:
+                tile = tile.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            rows = unpack_from('<16H', data, pos+8+i*stride+offset)
+            actual = [v >> shift & 15 for v in rows for shift in (12, 8, 4, 0)]
+            expected = list(tile.tobytes()) if tile.mode == 'P' else [15-v//17 for v in tile.tobytes()]
+            assert actual == expected, (name, key, i)
+            animated += 1
+assert animated
+print(f'Validated {animated} additional animated patterns')
 print(f'Validated {checked} foreground patterns across {len(records)-1} records')

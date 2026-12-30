@@ -106,7 +106,9 @@ IDs are tested offline. Affine maps still need their transforms at playback.
 The separate graphics bank contains actor graphics and HUD frames. The VDC
 uses the engine’s extended OAM and tile keys for the score, timer, ring count
 and lives. HUD palettes and patterns are converted offline.
-Animated terrain, stage-specific scrolling, enemy and item rendering and
+Zone 3 and Zone 6 terrain animations use offline KING patterns stored after
+the scenery in each act. Only changed patterns are uploaded on stage ticks.
+Stage-specific scrolling, complete enemy and item rendering and
 game-driven act transitions remain unfinished.
 
 The PC-FX game uses writable tilemap and collision pointer tables.
