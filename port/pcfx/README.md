@@ -23,8 +23,10 @@ This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
 The disc runs the opening tasks before the title. RUN skips the opening.
-The title reads both credit screens and the sky, water, flare and logo
-banks into the idle act window before starting playback. During the pan,
+The title preloads eleven 32 KiB water phases generated from the linked
+affine map and brightness gradient. Eight use upper KRAM page 0 and three
+fit between the title art and ADPCM. The original task selects a phase each
+frame. Tetsu blends VDC credits and scaled flare sprites over KING. During the pan,
 KING BG1 draws the island above BG3 water. Once the sky covers the screen
 it moves to BG3, freeing BG1 for the flare and title logo. Both VDCs hold the title atlas and share
 birds, flare sprites and labels. GameStageStart creates the
@@ -116,8 +118,8 @@ fields (width, height, color depth, pattern bytes, frames, delay and two
 reserved zeros), 256 Tetsu colors, one KING BAT word per cell and the
 converted pattern frames. The largest bank uses 43008 bytes of a 48 KiB
 slot. The player loads ID 113 for Leaf Forest clouds, 261 for the title
-background and 264 or 265 for the logo. Other screen
-IDs are tested offline. Affine maps still need their transforms at playback.
+background, 262 for the water palette, 263 for the flare and 264 or 265
+for the logo. The title packer also converts 96 and 97 to VDC credits.
 
 The separate graphics bank contains actor graphics and HUD frames. The VDC
 uses the engine’s extended OAM and tile keys for the score, timer, ring count

@@ -20,6 +20,11 @@ def convert(data, address, symbols):
     assert symbols[tiles][0] == size and symbols[palette][0] == 512
     assert (offset, count) == (0, 256)
     colors = [tetsu(v) for v in unpack_from('<256H', data, palette)]
+    if name == '_intro_water':
+        gradient = unpack_from('<176H', data, symbols['_sWavesBrightnessPalette'][0])
+        for i, bank in enumerate((5, 6, 7, 8, 9, 10, 11, 14, 15)):
+            for j in range(12):
+                colors[bank*16+1+j] = tetsu(gradient[(i+j//6)*16+1+j%6])
     length = symbols[grid][0]
     if name == '_character_select_background':
         # Its C header uses DISPLAY_WIDTH/HEIGHT, but the file is GBA-sized.
@@ -64,7 +69,7 @@ core, linker = sys.argv[1:]
 script = Path('build/screens.ld')
 script.write_text('SECTIONS { .screens 0 : { *(.rodata*) } }')
 subprocess.run([linker, '--gc-sections', '--oformat=binary', '-u', '_gDiscTilemaps',
-                '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
+                '-u', '_sWavesBrightnessPalette', '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
                 '-o', 'build/screens.raw', '-Map', 'build/screens.map'], check=True)
 data = Path('build/screens.raw').read_bytes()
 symbols = {}

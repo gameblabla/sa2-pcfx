@@ -48,15 +48,17 @@
 extern void PcfxStartStory(void);
 extern void PcfxTitleSprite(unsigned, unsigned, int, int, unsigned);
 extern void PcfxTitleBackground(unsigned tilemapId);
+static unsigned wavePhase;
 unsigned PcfxTitleLogo(void)
 {
     return LOADED_SAVE->language < 2 ? TM_SA2_LOGO_JP : TM_SA2_LOGO_EN;
 }
-void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY,
+void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *phase, unsigned *bg1ScrollY, unsigned *bg0ScrollY,
                        unsigned *bldCnt, unsigned *bldAlpha, unsigned *bldY)
 {
     *dispCnt = gDispCnt;
-    *bg1ScrollX = gBgScrollRegs[1][0];
+    *phase = wavePhase;
+    *bg0ScrollY = gBgScrollRegs[0][1];
     *bg1ScrollY = gBgScrollRegs[1][1];
     *bldCnt = gBldRegs.bldCnt;
     *bldAlpha = gBldRegs.bldAlpha;
@@ -317,8 +319,10 @@ void CreateTitleScreen(void)
     TitleScreen *titleScreen;
     ScreenFade *fade;
     BgPaletteEffectState *bgEffect;
+#if !PLATFORM_PCFX
     s32 i, val;
     s16 denom;
+#endif
 
     t = TaskCreate(Task_IntroStartSegaLogoAnim, sizeof(TitleScreen), 0x1000, 0, NULL);
     titleScreen = TASK_DATA(t);
@@ -336,6 +340,9 @@ void CreateTitleScreen(void)
     titleScreen->introTransitionStep = 0;
     titleScreen->introPanUpVelocity = 1;
 
+#if PLATFORM_PCFX
+    wavePhase = 0;
+#else
     // Generate the wave effects
     for (i = 0; i < DISPLAY_HEIGHT; i++) {
         denom = Div(Q(256), (i + 1) * TILE_WIDTH);
@@ -348,6 +355,7 @@ void CreateTitleScreen(void)
         // a slightly more jagged line as i increases
         titleScreen->wavesTransformY[i] = Div(Q(256), val);
     };
+#endif
 
     fade = &titleScreen->fade;
     fade->window = SCREEN_FADE_USE_WINDOW_1;
@@ -1442,6 +1450,10 @@ static void Task_JumpToSinglePlayerMenu(void)
 
 static void WavesBackgroundAnim(TitleScreen *titleScreen)
 {
+#if PLATFORM_PCFX
+    // The title bank contains the same Q(30), Q(27), ... Q(0) cycle.
+    wavePhase = wavePhase ? wavePhase - 1 : 10;
+#else
     u32 i;
     u32 *affine;
     s32 line;
@@ -1510,6 +1522,7 @@ static void WavesBackgroundAnim(TitleScreen *titleScreen)
             *affine++ = Q(({ i + 512; }) - titleScreen->wavesTopOffset); // y
         }
     }
+#endif
 }
 
 UNUSED static void sub_808CD64(TitleScreen *titleScreen)
@@ -1747,7 +1760,7 @@ static void Task_LensFlareAnim(void)
 #if PLATFORM_PCFX
             // The PC-FX atlas is centered at the transform pivot. TransformSprite
             // would first move it to the GBA affine bounding box origin.
-            PcfxTitleSprite(s->graphics.anim, s->variant, transform->x, transform->y, s->palId);
+            PcfxTitleSprite(s->graphics.anim, i, transform->x, transform->y, s->palId);
 #else
             TransformSprite(s, transform);
             DisplaySprite(s);

@@ -37,7 +37,8 @@ if cycling:
     assert word('_gNumTasks') > 2
 else:
     elapsed = word('_fields') - (unpack_from('<I', ram, addresses['_pad_trace'] + 56)[0] + 1 if level else 0)
-    assert word('_gFrameCount') - elapsed in (0, 1)
+    # fields increments before EngineMainLoop waits for the next field.
+    assert abs(word('_gFrameCount') - elapsed) <= 1
     assert word('_gNumTasks') > 10
 assert word('_gRefSpriteTables') == addresses['_gSpriteTables']
 buffers = {word(name) for name in ('_gLoadedSaveGame', '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer')}

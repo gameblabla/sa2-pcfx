@@ -7,7 +7,7 @@
 extern void CreateTitleScreen(void);
 extern void CreateTitleScreenAndSkipIntro(void);
 extern unsigned PcfxTitleLogo(void);
-extern void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY,
+extern void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *phase, unsigned *bg1ScrollY, unsigned *bg0ScrollY,
                               unsigned *bldCnt, unsigned *bldAlpha, unsigned *bldY);
 
 static int start_game;
@@ -16,7 +16,7 @@ static int title_bg1_id = -1, title_bg3_id = -1;
 static int title_bg_mode = -1;
 static u16 title_base_pal[256];
 static int title_last_fade = -1;
-static u16 title_logo_target = 0x57d6; /* solid water blue fallback */
+static unsigned title_credit;
 static const struct { u16 pat; u8 x, y; } *title_pieces;
 
 static u16 blend_yuv(u16 a, u16 b, unsigned t)
@@ -43,8 +43,7 @@ static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
         unsigned y = bldY & 31u;
         if (y > 16u) y = 16u;
         key = (int)(0x30000u | y);
-    } else if (eff == 1u && (title_bg1_id == TM_INTRO_PRESENTED_BY_SEGA ||
-                              title_bg1_id == TM_INTRO_CREATED_BY_SONIC_TEAM)) {
+    } else if (eff == 1u && title_mode_logo8 && (bldCnt & 4)) {
         unsigned eva = bldAlpha & 31u;
         if (eva > 16u) eva = 16u;
         key = (int)(0x10000u | eva);
@@ -67,11 +66,11 @@ static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
         /* Darken. */
         for (int i = 0; i < 256; i++) tetsu_set_palette(i, blend_yuv(title_base_pal[i], 0x0288u, amt));
     } else if (mode == 1u) {
-        /* Alpha-fade SEGA / Sonic Team logo against the water backdrop. */
-        int base = (title_bg1_id == TM_INTRO_PRESENTED_BY_SEGA) ? 192 : 208;
-        unsigned fade_out = 16u - amt;
-        for (int i = base; i < base + 16; i++)
-            tetsu_set_palette(i, blend_yuv(title_base_pal[i], title_logo_target, fade_out));
+        // Restore the sky after the preceding flash before fading in the logo.
+        for (int i = 0; i < 80; i++) tetsu_set_palette(i, title_base_pal[i]);
+        // The middle of the sky behind the title uses bank 2, color 1.
+        for (int i = 80; i < 256; i++)
+            tetsu_set_palette(i, blend_yuv(title_base_pal[33], title_base_pal[i], amt));
     }
 }
 
@@ -120,31 +119,19 @@ void PcfxTitleSprite(unsigned anim, unsigned variant, int x, int y, unsigned sel
     draw_title_frame(anim, variant, x, y, selected, 1);
 }
 
-// Keep the two contiguous screen ranges in the idle act window. CD data
-// reads stop CD-DA, so finish both before starting the title tasks.
-static unsigned title_range_bytes(unsigned first, unsigned last)
-{
-    return (screens[last].sector - screens[first].sector) * 2048 + screens[last].bytes;
-}
-
+// CD reads stop CD-DA. Fetch the entire title range before playback.
 static int preload_title(void)
 {
-    unsigned text = title_range_bytes(TM_INTRO_PRESENTED_BY_SEGA, TM_INTRO_CREATED_BY_SONIC_TEAM);
-    unsigned art = title_range_bytes(TM_TITLE_SCREEN_BG, TM_SA2_LOGO_EN);
-    if (text > 0x54000 || art > 0x54000 - text) return 0;
-    return load_bank(BINARY_LBA_SCREENS_BIN + screens[TM_INTRO_PRESENTED_BY_SEGA].sector,
-                     level_start, level_start + text)
-        && load_bank(BINARY_LBA_SCREENS_BIN + screens[TM_TITLE_SCREEN_BG].sector,
-                     level_start + text, level_start + text + art);
+    unsigned bytes = (screens[TM_SA2_LOGO_EN].sector - screens[TM_TITLE_SCREEN_BG].sector) * 2048
+        + screens[TM_SA2_LOGO_EN].bytes;
+    return bytes <= 0x54000 && load_bank(BINARY_LBA_SCREENS_BIN + screens[TM_TITLE_SCREEN_BG].sector,
+                                       level_start, level_start + bytes);
 }
 
 static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
 {
     unsigned bytes = screens[id].bytes;
-    unsigned first = id < TM_TITLE_SCREEN_BG ? TM_INTRO_PRESENTED_BY_SEGA : TM_TITLE_SCREEN_BG;
-    unsigned base = first == TM_TITLE_SCREEN_BG
-        ? title_range_bytes(TM_INTRO_PRESENTED_BY_SEGA, TM_INTRO_CREATED_BY_SONIC_TEAM) : 0;
-    const u8 *data = level_start + base + (screens[id].sector - screens[first].sector) * 2048;
+    const u8 *data = level_start + (screens[id].sector - screens[TM_TITLE_SCREEN_BG].sector) * 2048;
     if (bytes < 2048) return 0;
     unsigned w = read32(data), h = read32(data + 4);
     unsigned depth = read32(data + 8);
@@ -157,31 +144,31 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
 
     // The other plane stays live throughout this upload.
     if (slot_bg1) {
-        if (id == TM_INTRO_PRESENTED_BY_SEGA) {
-            for (int i = 192; i < 208; i++) title_base_pal[i] = palette[i];
-        } else if (id == TM_INTRO_CREATED_BY_SONIC_TEAM) {
-            for (int i = 208; i < 224; i++) title_base_pal[i] = palette[i];
+        if (is_logo) {
+            for (int i = 80; i < 256; i++) title_base_pal[i] = palette[i];
         }
         upload(0x2000, cg, size);
+        // The flare's first tile is opaque. Pad its map with a separate
+        // transparent character, also used below the island horizon.
+        unsigned blank = size / (depth * 8);
+        for (unsigned i = 0; i < depth*4; i++) king_kram_write(0);
         if (id == TM_TITLE_SCREEN_BG) {
-            // While the sky rises above the water, the wrapped rows behind
-            // the horizon must be transparent. Reserve a blank 4bpp tile.
-            for (int i = 0; i < 16; i++) king_kram_write(0);
             for (int i = 0; i < 80; i++)
-                if (i != 1) title_base_pal[i] = palette[i];
+                title_base_pal[i] = palette[i];
         }
-        int ox = is_logo ? 3 : (w <= 32 ? (32 - (int)w) / 2 : 0);
-        int oy = is_logo ? 3 : (h <= 30 ? (30 - (int)h) / 2 : 0);
+        int ox = is_logo ? 3 : 0;
+        int oy = is_logo ? 3 : 0;
         king_set_kram_write(0, 1);
         for (int y = 0; y < 64; y++) {
             for (int x = 0; x < 64; x++) {
                 int sx = x - ox, sy = y - oy;
                 unsigned tile = (sx >= 0 && sx < (int)w && sy >= 0 && sy < (int)h)
-                                ? map[sy * w + sx] : 0;
-                if (id == TM_TITLE_SCREEN_BG && y < 30) tile = size / 32;
+                                ? map[sy * w + sx] : blank;
+                if (id == TM_TITLE_SCREEN_BG && y < 30) tile = blank;
                 king_kram_write(tile);
             }
         }
+        title_credit = 0;
         title_bg1_id = (int)id;
         title_mode_logo8 = (depth == 8);
         title_last_fade = -1;
@@ -190,19 +177,16 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
             title_base_pal[i] = palette[i];
             tetsu_set_palette(i, palette[i]);
         }
-        if (id == TM_INTRO_WATER) title_logo_target = palette[1];
-        /* For intro water, keep index 0 transparent only on BG1; water sits on BG3.
-         * Replace row 31 (white wrap seam) with row 16 (solid deep water blue). */
-        upload(0x2a000, cg, size);
-        king_set_kram_write(0x21000, 1);
-        for (int y = 0; y < 64; y++) {
-            for (int x = 0; x < 64; x++) {
-                int sx = x & 31;
-                int sy = (h == 64) ? y : (y & 31);
-                if (id == TM_INTRO_WATER && sy >= 29) sy = 16;
-                unsigned tile = (sx < (int)w && sy < (int)h) ? map[sy * w + sx] : 0;
-                king_kram_write(tile);
-            }
+        if (id == TM_INTRO_WATER) {
+            king_set_bg_size(KING_BG3, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
+        } else {
+            king_set_bg_size(KING_BG3, KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
+            king_set_bat_cg_addr(KING_BG3, 0x21000 >> 10, 0x2a000 >> 10);
+            upload(0x2a000, cg, size);
+            king_set_kram_write(0x21000, 1);
+            for (unsigned y = 0; y < 64; y++)
+                for (unsigned x = 0; x < 64; x++)
+                    king_kram_write(map[y * 32 + (x & 31)]);
         }
         title_bg3_id = (int)id;
         title_last_fade = -1;
@@ -210,22 +194,21 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
     return 1;
 }
 
-static void title_apply_microprogram(unsigned dispCnt)
+static void title_apply_microprogram(unsigned dispCnt, unsigned phase)
 {
     int want_bg1_8 = title_bg1_id >= 0 && title_mode_logo8 && (dispCnt & 0x0400u);
-    int want_bg3_8 = (title_bg3_id == TM_INTRO_WATER);
-    int mode_key = (want_bg1_8 ? 1 : 0) | (want_bg3_8 ? 2 : 0);
+    int low_water = title_bg3_id == TM_INTRO_WATER && phase >= 8;
+    int mode_key = (want_bg1_8 ? 1 : 0) | (low_water ? 2 : 0);
     if (mode_key == title_bg_mode) return;
     title_bg_mode = mode_key;
     king_disable_microprogram();
-    if (want_bg3_8) {
+    if (low_water) {
         static u16 code_water[] = {
             KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
-            KING_CODE_NOP, KING_CODE_NOP,
-            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_NOP,
             KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
-            KING_CODE_BG3_BATCG_2, KING_CODE_BG3_BATCG_3,
-            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG3_BAT_0, KING_CODE_BG3_BAT_1
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_BG3_BAT_0,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP
         };
         king_write_microprogram(code_water, 0, 16);
     } else if (want_bg1_8) {
@@ -259,7 +242,7 @@ void PcfxTitleBackground(unsigned tilemapId)
     } else if (tilemapId == TM_INTRO_WATER || tilemapId == TM_TITLE_SCREEN_BG) {
         title_load_screen(tilemapId, 0, 0);
     } else if (tilemapId == TM_INTRO_PRESENTED_BY_SEGA || tilemapId == TM_INTRO_CREATED_BY_SONIC_TEAM) {
-        title_load_screen(tilemapId, 1, 0);
+        title_credit = tilemapId;
     } else if (tilemapId == TM_LENS_FLARE_BG) {
         title_load_screen(tilemapId, 1, 0);
     } else if (tilemapId == TM_SA2_LOGO_EN || tilemapId == TM_SA2_LOGO_JP) {
@@ -270,7 +253,7 @@ void PcfxTitleBackground(unsigned tilemapId)
     title_bg_mode = -1;
 }
 
-static int load_title_sprites(void)
+static int load_title_sprites(int intro)
 {
     if (!load_bank(BINARY_LBA_TITLE_BIN, level_start, level_start + TITLE_BYTES)) return 0;
     const u16 *data = (const u16 *)level_start;
@@ -289,6 +272,14 @@ static int load_title_sprites(void)
     vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
     vdc_vram_stream(VDC0);
     for (unsigned i = 0; i < TITLE_PAT_BYTES / 2; i++) vdc_vram_put(VDC0, pats[i]);
+    if (!intro) return preload_title();
+    // A phase is a 2 KiB BAT and 30 KiB of native patterns. Eight fit
+    // above the half-page boundary, three between BG1 and the ADPCM bank.
+    unsigned lba = BINARY_LBA_TITLE_BIN + TITLE_BYTES / 2048;
+    if (!load_bank(lba, level_start, level_start + 8*32768)) return 0;
+    upload(0x20000, (const u16 *)level_start, 8*32768);
+    if (!load_bank(lba + 128, level_start, level_start + 3*32768)) return 0;
+    upload(0x6000, (const u16 *)level_start, 3*32768);
     return preload_title();
 }
 
@@ -301,7 +292,9 @@ void PcfxReenterTitle(void)
     title_bg1_id = title_bg3_id = title_bg_mode = -1;
     title_last_fade = -1;
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
-    load_title_sprites();
+    if (!load_title_sprites(0)) { errors |= 0x800; return; }
+    title_load_screen(TM_TITLE_SCREEN_BG, 0, 0);
+    title_load_screen(PcfxTitleLogo(), 1, 1);
 }
 
 static int title_menu(Controls *state)
@@ -312,8 +305,13 @@ static int title_menu(Controls *state)
     start_game = 0;
     king_disable_microprogram();
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
-    if (!load_title_sprites()) return 0;
+    if (!load_title_sprites(1)) return 0;
 
+    // Allow Tetsu to mix the VDC credits and flare over the KING scene.
+    int banks[16];
+    for (int i = 0; i < 16; i++) banks[i] = 1;
+    tetsu_set_cellophane_sprites(banks);
+    title_mode_logo8 = 0;
     in_title = 1;
     CreateTitleScreen();
     /* Ensure the initial intro frames are visible immediately. */
@@ -345,18 +343,26 @@ static int title_menu(Controls *state)
             sprite_commit_sat(VDC0);
             continue;
         }
+        unsigned dispCnt, phase, bg1ScrollY, bg0ScrollY, bldCnt, bldAlpha, bldY;
+        PcfxReadTitleRegs(&dispCnt, &phase, &bg1ScrollY, &bg0ScrollY, &bldCnt, &bldAlpha, &bldY);
+        int credit = title_credit && (dispCnt & 0x100);
+        int flare = title_bg1_id == TM_LENS_FLARE_BG && (bldCnt & 0xd0) == 0x50;
+        if (credit) draw_title_frame(title_credit, 0, WIDTH/2, HEIGHT/2, 0, 0);
+        if (credit || flare) {
+            unsigned a = ((bldAlpha & 31) + 1)/2;
+            if (a > 8) a = 8;
+            unsigned b = flare ? 8 : 8-a;
+            tetsu_set_cellophane_coeffs(1, a, a, a, b, b, b);
+        }
+        tetsu_set_cellophane_control(0, 0, 0, credit || flare, 0, 0, 0, 0, 0);
         sprite_commit_sat(VDC1);
         sprite_commit_sat(VDC0);
-
-        unsigned dispCnt, bg1ScrollX, bg1ScrollY, bldCnt, bldAlpha, bldY;
-        PcfxReadTitleRegs(&dispCnt, &bg1ScrollX, &bg1ScrollY, &bldCnt, &bldAlpha, &bldY);
-        (void)bg1ScrollX;
         // Transfer the sky to the rear plane once it covers all 240 lines.
         if (title_bg1_id == TM_TITLE_SCREEN_BG && bg1ScrollY <= 512 - HEIGHT) {
             title_load_screen(TM_TITLE_SCREEN_BG, 0, 0);
             title_bg1_id = title_bg_mode = -1;
         }
-        title_apply_microprogram(dispCnt);
+        title_apply_microprogram(dispCnt, phase);
         title_apply_fade(bldCnt, bldAlpha, bldY);
 
         int panning = title_bg1_id == TM_TITLE_SCREEN_BG;
@@ -365,7 +371,7 @@ static int title_menu(Controls *state)
         int bg1_on = title_bg1_id >= 0 && (dispCnt & front);
         int bg3_on = panning || (title_bg3_id >= 0 && (dispCnt & rear));
         int bg1_mode = bg1_on ? (KING_BGMODE_BAT | (title_mode_logo8 ? KING_BGMODE_256_PAL : KING_BGMODE_16_PAL)) : 0;
-        int bg3_mode = bg3_on ? (KING_BGMODE_BAT | (title_bg3_id == TM_INTRO_WATER ? KING_BGMODE_256_PAL : KING_BGMODE_16_PAL)) : 0;
+        int bg3_mode = bg3_on ? (KING_BGMODE_BAT | KING_BGMODE_16_PAL) : 0;
         king_set_bg_mode(0, bg1_mode, 0, bg3_mode);
         if (title_bg3_id == TM_TITLE_SCREEN_BG) {
             /* TM_TITLE_SCREEN_BG is exactly 256px wide (32 tiles); use x=0 so the
@@ -374,9 +380,12 @@ static int title_menu(Controls *state)
             if (sy > 272) sy = 272;
             king_set_scroll(KING_BG3, 0, sy);
         } else if (title_bg3_id == TM_INTRO_WATER) {
-            king_set_scroll(KING_BG3, (fields * 2) & 511, panning ? bg1ScrollY & 511 : 0);
+            unsigned bat = phase < 8 ? 128 + phase*16 : 24 + (phase-8)*16;
+            king_set_bat_cg_addr(KING_BG3, bat, bat+1);
+            king_set_scroll(KING_BG3, 0, panning ? bg1ScrollY & 255 : 0);
         }
-        king_set_scroll(KING_BG1, 0, panning ? bg1ScrollY & 511 : 0);
+        unsigned scroll = panning ? bg1ScrollY : title_bg1_id == TM_LENS_FLARE_BG ? bg0ScrollY : 0;
+        king_set_scroll(KING_BG1, 0, scroll & 511);
     }
     in_title = 0;
     charsel_active = 0;

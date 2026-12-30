@@ -18,7 +18,7 @@ build/acts.h build/level.bin &: tools/acts.py $(wildcard ../../data/sa2/maps/*/*
 	python3 $< $(CORE) $(LD)
 build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
 	python3 $< $(CORE) $(LD)
-build/title.h build/title.bin &: tools/title.py build/objects.bin build/objects.idx
+build/title.h build/title.bin &: tools/title.py tools/waves.py build/screens.bin build/objects.bin build/objects.idx
 	python3 tools/title.py
 build/charsel.h build/charsel.bin &: tools/charsel.py build/objects.bin build/objects.idx
 	python3 tools/charsel.py
@@ -47,7 +47,7 @@ build/leaf.h build/player.bin &: tools/pack.py build/objects.idx build/objects.b
 	python3 $< $(LEAF) build/leaf.h
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
 .PHONY: check
-check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
+check: build/title.bin build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	cd ../.. && cc $(HOST_FLAGS) -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include port/pcfx/tests/backup.c port/pcfx/src/backup.c src/game/sa2/save.c src/malloc_ewram.c -Wl,--gc-sections -o $(HOST_DIR)/check-backup
 	build/check-backup
 	cd ../.. && cc $(HOST_FLAGS) -iquote build/pcfx/sa2 port/pcfx/tests/audio.c src/lib/m4a/m4a.c -Wl,--gc-sections -o $(HOST_DIR)/check-audio
@@ -77,7 +77,7 @@ check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.
 
 .PHONY: boot-check
 boot-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2600 --commands tests/story.txt --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3310 --commands tests/story.txt --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
 	python3 tests/boot.py
 
 .PHONY: pad-check
@@ -127,7 +127,7 @@ build/%.txt: tests/story.txt tests/%.txt | build
 
 .PHONY: title-check
 title-check: cd
-	@for pair in press:1550 mode:1910 single:1970; do \
+	@for pair in press:1810 mode:1910 single:1970; do \
 	    $(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames $${pair#*:} --commands tests/story.txt --screenshot build/$${pair%:*}.png build/sa2fx.cue || exit 1; \
 	done
 	python3 tests/title.py
