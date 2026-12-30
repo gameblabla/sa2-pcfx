@@ -12,7 +12,7 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
   Keep both BIN files beside the CUE.
 * `make boot-check pad-check play-check` runs the headless emulator.
   Each test saves a screenshot and RAM dump under build. Input starts
-  around frame 1800 for camera checks and 2408 for gameplay. The camera test covers nine transitions including wrap,
+  around frame 2500 for camera checks and 3108 for gameplay. The camera test covers nine transitions including wrap,
   pause and reversal. The play test checks a jump, landing and ring count.
 
 Move with Left and Right, jump with I, pause with RUN and restart with III.
@@ -22,7 +22,12 @@ While paused, press Down or Up to inspect the next or previous act.
 This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
-The disc boots directly into Leaf Forest Act 1. GameStageStart creates the
+The disc starts at the title without the intro movie. Press RUN, then I for
+Single Player and I for Game Start. II backs out of either menu. Only Game
+Start is connected and currently starts Sonic in Leaf Forest Act 1.
+`make title-check` captures the title and both menus. The title uses KING BG1
+for the 256-color logo and BG3 for the sky. VDC1 holds the localized labels
+until the first act reuses its pattern memory. GameStageStart creates the
 original SA2 player, camera, ring, entity, intro and game stage tasks. The
 intro temporarily locks control. VDC0 draws player poses, rings and the
 stage HUD. VDC1 draws stage objects, enemies and boss parts. Missing frames,
@@ -104,7 +109,8 @@ The build resolves the original tilemap table in core.o and writes IDs
 fields (width, height, color depth, pattern bytes, frames, delay and two
 reserved zeros), 256 Tetsu colors, one KING BAT word per cell and the
 converted pattern frames. The largest bank uses 43008 bytes of a 48 KiB
-slot. The current player loads ID 113 for Leaf Forest clouds. Other screen
+slot. The player loads ID 113 for Leaf Forest clouds, 261 for the title
+background and 264 or 265 for the logo. Other screen
 IDs are tested offline. Affine maps still need their transforms at playback.
 
 The separate graphics bank contains actor graphics and HUD frames. The VDC

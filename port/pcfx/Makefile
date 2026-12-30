@@ -5,7 +5,7 @@ DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
-APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin
+APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections --undefined=_AgbMain
@@ -18,6 +18,9 @@ build/acts.h build/level.bin &: tools/acts.py $(wildcard ../../data/sa2/maps/*/*
 	python3 $< $(CORE) $(LD)
 build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
 	python3 $< $(CORE) $(LD)
+build/title.h build/title.bin &: tools/title.py build/objects.bin build/objects.idx
+	python3 tools/title.py
+build/main.o: build/title.h src/title.h
 build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
 build/main.o: build/actors.h src/objects.h
@@ -60,18 +63,18 @@ check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.
 
 .PHONY: boot-check
 boot-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1900 --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2600 --commands tests/story.txt --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
 	python3 tests/boot.py
 
 .PHONY: pad-check
-pad-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2000 --commands tests/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
+pad-check: cd build/pad.txt
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2700 --commands build/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
 	python3 tests/boot.py pad
 .PHONY: play-check
-play-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2508 --commands tests/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
+play-check: cd build/play.txt
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3208 --commands build/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
 	python3 tests/boot.py jump
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2858 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3558 --commands build/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
 	python3 tests/boot.py play
 
 HOST_FLAGS := -iquote include -DPORTABLE=1 -DPLATFORM_PCFX=1 -DGAME=GAME_SA2 -DEUROPE -ffunction-sections -fdata-sections
@@ -95,8 +98,8 @@ game-link: $(OBJECTS) $(LDSCRIPT) resident.ld
 	$(LD) $(LDFLAGS) -u _AgbMain --error-limit=0 $(OBJECTS) $(LIBS) -o build/game.elf -Map build/game.map
 
 .PHONY: swap-check
-swap-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2300 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram --dump state build/swap.state build/sa2fx.cue
+swap-check: cd build/swap.txt
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3000 --commands build/swap.txt --screenshot build/swap.png --dump ram build/swap.ram --dump state build/swap.state build/sa2fx.cue
 	python3 tests/boot.py swap
 
 ACT_CHECKS := $(addprefix check-act-,0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22)
@@ -104,3 +107,13 @@ ACT_CHECKS := $(addprefix check-act-,0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
 acts-check: $(ACT_CHECKS)
 $(ACT_CHECKS): cd
 	python3 tests/act.py "$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless" "$(PCFX_BIOS_DIR)" $(@:check-act-%=%)
+
+build/%.txt: tests/story.txt tests/%.txt | build
+	cat $^ > $@
+
+.PHONY: title-check
+title-check: cd
+	@for pair in press:1550 mode:1910 single:1970; do \
+	    $(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames $${pair#*:} --commands tests/story.txt --screenshot build/$${pair%:*}.png build/sa2fx.cue || exit 1; \
+	done
+	python3 tests/title.py

@@ -43,6 +43,16 @@
 #include "constants/sa2/text.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+extern void PcfxStartStory(void);
+extern void PcfxTitleSprite(unsigned, unsigned, int, int, unsigned);
+unsigned PcfxTitleLogo(void)
+{
+    return LOADED_SAVE->language < 2 ? TM_SA2_LOGO_JP : TM_SA2_LOGO_EN;
+}
+#define DisplaySprite(s) PcfxTitleSprite((s)->graphics.anim, (s)->variant, (s)->x, (s)->y, (s)->palId)
+#endif
+
 typedef struct {
     Background bg0;
     Background bg1;
@@ -381,6 +391,9 @@ static void CreateTitleScreenWithoutIntro(TitleScreen *titleScreen)
 
     InitTitleScreenUI(titleScreen);
 
+#if PLATFORM_PCFX
+    // The title bank is already resident in KING and VDC1.
+#else
     // Possibly a macro, why would this be set to 0 first
     gDispCnt = 0;
     gDispCnt |= DISPCNT_MODE_1 | DISPCNT_OBJ_1D_MAP | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON;
@@ -445,6 +458,7 @@ static void CreateTitleScreenWithoutIntro(TitleScreen *titleScreen)
 
     DrawBackground(config40);
 
+#endif
     m4aSongNumStart(MUS_TITLE_FANFARE);
 
     UpdateScreenFade(&titleScreen->fade);
@@ -1007,7 +1021,11 @@ static void Task_PressStartMenuMain(void)
     titleScreen->startScreenTimer++;
     if (titleScreen->startScreenTimer == FRAME_TIME_SECONDS(15)) {
         // Start the demo after 15 seconds on this screen
+#if PLATFORM_PCFX
+        titleScreen->startScreenTimer = 0;
+#else
         gCurTask->main = Task_StartTitleScreenDemo;
+#endif
     }
 }
 
@@ -1072,6 +1090,10 @@ static void Task_PlayModeMenuMain(void)
     }
 
     // Select option
+#if PLATFORM_PCFX
+    if ((gPressedKeys & A_BUTTON) && titleScreen->menuCursor != PlayModeMenuIndex(MENU_ITEM_SINGLE_PLAYER))
+        return;
+#endif
     if (gPressedKeys & A_BUTTON) {
         m4aSongNumStart(SE_SELECT);
 
@@ -1203,6 +1225,10 @@ static void Task_SinglePlayerMenuMain(void)
         return;
     }
 
+#if PLATFORM_PCFX
+    if ((gPressedKeys & A_BUTTON) && titleScreen->menuCursor != SinglePlayerMenuIndex(MENU_ITEM_GAME_START))
+        return;
+#endif
     if (gPressedKeys & A_BUTTON) {
         fade = &titleScreen->fade;
         fade->bldCnt = (BLDCNT_EFFECT_DARKEN | BLDCNT_TGT1_ALL | BLDCNT_TGT2_ALL);
@@ -1235,6 +1261,11 @@ static void Task_HandleTitleScreenExit(void)
         gCurrentLevel = LEVEL_INDEX(ZONE_1, ACT_1);
         gSelectedCharacter = CHARACTER_SONIC;
 
+#if PLATFORM_PCFX
+        gGameMode = GAME_MODE_SINGLE_PLAYER;
+        ApplyGameStageSettings();
+        PcfxStartStory();
+#else
         switch (titleScreen->menuCursor) {
             case SinglePlayerMenuIndex(MENU_ITEM_GAME_START):
                 gGameMode = GAME_MODE_SINGLE_PLAYER;
@@ -1276,6 +1307,7 @@ static void Task_HandleTitleScreenExit(void)
                 }
                 break;
         }
+#endif
         TaskDestroy(gCurTask);
     } else {
         ShowGameLogo(titleScreen);

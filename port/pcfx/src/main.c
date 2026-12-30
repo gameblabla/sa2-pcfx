@@ -12,10 +12,11 @@ static u8 screen_bank[48*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes;
 static StageView player;
-static int camera, paused;
+static int camera, paused, in_title;
 
 int PcfxStageSuspended(unsigned keys)
 {
+    if (in_title) return 0;
     if (keys & KEY_START) paused ^= 1;
     if (keys & KEY_SELECT) camera ^= 1;
     return camera || paused || (keys & KEY_START);
@@ -174,6 +175,8 @@ extern int take_reset_request(void);
 void wait_pcfx_field(void) { game_screen_wait_frame(); }
 unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 
+#include "title.h"
+
 int main(void)
 {
     Controls state = {0};
@@ -207,9 +210,13 @@ int main(void)
         sector += count;
         remaining -= count;
     }
-    PcfxStartAct(0);
-    if (errors) return 1;
     contrlr_pad_init(0);
+    if (!title_menu(&state)) { errors |= 0x800; return 1; }
+    EngineInit();
+    PcfxInitGameState();
+    PcfxStartAct(0);
+    king_enable_microprogram();
+    if (errors) return 1;
     for (;;) {
         run_game_frame(&state.held, &state.pressed, &state.released);
         state.paused = paused;

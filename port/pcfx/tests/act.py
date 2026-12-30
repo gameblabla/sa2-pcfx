@@ -8,18 +8,18 @@ index = int(number)
 assert 0 <= index < 23
 steps = min(index, 23-index)
 button = 'DOWN' if index <= 11 else 'UP'
-commands = []
+commands = Path('tests/story.txt').read_text().splitlines()
 if steps:
-    commands.extend(['1850 START', '1860 NONE'])
+    commands.extend(['2550 START', '2560 NONE'])
     for i in range(steps):
-        t = 1880 + 240*i
+        t = 2580 + 240*i
         commands.extend([f'{t} {button}', f'{t+35} NONE'])
     commands.extend([f'{t+180} START', f'{t+210} NONE'])
 name = f'act{index}'
 prefix = f'build/{name}'
 Path(prefix+'.txt').write_text('\n'.join(commands)+'\n')
 subprocess.run([emulator, '--bios-dir', bios, '--pcfx', '--auto-run',
-                '--frames', str(2550 + 240*steps), '--commands', prefix+'.txt',
+                '--frames', str(3250 + 240*steps), '--commands', prefix+'.txt',
                 '--screenshot', prefix+'.png', '--dump', 'ram', prefix+'.ram',
                 'build/sa2fx.cue'], check=True)
 subprocess.run([sys.executable, 'tests/boot.py', name], check=True)
