@@ -106,7 +106,9 @@ void PcfxReadStage(StageView *view)
     }
     const SpriteOffset *dims = body ? body->s.dimensions : NULL;
     view->anchor_x = view->anchor_y = 0;
+    view->frame_h = 0;
     if (dims && dims != (void *)-1) {
+        view->frame_h = dims->height;
         if (view->rot_scale && view->rotation) {
             // Quantize to 16 angles (22.5 deg steps) and match TransformSprite pivot placement.
             int qrot = (((view->rotation + 8) >> 4) & 15) << 6;

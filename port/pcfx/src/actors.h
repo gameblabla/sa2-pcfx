@@ -143,7 +143,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
             unsigned xy = player_pieces[i+1];
             int dx = (int)(xy & 255)-128, dy = (int)(xy >> 8)-128;
             if (hw_fx) dx = -dx-16;
-            if (hw_fy) dy = -dy-16;
+            if (hw_fy) dy = -dy-16-p->frame_h;
             unsigned raw = player_pieces[i];
             unsigned pattern = raw & 0x1fffu;
             unsigned pfx = (raw >> 13) & 1u;

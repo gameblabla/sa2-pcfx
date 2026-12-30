@@ -7,7 +7,7 @@ typedef struct {
     const void *oam;
     const unsigned *keys;
     int flip_x, flip_y, anchor_x, anchor_y;
-    int rot_scale, rotation;
+    int rot_scale, rotation, frame_h;
 } StageView;
 
 void PcfxReadStage(StageView *view);

@@ -4,93 +4,264 @@
 #define BINARY_LBA_TITLE_BIN 0
 #endif
 
+extern void CreateTitleScreen(void);
 extern void CreateTitleScreenAndSkipIntro(void);
 extern unsigned PcfxTitleLogo(void);
+extern void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY,
+                              unsigned *bldAlpha, unsigned *bldY);
+
 static unsigned label_count;
 static int start_game;
+static int title_mode_logo8;
+static int title_bg1_id = -1, title_bg3_id = -1;
+static int title_bg_mode = -1;
+static const struct { u16 pat; u8 x, y; } *title_pieces;
+
+/* Defined in charsel.h (included right after title.h). */
+static int charsel_active;
+static void charsel_begin_frame(void);
+static void charsel_end_frame(void);
 
 void PcfxStartStory(void) { start_game = 1; }
 
-void PcfxTitleSprite(unsigned anim, unsigned variant, int x, int y, unsigned selected)
+static void draw_title_frame(unsigned anim, unsigned variant, int x, int y, unsigned pal_or_dim, int is_title_label)
 {
+    if (!title_pieces) return;
     for (unsigned i = 0; i < sizeof labels / sizeof *labels; i++) {
-        const __typeof__(*labels) *f = labels+i;
+        const __typeof__(*labels) *f = labels + i;
         if (f->anim != anim || f->variant != variant) continue;
         if (anim == 830) {
-            x = (WIDTH-f->w)/2;
-            y = HEIGHT-f->h-4;
+            x = (WIDTH - f->w) / 2;
+            y = HEIGHT - f->h - 4;
+        } else if (anim == 831 || anim == 832) {
+            x -= f->w / 2;
+            y -= f->h / 2;
         } else {
-            x -= f->w/2;
-            y -= f->h/2;
+            x -= f->w / 2;
+            y -= f->h / 2;
         }
-        unsigned pattern = f->first;
-        for (int dy=0; dy<f->h; dy+=16) {
-            for (int dx=0; dx<f->w; dx+=16, pattern++) {
-                if (x+dx <= -16 || x+dx >= WIDTH || label_count >= 64) continue;
-                vdc_vram_put(VDC1,y+dy+64);
-                vdc_vram_put(VDC1,x+dx+32);
-                vdc_vram_put(VDC1,pattern*2);
-                vdc_vram_put(VDC1,f->pal + (anim != 830 && variant && !selected ? 8 : 0));
-                label_count++;
-            }
+        unsigned pal = f->pal + (is_title_label && anim != 830 && variant && !pal_or_dim ? 8 : 0);
+        for (unsigned j = 0; j < f->count && label_count < 64; j++) {
+            const __typeof__(*title_pieces) *p = title_pieces + f->first + j;
+            int sx = x + p->x, sy = y + p->y;
+            if (sx <= -16 || sx >= WIDTH || sy <= -16 || sy >= HEIGHT) continue;
+            vdc_vram_put(VDC1, sy + 64);
+            vdc_vram_put(VDC1, sx + 32);
+            vdc_vram_put(VDC1, p->pat * 2);
+            vdc_vram_put(VDC1, pal);
+            label_count++;
         }
         break;
     }
 }
 
+void PcfxTitleSprite(unsigned anim, unsigned variant, int x, int y, unsigned selected)
+{
+    draw_title_frame(anim, variant, x, y, selected, 1);
+}
+
 // Both title planes share the original palette. Use the vacant act window
 // for sector reads so the player dictionary and Leaf Forest clouds survive.
-static int title_plane(unsigned id, int logo)
+static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
 {
     unsigned bytes = screens[id].bytes;
-    if (bytes < 2048 || bytes > sizeof screen_bank ||
-        !load_bank(BINARY_LBA_SCREENS_BIN+screens[id].sector, level_start, level_start+bytes)) return 0;
-    unsigned w = read32(level_start), h = read32(level_start+4);
-    unsigned size = read32(level_start+12);
-    if (w != (logo ? 26 : 32) || h != (logo ? 10 : 64) ||
-        read32(level_start+8) != (logo ? 8 : 4) || size > bytes-544-w*h*2) return 0;
-    const u16 *palette = (const u16 *)(level_start+32);
-    const u16 *map = palette+256;
-    if (!logo) for (int i=0; i<256; i++) tetsu_set_palette(i,palette[i]);
-    upload(logo ? 0x2000 : 0x2a000, map+w*h, size);
-    for (int y=0; y<64; y++) for (int x=0; x<64; x++) {
-        unsigned tile = logo ? (x>=3 && x<29 && y>=3 && y<13 ? map[(y-3)*26+x-3] : 0)
-                             : map[y*32+(x&31)];
-        put((logo ? 0 : 0x21000)+y*64+x,tile);
+    if (bytes < 2048 || bytes > 0x54000 ||
+        !load_bank(BINARY_LBA_SCREENS_BIN + screens[id].sector, level_start, level_start + bytes))
+        return 0;
+    unsigned w = read32(level_start), h = read32(level_start + 4);
+    unsigned depth = read32(level_start + 8);
+    unsigned size = read32(level_start + 12);
+    if (!w || !h || w > 64 || h > 64 || (depth != 4 && depth != 8) || size > bytes - 544 - w * h * 2)
+        return 0;
+    const u16 *palette = (const u16 *)(level_start + 32);
+    const u16 *map = palette + 256;
+    const u16 *cg = map + w * h;
+
+    king_disable_microprogram();
+    if (slot_bg1) {
+        if (id == TM_INTRO_PRESENTED_BY_SEGA) {
+            for (int i = 192; i < 208; i++) tetsu_set_palette(i, palette[i]);
+        } else if (id == TM_INTRO_CREATED_BY_SONIC_TEAM) {
+            for (int i = 208; i < 224; i++) tetsu_set_palette(i, palette[i]);
+        }
+        upload(0x2000, cg, size);
+        int ox = is_logo ? 3 : (w <= 32 ? (32 - (int)w) / 2 : 0);
+        int oy = is_logo ? 3 : (h <= 30 ? (30 - (int)h) / 2 : 0);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                int sx = x - ox, sy = y - oy;
+                unsigned tile = (sx >= 0 && sx < (int)w && sy >= 0 && sy < (int)h)
+                                ? map[sy * w + sx] : 0;
+                put(y * 64 + x, tile);
+            }
+        }
+        title_bg1_id = (int)id;
+        title_mode_logo8 = (depth == 8);
+    } else {
+        for (int i = 0; i < 256; i++) tetsu_set_palette(i, palette[i]);
+        /* For intro water, keep index 0 transparent only on BG1; water sits on BG3. */
+        upload(0x2a000, cg, size);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                int sx = x & 31;
+                int sy = (h == 64) ? y : (y & 31);
+                unsigned tile = (sx < (int)w && sy < (int)h) ? map[sy * w + sx] : 0;
+                put(0x21000 + y * 64 + x, tile);
+            }
+        }
+        title_bg3_id = (int)id;
     }
     return 1;
 }
 
+static void title_apply_microprogram(unsigned dispCnt)
+{
+    int want_bg1_8 = title_bg1_id >= 0 && title_mode_logo8 && (dispCnt & 0x0400u);
+    int want_bg3_8 = (title_bg3_id == TM_INTRO_WATER);
+    int mode_key = (want_bg1_8 ? 1 : 0) | (want_bg3_8 ? 2 : 0);
+    if (mode_key == title_bg_mode) return;
+    title_bg_mode = mode_key;
+    king_disable_microprogram();
+    if (want_bg3_8) {
+        static u16 code_water[] = {
+            KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
+            KING_CODE_NOP, KING_CODE_NOP,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_NOP,
+            KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
+            KING_CODE_BG3_BATCG_2, KING_CODE_BG3_BATCG_3,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG3_BAT_0, KING_CODE_BG3_BAT_1
+        };
+        king_write_microprogram(code_water, 0, 16);
+    } else if (want_bg1_8) {
+        static u16 code_logo[] = {
+            KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
+            KING_CODE_BG1_BATCG_2, KING_CODE_BG1_BATCG_3,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_BG1_BAT_1,
+            KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
+            KING_CODE_NOP, KING_CODE_NOP,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG3_BAT_0, KING_CODE_NOP
+        };
+        king_write_microprogram(code_logo, 0, 16);
+    } else {
+        static u16 code_sky[] = {
+            KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
+            KING_CODE_NOP, KING_CODE_NOP,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_NOP,
+            KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
+            KING_CODE_NOP, KING_CODE_NOP,
+            KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG3_BAT_0, KING_CODE_NOP
+        };
+        king_write_microprogram(code_sky, 0, 16);
+    }
+    king_enable_microprogram();
+}
+
+void PcfxTitleBackground(unsigned tilemapId)
+{
+    if (tilemapId == TM_INTRO_WATER || tilemapId == TM_TITLE_SCREEN_BG) {
+        title_load_screen(tilemapId, 0, 0);
+    } else if (tilemapId == TM_INTRO_PRESENTED_BY_SEGA || tilemapId == TM_INTRO_CREATED_BY_SONIC_TEAM) {
+        title_load_screen(tilemapId, 1, 0);
+    } else if (tilemapId == TM_LENS_FLARE_BG) {
+        /* Keep BG1 off so the sky clouds show full-screen behind VDC1 flare sprites. */
+        title_bg1_id = -1;
+        title_mode_logo8 = 0;
+    } else if (tilemapId == TM_SA2_LOGO_EN || tilemapId == TM_SA2_LOGO_JP) {
+        title_load_screen(tilemapId, 1, 1);
+    }
+    title_bg_mode = -1;
+}
+
+static int load_title_sprites(void)
+{
+    if (!load_bank(BINARY_LBA_TITLE_BIN, level_start, level_start + TITLE_BYTES)) return 0;
+    const u16 *data = (const u16 *)level_start;
+    for (int i = 0; i < 256; i++) tetsu_set_palette(256 + i, data[i]);
+    /* Keep piece table safely inside screen_bank+8192 (16 KiB unused until act loads). */
+    unsigned piece_bytes = TITLE_PAT_OFFSET - TITLE_PIECE_OFFSET;
+    if (piece_bytes > 16384) return 0;
+    memcpy(screen_bank + 8192, level_start + TITLE_PIECE_OFFSET, piece_bytes);
+    title_pieces = (const __typeof__(*title_pieces) *)(screen_bank + 8192);
+    vdc_set_vram_write(VDC1, 0);
+    vdc_vram_stream(VDC1);
+    const u16 *pats = (const u16 *)(level_start + TITLE_PAT_OFFSET);
+    for (unsigned i = 0; i < TITLE_PAT_BYTES / 2; i++) vdc_vram_put(VDC1, pats[i]);
+    return 1;
+}
+
+/* Re-enter title graphics when returning from Character Select. */
+void PcfxReenterTitle(void)
+{
+    charsel_active = 0;
+    title_bg1_id = title_bg3_id = title_bg_mode = -1;
+    load_title_sprites();
+}
+
 static int title_menu(Controls *state)
 {
+    title_bg1_id = title_bg3_id = title_bg_mode = -1;
+    charsel_active = 0;
+    start_game = 0;
     king_disable_microprogram();
-    if (!title_plane(TM_TITLE_SCREEN_BG,0) || !title_plane(PcfxTitleLogo(),1)
-        || !load_bank(BINARY_LBA_TITLE_BIN,level_start,level_start+TITLE_BYTES)) return 0;
-    const u16 *data = (const u16 *)level_start;
-    for (int i=0; i<256; i++) tetsu_set_palette(256+i,data[i]);
-    vdc_set_vram_write(VDC1,0);
-    vdc_vram_stream(VDC1);
-    for (unsigned i=256; i<TITLE_BYTES/2; i++) vdc_vram_put(VDC1,data[i]);
-    u16 logo_fetch[] = { KING_CODE_BG1_BATCG_2, KING_CODE_BG1_BATCG_3 };
-    king_write_microprogram(logo_fetch,2,2);
-    king_set_bg_mode(0,KING_BGMODE_BAT|KING_BGMODE_256_PAL,0,KING_BGMODE_BAT|KING_BGMODE_16_PAL);
-    king_enable_microprogram();
+    if (!load_title_sprites()) return 0;
+
     in_title = 1;
-    CreateTitleScreenAndSkipIntro();
+    CreateTitleScreen();
+    /* Ensure the initial intro frames are visible immediately. */
     while (!start_game) {
-        vdc_set_vram_write(VDC1,0xff00);
+        if (charsel_active) {
+            charsel_begin_frame();
+            run_game_frame(&state->held, &state->pressed, &state->released);
+            charsel_end_frame();
+            continue;
+        }
+        vdc_set_vram_write(VDC1, 0xff00);
         vdc_vram_stream(VDC1);
         label_count = 0;
-        run_game_frame(&state->held,&state->pressed,&state->released);
-        while (label_count++ < 64) for (int i=0; i<4; i++) vdc_vram_put(VDC1,0);
-        vdc_set_satb_address(VDC1,0xff00);
-        vdc_setreg(VDC1,VDC_REG_CR,VDC_CR_SB);
-        vdc_setreg(VDC1,VDC_REG_DCR,VDC_DCR_SATB_AUTO);
+        run_game_frame(&state->held, &state->pressed, &state->released);
+        if (charsel_active) {
+            /* Character select started this frame; its first frame will run next tick. */
+            while (label_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
+            continue;
+        }
+        while (label_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
+        vdc_set_satb_address(VDC1, 0xff00);
+        vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
+        vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
+
+        unsigned dispCnt, bg1ScrollX, bg1ScrollY, bldAlpha, bldY;
+        PcfxReadTitleRegs(&dispCnt, &bg1ScrollX, &bg1ScrollY, &bldAlpha, &bldY);
+        (void)bldAlpha; (void)bldY;
+        title_apply_microprogram(dispCnt);
+
+        int bg1_on = (title_bg1_id >= 0) && (dispCnt & ((title_mode_logo8 ? 0x0400u : 0x0100u)));
+        int bg3_on = (title_bg3_id >= 0) && (dispCnt & ((title_bg3_id == TM_INTRO_WATER) ? 0x0400u : 0x0200u));
+        int bg1_mode = bg1_on ? (KING_BGMODE_BAT | (title_mode_logo8 ? KING_BGMODE_256_PAL : KING_BGMODE_16_PAL)) : 0;
+        int bg3_mode = bg3_on ? (KING_BGMODE_BAT | (title_bg3_id == TM_INTRO_WATER ? KING_BGMODE_256_PAL : KING_BGMODE_16_PAL)) : 0;
+        king_set_bg_mode(0, bg1_mode, 0, bg3_mode);
+        if (title_bg3_id == TM_TITLE_SCREEN_BG) {
+            /* Clamp vertical scroll within the 512px map so the horizon never wraps above the sky. */
+            unsigned sy = bg1ScrollY & 511;
+            if (sy > 272) sy = 272;
+            king_set_scroll(KING_BG3, bg1ScrollX & 511, sy);
+        } else if (title_bg3_id == TM_INTRO_WATER) {
+            king_set_scroll(KING_BG3, (fields * 2) & 511, 0);
+        }
+        king_set_scroll(KING_BG1, 0, 0);
+        fields++;
     }
     in_title = 0;
+    charsel_active = 0;
     king_disable_microprogram();
-    u16 terrain_fetch[] = { KING_CODE_BG2_BATCG_0, KING_CODE_BG2_BATCG_1 };
-    king_write_microprogram(terrain_fetch,2,2);
-    for (unsigned i=0; i<sizeof actor_colors/2; i++) tetsu_set_palette(256+i,actor_colors[i]);
+    static u16 terrain_fetch[] = {
+        KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
+        KING_CODE_BG2_BATCG_0, KING_CODE_BG2_BATCG_1,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_BG2_BAT_0,
+        KING_CODE_BG0_BATCG_0, KING_CODE_BG0_BATCG_1,
+        KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_BG3_BAT_0
+    };
+    king_write_microprogram(terrain_fetch, 0, 16);
+    for (unsigned i = 0; i < sizeof actor_colors / 2; i++) tetsu_set_palette(256 + i, actor_colors[i]);
     return 1;
 }

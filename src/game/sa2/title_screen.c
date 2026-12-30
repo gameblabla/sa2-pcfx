@@ -46,11 +46,21 @@
 #if PLATFORM_PCFX
 extern void PcfxStartStory(void);
 extern void PcfxTitleSprite(unsigned, unsigned, int, int, unsigned);
+extern void PcfxTitleBackground(unsigned tilemapId);
 unsigned PcfxTitleLogo(void)
 {
     return LOADED_SAVE->language < 2 ? TM_SA2_LOGO_JP : TM_SA2_LOGO_EN;
 }
+void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY, unsigned *bldAlpha, unsigned *bldY)
+{
+    *dispCnt = gDispCnt;
+    *bg1ScrollX = gBgScrollRegs[1][0];
+    *bg1ScrollY = gBgScrollRegs[1][1];
+    *bldAlpha = gBldRegs.bldAlpha;
+    *bldY = gBldRegs.bldY;
+}
 #define DisplaySprite(s) PcfxTitleSprite((s)->graphics.anim, (s)->variant, (s)->x, (s)->y, (s)->palId)
+#define DrawBackground(bg) PcfxTitleBackground((bg)->tilemapId)
 #endif
 
 typedef struct {
@@ -1264,7 +1274,11 @@ static void Task_HandleTitleScreenExit(void)
 #if PLATFORM_PCFX
         gGameMode = GAME_MODE_SINGLE_PLAYER;
         ApplyGameStageSettings();
-        PcfxStartStory();
+        if (LOADED_SAVE->unlockedCharacters & CHARACTER_BIT(CHARACTER_AMY)) {
+            CreateCharacterSelectionScreen(CHARACTER_SONIC, TRUE);
+        } else {
+            CreateCharacterSelectionScreen(CHARACTER_SONIC, FALSE);
+        }
 #else
         switch (titleScreen->menuCursor) {
             case SinglePlayerMenuIndex(MENU_ITEM_GAME_START):

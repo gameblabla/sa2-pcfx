@@ -26,6 +26,30 @@
 #include "constants/sa2/text.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+extern void PcfxCharSelectEnter(int language);
+extern void PcfxCharSelectSprite(unsigned anim, unsigned variant, int x, int y,
+                                 unsigned frameFlags, int ox, int oy, int w, int h, int has_dim);
+extern void PcfxReenterTitle(void);
+extern void PcfxStartStory(void);
+void PcfxReadCharSelectScroll(int *bg0y, int *bg2x, int *bg2y)
+{
+    *bg0y = gBgScrollRegs[0][1];
+    *bg2x = gBgScrollRegs[2][0];
+    *bg2y = gBgScrollRegs[2][1];
+}
+static inline void pcfx_cs_sprite(const Sprite *s)
+{
+    const SpriteOffset *d = s->dimensions;
+    int has = (d != NULL && d != (const SpriteOffset *)-1);
+    PcfxCharSelectSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
+                         has ? d->offsetX : 0, has ? d->offsetY : 0,
+                         has ? d->width : 0, has ? d->height : 0, has);
+}
+#define DisplaySprite(s) pcfx_cs_sprite(s)
+#define DrawBackground(bg) ((void)(bg))
+#endif
+
 struct CharacterSelectionScreen {
     /* 0x00 */ ScreenFade fade;
     /* 0x0C */ Background unkC;
@@ -523,6 +547,9 @@ void CreateCharacterSelectionScreen(u8 initialSelection, bool8 allUnlocked)
     }
 
     gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+#if PLATFORM_PCFX
+    PcfxCharSelectEnter(LOADED_SAVE->language);
+#endif
 }
 
 static void Task_FadeInAndStartRollInAnim(void)
@@ -1006,9 +1033,19 @@ static void Task_SelectionCompleteFadeOutAndExit(void)
         // Only 1 zone available
         if (LOADED_SAVE->unlockedLevels[gSelectedCharacter] <= LEVEL_INDEX(ZONE_1, ACT_BOSS)) {
             gCurrentLevel = LEVEL_INDEX(ZONE_1, ACT_1);
+#if PLATFORM_PCFX
+            PcfxStartStory();
+#else
             GameStageStart();
+#endif
             return;
         }
+
+#if PLATFORM_PCFX
+        gCurrentLevel = LEVEL_INDEX(ZONE_1, ACT_1);
+        PcfxStartStory();
+        return;
+#endif
 
         if (LOADED_SAVE->extraZoneStatus == 1 && gSelectedCharacter == CHARACTER_SONIC) {
             CreateCourseSelectionScreen(LEVEL_INDEX(ZONE_1, ACT_1), LOADED_SAVE->unlockedLevels[gSelectedCharacter],
@@ -1038,6 +1075,9 @@ static void Task_FadeOutAndExitToPrevious(void)
         if (gGameMode != GAME_MODE_SINGLE_PLAYER) {
             CreateTimeAttackModeSelectionScreen();
         } else {
+#if PLATFORM_PCFX
+            PcfxReenterTitle();
+#endif
             CreateTitleScreenAtSinglePlayerMenu();
         }
     } else {

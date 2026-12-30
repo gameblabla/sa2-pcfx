@@ -131,7 +131,13 @@ int PcfxPrepareStage(unsigned level)
     upload(0x2a000, scenery, scenery_bytes);
     for (unsigned i = 0; i < 256; i++) tetsu_set_palette(i, colors[i]);
     for (unsigned i = 0; i < 4096; i++) put(0x21000+i, sky[i]);
-    // Only Leaf Forest uses the extra cloud plane loaded at boot.
+    // Only Leaf Forest uses the extra cloud plane; re-upload it in case
+    // Character Select reused KING BG0 before entering the stage.
+    if (level == 0) {
+        upload(0x22000, cloud_tiles, cloud_bytes);
+        for (int i = 0; i < 4096; i++)
+            put(0x20000 + i, cloud_map[(i / 64 % 30) * 32 + (i & 31)]);
+    }
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     king_set_bg_mode(level == 0 ? mode : 0, mode, mode, mode);
     invalidate_world();
@@ -177,6 +183,7 @@ void wait_pcfx_field(void) { game_screen_wait_frame(); }
 unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 
 #include "title.h"
+#include "charsel.h"
 
 int main(void)
 {
