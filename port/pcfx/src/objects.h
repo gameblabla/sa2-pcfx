@@ -24,6 +24,8 @@ static unsigned frame_count;
 enum { FIXED_PALETTES = sizeof actor_colors / (16 * sizeof(u16)) };
 static u8 active_palettes[16 - FIXED_PALETTES];
 
+#include "patterns.h"
+
 // Borrow the act window only before switching levels. The first 8 KiB of
 // the screen buffer holds the cloud map, followed by 16 KiB for objects and 24 KiB for player poses.
 static int load_objects(unsigned index)
@@ -34,7 +36,7 @@ static int load_objects(unsigned index)
     if (eris_cd_read(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, bytes) != bytes) return 0;
     unsigned frames = read32(level_start), pieces = read32(level_start+4);
     unsigned palettes = read32(level_start+8), patterns = read32(level_start+12);
-    if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > 1020) return 0;
+    if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
     unsigned desc = 16 + frames*sizeof(ObjectFrame) + pieces*sizeof(ObjectPiece) + palettes*32;
     if (desc > 16384 || desc + patterns*128 > bytes) return 0;
     u8 *dir = screen_bank+8192;
@@ -54,7 +56,11 @@ static int load_objects(unsigned index)
     vdc_set_vram_write(VDC1, 0);
     vdc_vram_stream(VDC1);
     const u16 *tiles = (const u16 *)(level_start+desc);
-    for (unsigned i=0; i<patterns*64; i++) vdc_vram_put(VDC1,tiles[i]);
+    fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
+    if (patterns > fixed_count)
+        memcpy(overflow_tiles,tiles+fixed_count*64,(patterns-fixed_count)*128);
+    memset(slot_keys,255,sizeof slot_keys);
+    for (unsigned i=0; i<fixed_count*64; i++) vdc_vram_put(VDC1,tiles[i]);
     return 1;
 }
 
@@ -73,6 +79,7 @@ static void draw_objects(const StageView *view, int camera)
 {
     const u16 *entry = view->oam;
     int n = 0;
+    slot_page ^= 1;
     u8 palettes[32];
     unsigned used = 0;
     memset(palettes, 255, sizeof palettes);
@@ -99,9 +106,10 @@ static void draw_objects(const StageView *view, int camera)
             int sx = x + (flip&1 ? f->width-16-p->x : p->x);
             int sy = y + (flip&2 ? f->height-16-p->y : p->y);
             if (sx<=-16 || sy<=-16 || sx>=WIDTH || sy>=HEIGHT) continue;
+            unsigned pattern = visible_pattern(p->pattern & 0x7ff,n);
             vdc_vram_put(VDC1,sy+64);
             vdc_vram_put(VDC1,sx+32);
-            vdc_vram_put(VDC1,(p->pattern & 1023)*2);
+            vdc_vram_put(VDC1,pattern*2);
             vdc_vram_put(VDC1,palettes[pal] | (((flip&1)<<11) ^ (p->pattern & 0x800)) | ((flip&2)<<14));
             n++;
         }

@@ -20,13 +20,14 @@ for index, (sector, length) in enumerate(directory):
     palette_base = piece_base + pieces*4
     tiles = palette_base + palettes*32
     assert tiles <= 16384 and tiles+128*patterns <= len(bank)
-    assert 0 < patterns <= 1020 and 0 < palettes <= 32
+    assert 0 < patterns <= 1440 and 0 < palettes <= 32
     present = {r[0] for r in iter_unpack('<IHBBBBH', bank[16:piece_base])}
     expected = [0,1,4,0,1,5,0,1,6,0,1,7,0,1,8,0,1,9,0,1,10,2,3]
     assert present.intersection(labels) == {labels[expected[index]]}
     assert all(key in present for key, r in records.items() if r[3] in (1120,1121,1122,1124))
-    if index < 21 and index % 3 != 2:
-        assert all(key in present for key, r in records.items() if r[3] == 477)
+    for anim in (477, 730, *range(846, 855), 871, 872):
+        keys = {key for key, r in records.items() if r[3] == anim}
+        assert keys and keys <= present, (index, anim)
     prev = -1
     for key, first, count, pal, w, h, reserved in iter_unpack('<IHBBBBH', bank[16:piece_base]):
         _, off, size, anim, width, height, _ = records[key]

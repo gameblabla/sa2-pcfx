@@ -17,7 +17,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     parts = line.split()
     if parts[-2:] == ["=", "."]:
         parts = parts[:-2]
-    if parts and parts[-1] in ('_gRefSpriteTables', '_gSpriteTables', '_gLoadedSaveGame',
+    if parts and parts[-1] in ('_overflow_tiles', '_slot_keys', '_gRefSpriteTables', '_gSpriteTables', '_gLoadedSaveGame',
                                 '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer', '_gFrameCount', '_gNumTasks', '_gTilemapsRef', '_gTilemaps', '_gCollisionTable', '_gRefCollision', '_gCurrentLevel', '_screen_bank', '_ring_count', '_gPlayerControls', '_gStageTime', '_gRingCount', '_gCamera', '_gPlayer', '_ring_offset', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
         addresses[parts[-1]] = int(parts[0], 16)
 
@@ -63,10 +63,17 @@ assert ram[addresses['_gCurrentLevel']] == level
 # The actor directory remains in RAM after the act overwrites the transfer area.
 sector, length = map(int, re.findall(r"{ (\d+), (\d+) }", Path("build/actors.h").read_text())[index])
 actor = Path("build/actors.bin").read_bytes()[sector*2048:sector*2048+length]
-frames, pieces, palettes, _ = unpack_from("<4I", actor)
+frames, pieces, palettes, pattern_count = unpack_from("<4I", actor)
 desc = 16 + frames*12 + pieces*4 + palettes*32
 start = addresses["_screen_bank"] + 8192
 assert ram[start:start+desc] == actor[:desc]
+fixed_objects = 892 if pattern_count > 1020 else pattern_count
+overflow = actor[desc+128*fixed_objects:desc+128*pattern_count]
+pool = addresses['_overflow_tiles']
+assert pool + len(overflow) <= addresses['_graphics_start']
+assert ram[pool:pool+len(overflow)] == overflow
+slots = unpack_from('<128H', ram, addresses['_slot_keys'])
+assert all(k == 65535 or fixed_objects <= k < pattern_count for k in slots)
 start = addresses["_screen_bank"] + 24576
 layout = Path("build/leaf.h").read_text().split(" player_layout[]")[1].split("{")[1]
 size = int(layout.split(",")[0])*2048
@@ -75,6 +82,7 @@ if mode == "swap":
     fixed = int(layout.split(",")[2]) * 128
     patterns = Path("build/player.bin").read_bytes()[size:]
     state = Path("build/swap.state").read_bytes()
+    assert actor[desc:desc+128*fixed_objects] in state, "VDC1 fixed patterns overwritten"
     assert patterns[:fixed] in state, "VDC0 player patterns overwritten"
     assert patterns[fixed:] in state, "KING player patterns overwritten"
 assert word('_gTilemapsRef') == addresses['_gTilemaps']

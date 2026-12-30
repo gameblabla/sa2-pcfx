@@ -148,11 +148,17 @@ contains a sorted tile-key directory, piece positions, Tetsu palettes and
 deduplicated patterns. The packer reads each enemy stream and includes
 zone-specific interactables or the boss animation range. Each bank also
 contains the results headlines, character names, bonus labels, white bar
-and corresponding act or zone name. The largest uses 1012 of the 1020
-VDC1 patterns available before the SATB. End-of-act playback still needs
-an in-game check. The loader uses
-the act window as temporary storage before loading terrain. Patterns stay
-in VDC1 and the draw list and palettes occupy the screen buffer above
+and corresponding act or zone name. End-of-act playback still needs an
+in-game check. Banks also include box-break clouds, special rings, shields,
+invincibility, grinding, bubbles and dust. Mirrored patterns share a slot.
+The loader uses the act window as temporary storage before loading terrain.
+Up to 1020 patterns fit directly in VDC1. Larger banks keep the first 892
+there and the rest in a 548-pattern RAM pool. The largest bank uses 1401
+patterns including 509 in RAM. Each SATB generation has 64 upload slots.
+A visible piece reuses its slot if the key still matches, otherwise the
+renderer copies 128 native bytes from RAM. The two sets alternate so updates
+do not modify patterns still in use by the previous SATB.
+The draw list and palettes occupy the screen buffer above
 offset 8192. Same-act restarts retain both banks. Visible objects share the
 sprite palettes left after VDC0's fixed allocations. Frame selection follows
 extended OAM. Rotation and scaling still need native variants.
