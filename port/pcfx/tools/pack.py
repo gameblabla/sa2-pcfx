@@ -53,24 +53,15 @@ def sprites(data):
     # Build the active set from the same native records as the disc archive.
     archive = Path('build/objects.bin').read_bytes()
     records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
-    patterns, palettes, pieces, starts = [], [], [], []
-    for anim, count in [(0, 1), (9, 8), (4, 4), (726, 4)]:
-        frames = [r for r in records if r[3] == anim][:count]
-        assert len(frames) == count
-        for frame, (_, offset, size, _, w, h, _) in enumerate(frames):
-            starts.append(len(patterns)//64)
-            if frame == 0 and anim in (0, 726):
-                palettes.extend(v for v, in iter_unpack('<H', archive[offset:offset+32]))
-            cols = (w+15)//16
-            for i in range(size//128):
-                start = offset+32+i*128
-                piece = archive[start:start+128]
-                if not any(piece):
-                    continue
-                pieces.extend((i%cols*16-w//2+128, i//cols*16-h+128))
-                patterns.extend(v for v, in iter_unpack('<H', piece))
-    starts.append(len(patterns)//64)
-    assert starts[-1]*64+0x2000 <= 0xff00
+    patterns, palettes = [], []
+    for anim in (0, 726):
+        frames = [r for r in records if r[3] == anim]
+        offset = frames[0][1]
+        palettes.extend(v for v, in iter_unpack('<H', archive[offset:offset+32]))
+        if anim == 726:
+            for _, offset, size, *_ in frames[:4]:
+                assert size == 128
+                patterns.extend(v for v, in iter_unpack('<H', archive[offset+32:offset+160]))
     # StageUI uses ASCII digits and colon, life icons, the ring container,
     # its animated ring and the special ring. Keep keys in tile order.
     hud = []
@@ -89,7 +80,30 @@ def sprites(data):
     assert len(palettes) <= 256 and len(patterns)+0x2000 <= 0xff00
     data['hud_frames'] = hud
     data['actor_tiles'], data['actor_colors'] = patterns, palettes
-    data['piece_xy'], data['frame_start'] = pieces, starts
+    # Load a sector-aligned dictionary through the vacant act window at boot.
+    # No player pattern uploads or disc reads are needed during play.
+    dictionary = {}
+    pieces, frames = [], []
+    for key, offset, size, anim, w, h, _ in records:
+        if anim >= 20:
+            break
+        assert key < 65535
+        frames.extend((key, len(pieces)))
+        for i in range(size//128):
+            start = offset+32+i*128
+            piece = archive[start:start+128]
+            if not any(piece):
+                continue
+            row, col = divmod(i, (w+15)//16)
+            dx, dy = col*16-w//2, row*16-h
+            pieces.extend((dictionary.setdefault(piece, len(dictionary)), (dx+128) | ((dy+128)<<8)))
+    frames.extend((65535, len(pieces)))
+    bank = b''.join(dictionary)
+    bank += bytes(-len(bank)%2048)
+    assert len(patterns) + len(bank)//2 <= 0xff00
+    data['player_frames'], data['player_pieces'] = frames, pieces
+    data['player_sectors'] = [len(bank)//2048]
+    Path('build/player.bin').write_bytes(bank)
 
 
 def pack(root, output):

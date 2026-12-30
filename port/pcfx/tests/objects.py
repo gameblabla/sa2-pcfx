@@ -35,3 +35,27 @@ for path, (first, offset, size, anim, w, h, _) in zip(manifest(), records, stric
         assert out.tobytes() == source.tobytes(), path
 assert tile*32 == 0x579460 and len(records) == 7431
 print('Verified all 7431 VDC object frames')
+
+# Reassemble each resident body pose from the dictionary and its draw list.
+header = Path('build/leaf.h').read_text()
+def table(name):
+    body = header.split(f' {name}[]', 1)[1].split('{', 1)[1].split('}', 1)[0]
+    return [int(v) for v in body.split(',') if v.strip()]
+
+bank = Path('build/player.bin').read_bytes()
+frames = table('player_frames')
+pieces = table('player_pieces')
+assert len(bank) == table('player_sectors')[0] * 2048
+assert len(bank) + len(table('actor_tiles')) * 2 <= 0xff00 * 2
+body = [r for r in records if r[3] < 20]
+assert frames[::2] == [r[0] for r in body] + [65535]
+for i, (_, offset, size, _, w, h, _) in enumerate(body):
+    out = bytearray(size)
+    for j in range(frames[2*i+1], frames[2*i+3], 2):
+        pattern, xy = pieces[j:j+2]
+        x, y = (xy & 255)-128+w//2, (xy >> 8)-128+h
+        assert x % 16 == y % 16 == 0
+        start = (y//16*((w+15)//16) + x//16)*128
+        out[start:start+128] = bank[pattern*128:pattern*128+128]
+    assert out == archive[offset+32:offset+32+size]
+print('Verified', len(body), 'resident player frames')

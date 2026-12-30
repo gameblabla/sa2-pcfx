@@ -5,7 +5,7 @@ DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
-APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx
+APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections --undefined=_AgbMain
@@ -29,8 +29,8 @@ $(CORE): FORCE
 LEAF := ../../data/sa2/maps/zone_1/act_1/tilemaps
 build/objects.bin build/objects.idx &: tools/objects.py tools/pack.py ../../graphics/sa2/obj_tiles_4bpp.inc $(wildcard ../../graphics/sa2/obj_tiles/4bpp/*/*.png) | build
 	python3 tools/objects.py
-build/leaf.h: tools/pack.py build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
-	python3 $< $(LEAF) $@
+build/leaf.h build/player.bin &: tools/pack.py build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
+	python3 $< $(LEAF) build/leaf.h
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
 check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
@@ -56,7 +56,7 @@ check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 
 .PHONY: boot-check
 boot-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1450 --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1500 --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
 	python3 tests/boot.py
 
 .PHONY: pad-check
@@ -65,9 +65,9 @@ pad-check: cd
 	python3 tests/boot.py pad
 .PHONY: play-check
 play-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2080 --commands tests/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2108 --commands tests/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
 	python3 tests/boot.py jump
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2430 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2458 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
 	python3 tests/boot.py play
 
 HOST_FLAGS := -iquote include -DPORTABLE=1 -DPLATFORM_PCFX=1 -DGAME=GAME_SA2 -DEUROPE -ffunction-sections -fdata-sections

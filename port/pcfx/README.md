@@ -9,7 +9,7 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
   Keep both BIN files beside the CUE.
 * `make boot-check pad-check play-check` runs the headless emulator.
   Each test saves a screenshot and RAM dump under build. Input starts
-  around frame 1400. The camera test covers nine transitions including wrap,
+  around frame 1400 for camera checks and 2008 for gameplay. The camera test covers nine transitions including wrap,
   pause and reversal. The play test checks a jump, landing and ring count.
 
 Move with Left and Right, jump with I, pause with RUN and restart with III.
@@ -63,7 +63,11 @@ compare all 96 resident streams with the original decomp binaries.
 The packer checks the map headers against the collision grids, verifies
 pointer bounds and checks the stream lengths.
 
-Startup loads the cloud screen and actor graphics, then stage creation
+Startup loads the cloud screen and actor graphics. It stages player.bin
+in the empty act window and uploads its 114688 bytes to VDC0. The packer
+deduplicates native 16×16 patterns for 246 Sonic frames from animations
+0 through 19. The renderer selects a draw list using the body tile key.
+Unbanked actions still display the idle pose. Stage creation then
 loads record zero. Retries reuse all three banks. Emulator checks
 compare the active record and converted graphics against RAM after play.
 Use the CUE to boot since the program binary alone lacks the banks.

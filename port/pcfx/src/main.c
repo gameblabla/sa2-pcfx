@@ -91,6 +91,9 @@ static void display(void)
 
 #include <eris/cd.h>
 #include "lbas.h"
+#ifndef BINARY_LBA_PLAYER_BIN
+#define BINARY_LBA_PLAYER_BIN 0
+#endif
 #ifndef BINARY_LBA_GRAPHICS_BIN
 #define BINARY_LBA_GRAPHICS_BIN 0
 #endif
@@ -173,6 +176,11 @@ int main(void)
         return 1;
     }
     display();
+    unsigned bytes = player_sectors[0] * 2048u;
+    if (!load_bank(BINARY_LBA_PLAYER_BIN, level_start, level_start + bytes)) return 1;
+    vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
+    for (unsigned i = 0; i < bytes / 2; i++)
+        vdc_vram_write(VDC0, ((const u16 *)level_start)[i]);
     PcfxStartAct(0);
     if (errors) return 1;
     contrlr_pad_init(0);

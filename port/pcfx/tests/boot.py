@@ -120,10 +120,11 @@ if mode in ('jump', 'play'):
 
     # This part of the hillside crosses the right edge of the 64-cell BAT.
     # With endless scrolling off, only the distant blue scenery is visible.
-    assert cx < 512 < cx + 144, cx
+    edge = max(144, 512 - cx)
+    assert cx < 512 and edge <= 200, cx
     screen = Image.open(f'build/{mode}.png').convert('RGB')
-    ground = screen.crop((144, 176, 240, 224))
-    assert sum(n for n, (r, g, b) in ground.getcolors(4608) if r > 100 and r > b + 60) > 1000
+    ground = screen.crop((edge, 176, 240, 224))
+    assert sum(n for n, (r, g, b) in ground.getcolors(4608) if r > 100 and r > b + 60) > ground.width * 10
     # StageUI's top row includes white digits outlined in black.
     timer = screen.crop((98, 0, 156, 16)).getcolors(928)
     assert sum(n for n, rgb in timer if min(rgb) > 225) > 30

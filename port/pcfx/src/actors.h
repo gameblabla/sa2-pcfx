@@ -9,7 +9,7 @@ static void init_actors(void)
     vdc_init_5MHz(VDC1);
     tetsu_set_vdc_palette(0,256);
     for (unsigned i=0; i<sizeof actor_colors/2; i++) tetsu_set_palette(256+i,actor_colors[i]);
-    vdc_set_vram_write(VDC0,0x2000);
+    vdc_set_vram_write(VDC0,0);
     for (unsigned i=0; i<sizeof actor_tiles/2; i++)
         vdc_vram_write(VDC0,actor_tiles[i]);
     vdc_setreg(VDC0,VDC_REG_CR,VDC_CR_SB);
@@ -20,7 +20,7 @@ static void sprite(int x, int y, int pattern, int attr)
 {
     vdc_vram_write(VDC0,y+64);
     vdc_vram_write(VDC0,x+32);
-    vdc_vram_write(VDC0,VDC_SPR_PATTERN((0x2000+pattern*64)));
+    vdc_vram_write(VDC0,VDC_SPR_PATTERN((pattern*64)));
     vdc_vram_write(VDC0,attr);
 }
 
@@ -55,11 +55,21 @@ static void draw(const StageView *p, const Controls *c, int camera)
     vdc_set_vram_write(VDC0,0xff00);
     if (!camera) {
         n = draw_hud(p);
-        int frame = !p->grounded ? 9+(p->ticks/3)%4 : p->vx ? 1+(p->ticks/4)%8 : 0;
-        for (int i=frame_start[frame]; i<frame_start[frame+1]; i++) {
-            int dx = piece_xy[2*i]-128, dy = piece_xy[2*i+1]-128;
+        // SA2 reserves the first OBJ slots for the single-player body.
+        unsigned key = p->keys[0];
+        unsigned lo = 0, hi = sizeof player_frames / 4 - 1;
+        while (lo < hi) {
+            unsigned mid = (lo + hi) / 2;
+            if (player_frames[2*mid] < key) lo = mid + 1;
+            else hi = mid;
+        }
+        // Unbanked actions retain the idle pose.
+        unsigned frame = player_frames[2*lo] == key && key != 65535 ? lo : 0;
+        for (int i=player_frames[2*frame+1]; i<player_frames[2*frame+3] && n<64; i+=2) {
+            unsigned xy = player_pieces[i+1];
+            int dx = (int)(xy & 255)-128, dy = (int)(xy >> 8)-128;
             if (p->left) dx = -dx-16;
-            sprite(p->x-c->x+dx,p->y+17-c->y+dy,i,p->left<<11);
+            sprite(p->x-c->x+dx,p->y+17-c->y+dy, sizeof actor_tiles/128+player_pieces[i],p->left<<11);
             n++;
         }
     }
@@ -67,7 +77,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
         int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-8;
         if (x>=WIDTH) continue;
         if (p->rings && p->rings[ring_offset[i]] != 254 && x>-16 && y>-16 && y<HEIGHT) {
-            sprite(x,y,frame_start[13+p->ticks/6%4],1);
+            sprite(x,y,p->ticks/6%4,1);
             n++;
         }
     }
