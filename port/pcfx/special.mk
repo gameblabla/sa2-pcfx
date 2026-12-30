@@ -11,3 +11,10 @@ $(OBJ_DIR)/syscalls.o: libagbsyscall/libagbsyscall.c port/pcfx/special.mk
 	    -DL_ArcTan2=1 -DL_Sqrt=1 -c $< -o $@
 
 $(OBJ_DIR)/core.o: $(OBJ_DIR)/special_levels.o $(OBJ_DIR)/syscalls.o
+
+$(OBJ_DIR)/audio_ids.inc: sound/sa2/song_table.inc port/pcfx/tools/audio_ids.py
+	@mkdir -p $(@D)
+	python3 port/pcfx/tools/audio_ids.py $< > $@.tmp && mv $@.tmp $@
+
+$(C_BUILDDIR)/lib/m4a/m4a.o: FXFLAGS += -iquote $(OBJ_DIR)
+$(C_BUILDDIR)/lib/m4a/m4a.o: $(OBJ_DIR)/audio_ids.inc

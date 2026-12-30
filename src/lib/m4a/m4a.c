@@ -82,6 +82,27 @@ void MPlayFadeOut(struct MP2KPlayerState *mplayInfo, u16 speed)
     }
 }
 
+#if PLATFORM_PCFX
+// Silent mode keeps the comparisons used by stage logic. A sound finishes
+// immediately so screens waiting for the end of a jingle can advance.
+#include "audio_ids.inc"
+const struct MusicPlayer gMPlayTable[] = {
+    { &gMPlayInfo_BGM }, { &gMPlayInfo_SE1 }, { &gMPlayInfo_SE2 }, { &gMPlayInfo_SE3 },
+};
+
+void m4aSoundInit(void)
+{
+    for (int i = 0; i < NUM_MUSIC_PLAYERS; ++i) {
+        struct MP2KPlayerState *player = gMPlayTable[i].info;
+        memset(player, 0, sizeof(*player));
+        player->lockStatus = ID_NUMBER;
+        player->status = MUSICPLAYER_STATUS_PAUSE;
+    }
+}
+
+void m4aSoundMain(void) {}
+void m4aSoundVSync(void) {}
+#else
 void m4aSoundInit(void)
 {
     s32 i;
@@ -102,6 +123,8 @@ void m4aSoundInit(void)
 }
 
 void m4aSoundMain(void) { SoundMain(); }
+
+#endif
 
 void m4aSongNumStart(u16 n)
 {
@@ -395,6 +418,9 @@ void SampleFreqSet(u32 freq)
 
 void m4aSoundMode(u32 mode)
 {
+#if PLATFORM_PCFX
+    (void)mode;
+#else
     struct SoundMixerState *soundInfo = SOUND_INFO_PTR;
     u32 temp;
 
@@ -445,6 +471,7 @@ void m4aSoundMode(u32 mode)
     }
 
     soundInfo->lockStatus = ID_NUMBER;
+#endif
 }
 
 void SoundClear(void)
@@ -485,6 +512,7 @@ void SoundClear(void)
 
 void m4aSoundVSyncOff(void)
 {
+#if !PLATFORM_PCFX
     struct SoundMixerState *soundInfo = SOUND_INFO_PTR;
 
     if (soundInfo->lockStatus >= ID_NUMBER && soundInfo->lockStatus <= ID_NUMBER + 1) {
@@ -501,10 +529,12 @@ void m4aSoundVSyncOff(void)
 
         CpuFill32(0, soundInfo->pcmBuffer, sizeof(soundInfo->pcmBuffer));
     }
+#endif
 }
 
 void m4aSoundVSyncOn(void)
 {
+#if !PLATFORM_PCFX
     struct SoundMixerState *soundInfo = SOUND_INFO_PTR;
     u32 lockStatus = soundInfo->lockStatus;
 
@@ -516,6 +546,7 @@ void m4aSoundVSyncOn(void)
 
     soundInfo->dmaCounter = 0;
     soundInfo->lockStatus = lockStatus - 10;
+#endif
 }
 
 void MPlayOpen(struct MP2KPlayerState *mplayInfo, struct MP2KTrack *tracks, u8 trackCount)
@@ -565,6 +596,10 @@ void MPlayOpen(struct MP2KPlayerState *mplayInfo, struct MP2KTrack *tracks, u8 t
 
 void MPlayStart(struct MP2KPlayerState *mplayInfo, struct MP2KSongHeader *songHeader)
 {
+#if PLATFORM_PCFX
+    mplayInfo->songHeader = songHeader;
+    mplayInfo->status = MUSICPLAYER_STATUS_PAUSE;
+#else
     s32 i;
     u8 checkSongPriority;
     struct MP2KTrack *track;
@@ -614,10 +649,14 @@ void MPlayStart(struct MP2KPlayerState *mplayInfo, struct MP2KSongHeader *songHe
 
         mplayInfo->lockStatus = ID_NUMBER;
     }
+#endif
 }
 
 void MPlayStop(struct MP2KPlayerState *mplayInfo)
 {
+#if PLATFORM_PCFX
+    mplayInfo->status = MUSICPLAYER_STATUS_PAUSE;
+#else
     s32 i;
     struct MP2KTrack *track;
 
@@ -637,6 +676,7 @@ void MPlayStop(struct MP2KPlayerState *mplayInfo)
     }
 
     mplayInfo->lockStatus = ID_NUMBER;
+#endif
 }
 
 void FadeOutBody(struct MP2KPlayerState *mplayInfo)

@@ -32,6 +32,8 @@ build/leaf.h: tools/pack.py $(foreach anim,0000 0004 0009 0726,$(wildcard ../../
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
 check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
+	cd ../.. && cc $(HOST_FLAGS) -iquote build/pcfx/sa2 port/pcfx/tests/audio.c src/lib/m4a/m4a.c -Wl,--gc-sections -o $(HOST_DIR)/check-audio
+	build/check-audio
 	cd ../.. && cc $(HOST_FLAGS) -O2 port/pcfx/tests/tasks.c src/task.c -Wl,--gc-sections -o $(HOST_DIR)/check-tasks
 	build/check-tasks
 	cd ../.. && cc $(HOST_FLAGS) -DL_CpuSet=1 -DL_CpuFastSet=1 -DL_ArcTan2=1 -DL_Sqrt=1 port/pcfx/tests/syscalls.c libagbsyscall/libagbsyscall.c -o $(HOST_DIR)/check-syscalls
