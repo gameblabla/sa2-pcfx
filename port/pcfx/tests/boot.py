@@ -71,6 +71,12 @@ start = addresses["_screen_bank"] + 24576
 layout = Path("build/leaf.h").read_text().split(" player_layout[]")[1].split("{")[1]
 size = int(layout.split(",")[0])*2048
 assert ram[start:start+size] == Path("build/player.bin").read_bytes()[:size]
+if mode == "swap":
+    fixed = int(layout.split(",")[2]) * 128
+    patterns = Path("build/player.bin").read_bytes()[size:]
+    state = Path("build/swap.state").read_bytes()
+    assert patterns[:fixed] in state, "VDC0 player patterns overwritten"
+    assert patterns[fixed:] in state, "KING player patterns overwritten"
 assert word('_gTilemapsRef') == addresses['_gTilemaps']
 assert word('_gRefCollision') == word('_level_start')
 assert unpack_from('<I', ram, addresses['_gCollisionTable']+4*level)[0] == word('_level_start')

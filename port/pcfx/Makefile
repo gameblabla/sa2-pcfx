@@ -96,7 +96,7 @@ game-link: $(OBJECTS) $(LDSCRIPT) resident.ld
 
 .PHONY: swap-check
 swap-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2300 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2300 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram --dump state build/swap.state build/sa2fx.cue
 	python3 tests/boot.py swap
 
 ACT_CHECKS := $(addprefix check-act-,0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22)
