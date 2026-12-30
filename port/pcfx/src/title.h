@@ -19,6 +19,18 @@ static int title_last_fade = -1;
 static unsigned title_credit;
 static const struct { u16 pat; u8 x, y; } *title_pieces;
 
+/* Staged during the game tick and latched strictly at the start of VBlank
+ * (inside PcfxVBlankCommit) so KING microprogram / water-page switches never
+ * fire mid-scanline and cause a stray black horizontal line. */
+static int pending_title_valid;
+static int pending_title_mode_key = -1;
+static int pending_title_bg1_mode, pending_title_bg3_mode;
+static int pending_title_water;
+static unsigned pending_title_water_bat;
+static unsigned pending_title_bg3_sy, pending_title_bg1_sy;
+static unsigned pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY;
+static int pending_title_fade_valid;
+
 static u16 blend_yuv(u16 a, u16 b, unsigned t)
 {
     /* Blend YUV color a toward b with weight t in [0, 16]. */
@@ -195,13 +207,12 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
     return 1;
 }
 
-static void title_apply_microprogram(unsigned dispCnt, unsigned phase)
+static void title_write_microprogram_key(int mode_key)
 {
-    int want_bg1_8 = title_bg1_id >= 0 && title_mode_logo8 && (dispCnt & 0x0400u);
-    int low_water = title_bg3_id == TM_INTRO_WATER && phase >= 8;
-    int mode_key = (want_bg1_8 ? 1 : 0) | (low_water ? 2 : 0);
     if (mode_key == title_bg_mode) return;
     title_bg_mode = mode_key;
+    int want_bg1_8 = mode_key & 1;
+    int low_water = mode_key & 2;
     king_disable_microprogram();
     if (low_water) {
         static u16 code_water[] = {
@@ -234,6 +245,30 @@ static void title_apply_microprogram(unsigned dispCnt, unsigned phase)
         king_write_microprogram(code_sky, 0, 16);
     }
     king_enable_microprogram();
+}
+
+void PcfxVBlankCommit(void)
+{
+    if (!in_title || !pending_title_valid) return;
+    pending_title_valid = 0;
+    title_write_microprogram_key(pending_title_mode_key);
+    if (pending_title_water) {
+        king_set_bat_cg_addr(KING_BG3, pending_title_water_bat, pending_title_water_bat + 1);
+    }
+    king_set_bg_mode(0, pending_title_bg1_mode, 0, pending_title_bg3_mode);
+    king_set_scroll(KING_BG3, 0, pending_title_bg3_sy);
+    king_set_scroll(KING_BG1, 0, pending_title_bg1_sy);
+    if (pending_title_fade_valid) {
+        pending_title_fade_valid = 0;
+        title_apply_fade(pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY);
+    }
+}
+
+static void title_apply_microprogram(unsigned dispCnt, unsigned phase)
+{
+    int want_bg1_8 = title_bg1_id >= 0 && title_mode_logo8 && (dispCnt & 0x0400u);
+    int low_water = title_bg3_id == TM_INTRO_WATER && phase >= 8;
+    pending_title_mode_key = (want_bg1_8 ? 1 : 0) | (low_water ? 2 : 0);
 }
 
 void PcfxTitleBackground(unsigned tilemapId)
@@ -287,6 +322,7 @@ static int load_title_sprites(int intro)
 /* Re-enter title graphics when returning from Character Select. */
 void PcfxReenterTitle(void)
 {
+    pending_title_valid = 0;
     begin_screen_load();
     resident_actors_sector = -1;
     charsel_active = 0;
@@ -345,6 +381,7 @@ static int title_menu(Controls *state)
         sprite_begin();
         run_game_frame(&state->held, &state->pressed, &state->released);
         if (charsel_active || coursesel_active || menu_active) {
+            pending_title_valid = 0;
             sprite_count[VDC0] = 0;
             sprite_commit_sat(VDC0);
             continue;
@@ -364,11 +401,11 @@ static int title_menu(Controls *state)
 
         // Transfer the sky to the rear plane once it covers all 240 lines.
         if (title_bg1_id == TM_TITLE_SCREEN_BG && bg1ScrollY <= 512 - HEIGHT) {
+            pending_title_valid = 0;
             title_load_screen(TM_TITLE_SCREEN_BG, 0, 0);
             title_bg1_id = title_bg_mode = -1;
         }
         title_apply_microprogram(dispCnt, phase);
-        title_apply_fade(bldCnt, bldAlpha, bldY);
 
         int panning = title_bg1_id == TM_TITLE_SCREEN_BG;
         unsigned front = panning ? 0x0200u : title_mode_logo8 ? 0x0400u : 0x0100u;
@@ -377,24 +414,36 @@ static int title_menu(Controls *state)
         int bg3_on = panning || (title_bg3_id >= 0 && (dispCnt & rear));
         int bg1_mode = bg1_on ? (KING_BGMODE_BAT | (title_mode_logo8 ? KING_BGMODE_256_PAL : KING_BGMODE_16_PAL)) : 0;
         int bg3_mode = bg3_on ? (KING_BGMODE_BAT | KING_BGMODE_16_PAL) : 0;
-        king_set_bg_mode(0, bg1_mode, 0, bg3_mode);
+        unsigned bg3_sy = 0;
+        int is_water = (title_bg3_id == TM_INTRO_WATER);
         if (title_bg3_id == TM_TITLE_SCREEN_BG) {
             /* TM_TITLE_SCREEN_BG is exactly 256px wide (32 tiles); use x=0 so the
              * GBA 240px centering offset (8px) never wraps the right seam on PC-FX. */
-            unsigned sy = bg1ScrollY & 511;
-            if (sy > 272) sy = 272;
-            king_set_scroll(KING_BG3, 0, sy);
-        } else if (title_bg3_id == TM_INTRO_WATER) {
-            unsigned bat = phase < 8 ? 128 + phase*16 : 24 + (phase-8)*16;
-            king_set_bat_cg_addr(KING_BG3, bat, bat+1);
-            king_set_scroll(KING_BG3, 0, panning ? bg1ScrollY & 255 : 0);
+            bg3_sy = bg1ScrollY & 511;
+            if (bg3_sy > 272) bg3_sy = 272;
+        } else if (is_water) {
+            pending_title_water_bat = phase < 8 ? 128 + phase*16 : 24 + (phase-8)*16;
+            bg3_sy = panning ? bg1ScrollY & 255 : 0;
         }
         unsigned scroll = panning ? bg1ScrollY : title_bg1_id == TM_LENS_FLARE_BG ? bg0ScrollY : 0;
-        king_set_scroll(KING_BG1, 0, scroll & 511);
+        pending_title_water = is_water;
+        pending_title_bg1_mode = bg1_mode;
+        pending_title_bg3_mode = bg3_mode;
+        pending_title_bg3_sy = bg3_sy;
+        pending_title_bg1_sy = scroll & 511;
+        pending_title_bldCnt = bldCnt;
+        pending_title_bldAlpha = bldAlpha;
+        pending_title_bldY = bldY;
+        pending_title_fade_valid = 1;
+        pending_title_valid = 1;
+        // On the very first frame (before title_bg_mode is initialized), commit now
+        // so the initial microprogram is live before the next frame's active display.
+        if (title_bg_mode < 0) PcfxVBlankCommit();
         // Switch the water page before the two slow SAT transfers.
         sprite_commit_sat(VDC1);
         sprite_commit_sat(VDC0);
     }
+    pending_title_valid = 0;
     begin_screen_load();
     resident_actors_sector = -1;
     in_title = 0;

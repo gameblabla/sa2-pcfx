@@ -21,13 +21,13 @@ BOSS_EXTRAS = {
 }
 
 # HuC6270 hardware sprite shapes encoded in piece pattern bits 12..14.
+# Only strictly contiguous (CGX=1 or 16x16) shapes are emitted because HuC6270
+# CGY stride skips bit 0 (16x32 uses p+0,p+2; 16x64 uses p+0,p+2,p+4,p+6).
 # Order: largest first for greedy tiling (cuts SATB entries and descriptor bytes).
 SHAPES = (
     (0x5000, 2, 4, 8, 6),  # 32x64 (8 pats, align 8, pack if >=6 non-empty)
-    (0x4000, 1, 4, 4, 3),  # 16x64 (4 pats, align 4, pack if >=3 non-empty)
     (0x1000, 2, 2, 4, 3),  # 32x32 (4 pats, align 4, pack if >=3 non-empty)
     (0x2000, 2, 1, 2, 2),  # 32x16 (2 pats, align 2, pack if ==2 non-empty)
-    (0x3000, 1, 2, 2, 2),  # 16x32 (2 pats, align 2, pack if ==2 non-empty)
 )
 SHAPE_INFO = {code: (w, h, n) for code, w, h, n, _ in SHAPES}
 

@@ -4,6 +4,7 @@
 #include "platform/shared/dma.h"
 
 extern void wait_pcfx_field(void);
+__attribute__((weak)) void PcfxVBlankCommit(void) {}
 static int reset_requested;
 
 void SoftReset(u32 flags)
@@ -15,6 +16,7 @@ void SoftReset(u32 flags)
 void VBlankIntrWait(void)
 {
     wait_pcfx_field();
+    PcfxVBlankCommit();
     REG_VCOUNT = DISPLAY_HEIGHT + 1;
     REG_DISPSTAT |= DISPSTAT_VBLANK;
     RunDMAs(DMA_VBLANK);

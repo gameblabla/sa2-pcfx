@@ -37,8 +37,6 @@ static inline void decode_object_shape(unsigned raw, int *w, int *h, unsigned *s
     switch (raw & 0x7000u) {
     case 0x1000u: *w = 32; *h = 32; *shape_attr = 0x1100u; return;
     case 0x2000u: *w = 32; *h = 16; *shape_attr = 0x0100u; return;
-    case 0x3000u: *w = 16; *h = 32; *shape_attr = 0x1000u; return;
-    case 0x4000u: *w = 16; *h = 64; *shape_attr = 0x3000u; return;
     case 0x5000u: *w = 32; *h = 64; *shape_attr = 0x3100u; return;
     default:      *w = 16; *h = 16; *shape_attr = 0x0000u; return;
     }
@@ -78,9 +76,9 @@ static int load_objects(unsigned index)
     for (unsigned i=0; i<pieces; i++) {
         unsigned raw = object_pieces[i].pattern, id = raw & 0x7ff;
         unsigned shape = raw & 0x7000u;
-        if (id >= patterns || (raw & ~0x7fffu) || shape > 0x5000u) return 0;
+        if (id >= patterns || (raw & ~0x7fffu) || (shape && shape != 0x1000u && shape != 0x2000u && shape != 0x5000u)) return 0;
         if (shape) {
-            unsigned ncells = (shape == 0x5000u) ? 8u : ((shape == 0x1000u || shape == 0x4000u) ? 4u : 2u);
+            unsigned ncells = (shape == 0x5000u) ? 8u : (shape == 0x1000u ? 4u : 2u);
             if ((id & (ncells - 1u)) || id + ncells > patterns || id + ncells > FIXED_OBJECTS) return 0;
         }
     }
