@@ -11,7 +11,15 @@
 static u8 screen_bank[48*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes;
-static Player player;
+static StageView player;
+static int camera, paused;
+
+int PcfxStageSuspended(unsigned keys)
+{
+    if (keys & KEY_START) paused ^= 1;
+    if (keys & KEY_SELECT) camera ^= 1;
+    return camera || paused || (keys & KEY_START);
+}
 static unsigned terrain_bytes, scenery_bytes;
 static const u16 *colors, *sky, *scenery;
 
@@ -59,13 +67,10 @@ static void display(void)
     init_actors();
     tetsu_set_priorities(6,4,2,5,3,1,7);
     tetsu_set_king_palette(0,0,0,0);
-    for (int i=0; i<256; i++) tetsu_set_palette(i, colors[i]);
-    upload(cg[1], terrain_lookup + 4096, terrain_bytes);
-    upload(cg[3], scenery, scenery_bytes);
     upload(cg[0], cloud_tiles, cloud_bytes);
     for (int i=0; i<4096; i++) {
         put(bat[0]+i, cloud_map[(i/64%30)*32+(i&31)]);
-        put(bat[3]+i, sky[i]);
+
     }
     for (int i=0; i<4; i++) {
         king_set_bg_size(layers[i],KING_BGSIZE_512,KING_BGSIZE_512,0,0);
@@ -159,34 +164,38 @@ int main(void)
     Controls state = {0};
     EngineInit();
     PcfxInitGameState();
-    if (!ensure_act(0) || !load_clouds()
+    if (!load_clouds()
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
         return 1;
     }
     display();
-    restart(&player);
-    state.x = clamp(player.x/Q-104,MAX_X);
-    state.y = clamp(player.feet/Q-137,MAX_Y);
-    int camera = 0;
+    PcfxStartAct(0);
+    if (errors) return 1;
     contrlr_pad_init(0);
     for (;;) {
         run_game_frame(&state.held, &state.pressed, &state.released);
-        if (state.pressed & KEY_START) state.paused ^= 1;
-        if (state.pressed & KEY_SELECT) camera ^= 1;
-        if (state.paused && (state.pressed & (KEY_UP | KEY_DOWN))) {
-            int step = state.pressed & KEY_DOWN ? 1 : -1;
-            unsigned next = (resident_act + step + PLAYABLE_ACTS) % PLAYABLE_ACTS;
+        state.paused = paused;
+        int reset = take_reset_request();
+        int swap = paused && (state.pressed & (KEY_UP | KEY_DOWN));
+        if (reset || swap || (state.pressed & KEY_L)) {
+            int step = swap ? ((state.pressed & KEY_DOWN) ? 1 : -1) : 0;
+            unsigned next = reset ? 0 : (resident_act + step + PLAYABLE_ACTS) % PLAYABLE_ACTS;
             king_disable_microprogram();
-            if (!PcfxPrepareStage(next + next/3)) return 1;
-            restart(&player);
-            state.x = clamp(player.x/Q-104, MAX_X);
-            state.y = clamp(player.feet/Q-137, MAX_Y);
-            update(state.x, state.y);
+            EngineInit();
+            PcfxInitGameState();
+            PcfxStartAct(next + next/3);
+            if (errors) return 1;
+            camera = 0;
+            if (reset) paused = 0;
             king_enable_microprogram();
         }
+        PcfxReadStage(&player);
         if (camera) pan(&state, MAX_X, MAX_Y);
-        else simulate(&player, &state);
+        else {
+            state.x = clamp(player.camera_x, MAX_X);
+            state.y = clamp(player.camera_y, MAX_Y);
+        }
         held = state.held;
         pressed = state.pressed;
         if ((state.pressed || state.released) && pad_count < 32) {
@@ -196,13 +205,6 @@ int main(void)
         }
         int x = state.x, y = state.y;
         update(x,y);
-        if (take_reset_request()) {
-            EngineInit();
-            PcfxInitGameState();
-            restart(&player);
-            state.paused = camera = 0;
-            continue;
-        }
         draw(&player, &state, camera);
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);

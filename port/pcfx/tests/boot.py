@@ -14,7 +14,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     if parts[-2:] == ["=", "."]:
         parts = parts[:-2]
     if parts and parts[-1] in ('_gRefSpriteTables', '_gSpriteTables', '_gLoadedSaveGame',
-                                '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer', '_gFrameCount', '_gNumTasks', '_gTilemapsRef', '_gTilemaps', '_gCollisionTable', '_gRefCollision', '_gCurrentLevel', '_screen_bank', '_ring_count', '_switch_count', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
+                                '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer', '_gFrameCount', '_gNumTasks', '_gTilemapsRef', '_gTilemaps', '_gCollisionTable', '_gRefCollision', '_gCurrentLevel', '_screen_bank', '_ring_count', '_gPlayerControls', '_gStageTime', '_gRingCount', '_gCamera', '_gPlayer', '_ring_offset', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
         addresses[parts[-1]] = int(parts[0], 16)
 
 
@@ -24,8 +24,9 @@ def word(name):
 
 print('fields', word('_fields'), 'KRAM errors', word('_errors'))
 assert word('_fields') > 60 and word('_errors') == 0
-assert word('_gFrameCount') - word('_fields') in (0, 1)
-assert word('_gNumTasks') >= 2
+elapsed = word('_fields') - (unpack_from('<I', ram, addresses['_pad_trace'] + 56)[0] + 1 if level else 0)
+assert word('_gFrameCount') - elapsed in (0, 1)
+assert word('_gNumTasks') > 10
 assert word('_gRefSpriteTables') == addresses['_gSpriteTables']
 buffers = {word(name) for name in ('_gLoadedSaveGame', '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer')}
 assert len(buffers) == 3 and all(0 < ptr < addresses['_graphics_start'] for ptr in buffers), buffers
@@ -64,7 +65,7 @@ clouds = Path('build/screens.bin').read_bytes()[sector*2048:sector*2048+length]
 assert ram[start:start+length] == clouds
 
 if not level:
-    assert (word('_ring_count'), word('_switch_count')) == (291, 97)
+    assert word('_ring_count') == 291
 for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
     start = unpack_from('<I', ram, addresses['_level_start'] + 16 + 4*i)[0]
     expected = Path(f'../../data/sa2/maps/zone_1/act_{level+1}/entities/{kind}.bin').read_bytes()
@@ -73,15 +74,15 @@ for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
 if replay:
     # Relative tick, held, pressed, released, camera x/y, pause.
     expected = [
-        (-4, 4, 4, 0, 0, 535, 0),
-        (-2, 0, 0, 4, 0, 535, 0),
-        (0, 16, 16, 0, 4, 535, 0),
-        (4, 17, 1, 0, 40, 535, 0),
-        (28, 24, 8, 1, 592, 535, 1),
-        (32, 32, 32, 24, 592, 535, 1),
-        (36, 40, 8, 0, 588, 535, 0),
-        (40, 128, 128, 40, 576, 539, 0),
-        (44, 0, 0, 128, 576, 551, 0),
+        (-4, 4, 4, 0, 0, 545, 0),
+        (-2, 0, 0, 4, 0, 545, 0),
+        (0, 16, 16, 0, 4, 545, 0),
+        (4, 17, 1, 0, 40, 545, 0),
+        (28, 24, 8, 1, 592, 545, 1),
+        (32, 32, 32, 24, 592, 545, 1),
+        (36, 40, 8, 0, 588, 545, 0),
+        (40, 128, 128, 40, 576, 549, 0),
+        (44, 0, 0, 128, 576, 561, 0),
     ]
     assert word('_pad_count') == len(expected), word('_pad_count')
     start = word('_pad_trace') + 4
@@ -95,7 +96,21 @@ if mode == 'play':
     assert word('_pad_count') == 4
     trace = [unpack_from('<7I', ram, addresses['_pad_trace'] + 28*i) for i in range(4)]
     assert [t[1] for t in trace] == [16, 0, 1, 0]
-    assert trace[3][5] < trace[2][5] - 80, trace
-    x, feet, vx, vy, grounded, left, ticks, count = unpack_from('<8i', ram, addresses['_player'])
-    print('player', x/256, feet/256, 'rings', count)
-    assert (x//256, feet//256, vx, vy, grounded, count) == (768, 688, 0, 0, 1, 1)
+
+x, y, vx, vy, grounded, left, ticks, count, cx, cy, rings = unpack_from('<11i', ram, addresses['_player'])
+assert unpack_from('<3H', ram, addresses['_gPlayerControls']) == (1, 2, 256)
+assert 0 <= word('_gStageTime') - ticks <= 1
+assert unpack_from('<H', ram, addresses['_gRingCount'])[0] == count
+assert 0 < rings < addresses['_graphics_start']
+if mode == 'swap':
+    assert ticks > 60 and y > 700
+if mode == 'play':
+    print('player', x, y, 'rings', count)
+    assert x > 300 and grounded and count > 0
+    qx, qy = unpack_from('<ii', ram, addresses['_gPlayer'] + 8)
+    assert (qx >> 8, qy >> 8) == (x, y)
+    assert (cx, cy) == unpack_from('<ii', ram, addresses['_gCamera'])
+    offsets = unpack_from(f"<{word('_ring_count')}H", ram, addresses['_ring_offset'])
+    assert sum(ram[rings + offset] == 254 for offset in offsets) == count
+if mode == 'jump':
+    assert not grounded and vy < 0 and y < 655, (grounded, vy, y)

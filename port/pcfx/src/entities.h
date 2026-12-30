@@ -8,7 +8,7 @@ void *EwramMalloc(unsigned int size);
 // Keep the act immutable across retries.
 enum { MAX_RINGS = 800, MAX_SWITCHES = 200 };
 static const unsigned char *streams[ACT_STREAM_COUNT];
-static unsigned short rings[MAX_RINGS*2], triggers[MAX_SWITCHES*5];
+static unsigned short rings[MAX_RINGS*2], ring_offset[MAX_RINGS];
 static int ring_count, switch_count;
 
 static unsigned read32(const unsigned char *p)
@@ -41,17 +41,14 @@ static int read_entities(const unsigned char *image, unsigned bytes)
                 unsigned y = region/width*256 + data[i+1]*8;
                 if (kind == 3) {
                     if (ring_count == MAX_RINGS) return 0;
+                    if (i > 65535) return 0;
+                    ring_offset[ring_count] = i;
                     rings[2*ring_count] = x;
                     rings[2*ring_count+1] = y;
                     ring_count++;
                 } else if (kind == 0 && data[i+2] <= 1) {
                     if (switch_count == MAX_SWITCHES) return 0;
-                    unsigned short *t = triggers + 5*switch_count++;
-                    t[0]=x;
-                    t[1]=y;
-                    t[2]=x+data[i+5]*8;
-                    t[3]=y+data[i+6]*8;
-                    t[4]=data[i+2];
+                    switch_count++;
                 }
                 i += stride;
             }

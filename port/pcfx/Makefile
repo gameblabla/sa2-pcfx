@@ -56,7 +56,7 @@ check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 
 .PHONY: boot-check
 boot-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1400 --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1450 --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
 	python3 tests/boot.py
 
 .PHONY: pad-check
@@ -65,7 +65,9 @@ pad-check: cd
 	python3 tests/boot.py pad
 .PHONY: play-check
 play-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1600 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2080 --commands tests/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
+	python3 tests/boot.py jump
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2430 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
 	python3 tests/boot.py play
 
 HOST_FLAGS := -iquote include -DPORTABLE=1 -DPLATFORM_PCFX=1 -DGAME=GAME_SA2 -DEUROPE -ffunction-sections -fdata-sections
@@ -90,5 +92,5 @@ game-link: $(OBJECTS) $(LDSCRIPT) resident.ld
 
 .PHONY: swap-check
 swap-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1800 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1900 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram build/sa2fx.cue
 	python3 tests/boot.py swap

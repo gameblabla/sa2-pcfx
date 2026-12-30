@@ -583,7 +583,11 @@ void EngineMainLoop(void)
             }
 #endif
 
-            TasksExec();
+#if PLATFORM_PCFX
+            extern int PcfxStageSuspended(unsigned pressed);
+            if (!PcfxStageSuspended(gPressedKeys))
+#endif
+                TasksExec();
         }
 
         gFlagsPreVBlank = gFlags;

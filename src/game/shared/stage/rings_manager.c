@@ -126,6 +126,9 @@ const u8 *const gSpritePosData_rings[NUM_LEVEL_IDS] = {
 #endif
 #endif
 
+#if PLATFORM_PCFX
+const u8 *pcfx_ring_data;
+#endif
 void CreateStageRingsManager(void)
 {
 #if PLATFORM_PCFX
@@ -145,6 +148,7 @@ void CreateStageRingsManager(void)
 
 #if PLATFORM_PCFX
         ewramBuffer = PcfxCreateStream(ACT_RINGS);
+        pcfx_ring_data = (const u8 *)ewramBuffer;
 #else
         compressedRingPosData = gSpritePosData_rings[gCurrentLevel];
         dataSize = (*(u32 *)compressedRingPosData) >> 8;
@@ -558,6 +562,9 @@ void Task_RingsMgrMain(void)
 void TaskDestructor_RingsMgr(Task *t)
 {
     void *rings = *(void **)(TASK_DATA(t) + offsetof(RingsManager, rings));
+#if PLATFORM_PCFX
+    pcfx_ring_data = NULL;
+#endif
     EwramFree(rings);
 }
 #endif

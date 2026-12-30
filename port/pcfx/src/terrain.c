@@ -50,3 +50,39 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
         return h == 8;
     return h > 0 ? (y & 7) >= h : (y & 7) < h + 8;
 }
+
+#ifdef PCFX_DISC
+#include "core.h"
+#include "game/shared/stage/player.h"
+#include "game/shared/stage/camera.h"
+#include "game/shared/stage/stage.h"
+#include "constants/sa2/move_states.h"
+#include "play.h"
+#include "game/sa2/save.h"
+#include "game/sa2/stage/player_controls.h"
+
+void PcfxStartAct(unsigned level)
+{
+    gCurrentLevel = level;
+    gNumLives = 3;
+    struct ButtonConfig *buttons = &LOADED_SAVE->buttonConfig;
+    SetPlayerControls(buttons->jump, buttons->attack, buttons->trick);
+    GameStageStart();
+}
+
+void PcfxReadStage(StageView *view)
+{
+    view->x = I(gPlayer.qWorldX);
+    view->y = I(gPlayer.qWorldY);
+    view->vx = gPlayer.qSpeedAirX;
+    view->vy = gPlayer.qSpeedAirY;
+    view->grounded = !(gPlayer.moveState & MOVESTATE_IN_AIR);
+    view->left = !!(gPlayer.moveState & MOVESTATE_FACING_LEFT);
+    view->ticks = gStageTime;
+    view->count = gRingCount;
+    view->camera_x = gCamera.x;
+    view->camera_y = gCamera.y;
+    extern const u8 *pcfx_ring_data;
+    view->rings = pcfx_ring_data;
+}
+#endif

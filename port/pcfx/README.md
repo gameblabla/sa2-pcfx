@@ -1,10 +1,10 @@
-# PC-FX Leaf Forest prototype
+# PC-FX port
 
 Set PCFX_TOOLKIT_ROOT to the toolkit checkout and PCFX_BIOS_DIR to the BIOS
 file. The converter needs Python 3 and Pillow. Run these targets here.
 
-* `make check` tests scrolling, controller masks, a jump, ring collection,
-  landing, pause and restart on the host.
+* `make check` tests scrolling, controller masks, collision, stream copies
+  and act residency on the host.
 * `make cd && make disc-check` builds and validates build/sa2fx.cue.
   Keep both BIN files beside the CUE.
 * `make boot-check pad-check play-check` runs the headless emulator.
@@ -19,30 +19,29 @@ While paused, press Down or Up to inspect the next or previous act.
 This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
-The disc boots directly into Act 1. The movement model is provisional. The resident act supplies 97 triggers that
-switch between the foreground and background collision grids.
-The VDC draws animated player and ring sprites. KING draws the two terrain
-planes and two repeating scenery planes with uniform scrolling. Sprite
-priority is fixed. Loops, other interactables, enemies, HUD, stage completion,
-menus, campaign progression, sound and persistence are unfinished.
+The disc boots directly into Leaf Forest Act 1. GameStageStart creates the
+original SA2 player, camera, ring, entity, intro and game stage tasks. The
+intro temporarily locks control. The VDC currently draws only a limited set
+of player poses and rings. Enemies and hazards can affect play while invisible.
+KING draws two terrain planes and two repeating scenery planes with uniform
+scrolling. Sprite priority is fixed. Full sprite and HUD output, menus,
+campaign progression, sound and persistence remain unfinished.
 
 ## Game code in the disc build
 
 The disc build invokes `make -f port/pcfx/core.mk core` at the repository
 root. This uses the project's asset rules and portable preprocessor, compiles
 the European SA2 C sources for V810 at 256×240 and links them together into
-The final link retains AgbMain and its reachable code and data even while
+`core.o`. The final link retains AgbMain and its reachable code and data even while
 the hardware test loop owns startup. The linker checks the graphics boundary
 against the sector-aligned act window.
 
 Leaf Forest uses the original foreground and background grids for both KING
-scrolling and collision. The player probes call the shared terrain routine
-`sub_801EC3C` through `src/terrain.c`. The host checks use the same source
-and stage header. The disc runs EngineMainLoop once per field, including TasksExec and the
-screen queues. The provisional movement and drawing code still runs after
-that call. EngineInit alone does not schedule the campaign tasks. Calling
-`AgbMain` requires additional platform services and a strategy for loading
-assets by scene.
+scrolling and collision. The disc runs EngineMainLoop once per iteration. RUN and SELECT
+suspend task dispatch while input and VBlank processing continue. The native
+renderer reads gPlayer, gCamera and the ring manager’s mutable stream after
+the engine tick. Restart and manual stage selection reinitialize the task
+and allocation heaps before binding the selected act.
 
 ## Resident data
 
@@ -64,8 +63,8 @@ compare all 96 resident streams with the original decomp binaries.
 The packer checks the map headers against the collision grids, verifies
 pointer bounds and checks the stream lengths.
 
-Startup reads record zero, the cloud screen and the separately linked
-actor graphics before video initialization. Retries reuse all three banks. Emulator checks
+Startup loads the cloud screen and actor graphics, then stage creation
+loads record zero. Retries reuse all three banks. Emulator checks
 compare the active record and converted graphics against RAM after play.
 Use the CUE to boot since the program binary alone lacks the banks.
 
@@ -97,7 +96,7 @@ slot. The current player loads ID 113 for Leaf Forest clouds. Other screen
 IDs are tested offline. Affine maps still need their transforms at playback.
 
 The separate graphics bank contains actor graphics.
-Animated terrain, stage-specific scrolling, enemy and item spawning and
+Animated terrain, stage-specific scrolling, enemy and item rendering and
 game-driven act transitions remain unfinished.
 
 The PC-FX game uses writable tilemap and collision pointer tables.

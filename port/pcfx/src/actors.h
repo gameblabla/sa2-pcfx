@@ -1,6 +1,7 @@
 #pragma once
 #include <pcfx/vdc.h>
 #include "play.h"
+#include "entities.h"
 
 static void init_actors(void)
 {
@@ -23,7 +24,7 @@ static void sprite(int x, int y, int pattern, int attr)
     vdc_vram_write(VDC0,attr);
 }
 
-static void draw(const Player *p, const Controls *c, int camera)
+static void draw(const StageView *p, const Controls *c, int camera)
 {
     int n = 0;
     vdc_set_vram_write(VDC0,0xff00);
@@ -32,14 +33,14 @@ static void draw(const Player *p, const Controls *c, int camera)
         for (int i=frame_start[frame]; i<frame_start[frame+1]; i++) {
             int dx = piece_xy[2*i]-128, dy = piece_xy[2*i+1]-128;
             if (p->left) dx = -dx-16;
-            sprite(p->x/Q-c->x+dx,p->feet/Q-c->y+dy,i,p->left<<11);
+            sprite(p->x-c->x+dx,p->y+17-c->y+dy,i,p->left<<11);
             n++;
         }
     }
     for (int i=0; i<ring_count && n<64; i++) {
         int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-8;
         if (x>=WIDTH) continue;
-        if (!p->taken[i] && x>-16 && y>-16 && y<HEIGHT) {
+        if (p->rings && p->rings[ring_offset[i]] != 254 && x>-16 && y>-16 && y<HEIGHT) {
             sprite(x,y,frame_start[13+p->ticks/6%4],1);
             n++;
         }
