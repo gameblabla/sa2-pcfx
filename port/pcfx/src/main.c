@@ -187,7 +187,7 @@ int PcfxPrepareStage(unsigned level)
         return 0;
     }
     terrain_frame = 0;
-    cached_pose = 65535;
+    cached_pose = cached_comp = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
     upload(0x2a000, scenery, scenery_bytes);
     for (unsigned i = 0; i < 256; i++) tetsu_set_palette(i, colors[i]);
@@ -273,7 +273,6 @@ int main(void)
     }
     display();
     audio_init();
-    if (!load_player(0)) return 1;
     contrlr_pad_init(0);
     if (!title_menu(&state)) { errors |= 0x800; return 1; }
     /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE

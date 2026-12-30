@@ -1728,8 +1728,12 @@ static void Task_LensFlareAnim(void)
         | BLDCNT_EFFECT_BLEND | BLDCNT_TGT1_OBJ;
     gBldRegs.bldAlpha = BLDALPHA_BLEND(7, 31);
 
-    // Show the flares every other frame
+    // The native renderer has room for the flare pieces on every field.
+#if PLATFORM_PCFX
+    {
+#else
     if (!(lensFlare->animFrame & 1)) {
+#endif
         for (i = 0; i < 8; i++) {
             s = &lensFlare->sprites[i];
             transform = &lensFlare->transforms[i];
@@ -1740,8 +1744,14 @@ static void Task_LensFlareAnim(void)
             transform->y = sub_8085654(lensFlare->posSequenceY[i] + lensFlare->unk202 - gBgScrollRegs[1][1],
                                        -0x14 + lensFlare->unk202 - gBgScrollRegs[1][1], lensFlare->animFrame * 16, 8, 0);
 
+#if PLATFORM_PCFX
+            // The PC-FX atlas is centered at the transform pivot. TransformSprite
+            // would first move it to the GBA affine bounding box origin.
+            PcfxTitleSprite(s->graphics.anim, s->variant, transform->x, transform->y, s->palId);
+#else
             TransformSprite(s, transform);
             DisplaySprite(s);
+#endif
         }
     }
 

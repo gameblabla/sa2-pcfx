@@ -10,7 +10,42 @@ extern unsigned PcfxTitleLogo(void);
 extern void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY,
                               unsigned *bldCnt, unsigned *bldAlpha, unsigned *bldY);
 
-static unsigned label_count;
+// Keep the previous SATs intact while the engine runs tasks and loads backgrounds.
+static u16 title_sat[2][64][4];
+static unsigned title_count[2];
+static u8 title_lines[2][HEIGHT];
+
+static void title_commit_sat(int chip)
+{
+    vdc_set_vram_write(chip, 0xff00);
+    vdc_vram_stream(chip);
+    for (unsigned i = 0; i < 64; i++)
+        for (unsigned j = 0; j < 4; j++)
+            vdc_vram_put(chip, i < title_count[chip] ? title_sat[chip][i][j] : 0);
+    vdc_set_satb_address(chip, 0xff00);
+    vdc_setreg(chip, VDC_REG_CR, VDC_CR_SB);
+    vdc_setreg(chip, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
+}
+
+static void title_piece(int x, int y, unsigned pattern, unsigned pal)
+{
+    int first = y < 0 ? 0 : y;
+    int end = y + 16 > HEIGHT ? HEIGHT : y + 16;
+    // Keep earlier OAM pieces on the front chip until a scanline fills.
+    for (int chip = VDC1; chip >= VDC0; chip--) {
+        if (title_count[chip] >= 64) continue;
+        int line = first;
+        while (line < end && title_lines[chip][line] < 16) line++;
+        if (line != end) continue;
+        for (line = first; line < end; line++) title_lines[chip][line]++;
+        u16 *out = title_sat[chip][title_count[chip]++];
+        out[0] = y + 64;
+        out[1] = x + 32;
+        out[2] = (pattern + (chip == VDC0 ? sizeof actor_tiles / 128 : 0)) * 2;
+        out[3] = pal;
+        return;
+    }
+}
 static int start_game;
 static int title_mode_logo8;
 static int title_bg1_id = -1, title_bg3_id = -1;
@@ -105,15 +140,11 @@ static void draw_title_frame(unsigned anim, unsigned variant, int x, int y, unsi
         }
         int is_menu_item = (anim == 868 || (anim >= 874 && anim <= 878));
         unsigned pal = f->pal + (is_title_label && is_menu_item && variant && !pal_or_dim ? 8 : 0);
-        for (unsigned j = 0; j < f->count && label_count < 64; j++) {
+        for (unsigned j = 0; j < f->count; j++) {
             const __typeof__(*title_pieces) *p = title_pieces + f->first + j;
             int sx = x + p->x, sy = y + p->y;
             if (sx <= -16 || sx >= WIDTH || sy <= -16 || sy >= HEIGHT) continue;
-            vdc_vram_put(VDC1, sy + 64);
-            vdc_vram_put(VDC1, sx + 32);
-            vdc_vram_put(VDC1, p->pat * 2);
-            vdc_vram_put(VDC1, pal);
-            label_count++;
+            title_piece(sx, sy, p->pat, pal);
         }
         break;
     }
@@ -159,7 +190,7 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
     const u16 *map = palette + 256;
     const u16 *cg = map + w * h;
 
-    king_disable_microprogram();
+    // The other plane stays live throughout this upload.
     if (slot_bg1) {
         if (id == TM_INTRO_PRESENTED_BY_SEGA) {
             for (int i = 192; i < 208; i++) title_base_pal[i] = palette[i];
@@ -176,13 +207,14 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
         }
         int ox = is_logo ? 3 : (w <= 32 ? (32 - (int)w) / 2 : 0);
         int oy = is_logo ? 3 : (h <= 30 ? (30 - (int)h) / 2 : 0);
+        king_set_kram_write(0, 1);
         for (int y = 0; y < 64; y++) {
             for (int x = 0; x < 64; x++) {
                 int sx = x - ox, sy = y - oy;
                 unsigned tile = (sx >= 0 && sx < (int)w && sy >= 0 && sy < (int)h)
                                 ? map[sy * w + sx] : 0;
                 if (id == TM_TITLE_SCREEN_BG && y < 30) tile = size / 32;
-                put(y * 64 + x, tile);
+                king_kram_write(tile);
             }
         }
         title_bg1_id = (int)id;
@@ -197,13 +229,14 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
         /* For intro water, keep index 0 transparent only on BG1; water sits on BG3.
          * Replace row 31 (white wrap seam) with row 16 (solid deep water blue). */
         upload(0x2a000, cg, size);
+        king_set_kram_write(0x21000, 1);
         for (int y = 0; y < 64; y++) {
             for (int x = 0; x < 64; x++) {
                 int sx = x & 31;
                 int sy = (h == 64) ? y : (y & 31);
                 if (id == TM_INTRO_WATER && sy >= 29) sy = 16;
                 unsigned tile = (sx < (int)w && sy < (int)h) ? map[sy * w + sx] : 0;
-                put(0x21000 + y * 64 + x, tile);
+                king_kram_write(tile);
             }
         }
         title_bg3_id = (int)id;
@@ -286,6 +319,11 @@ static int load_title_sprites(void)
     vdc_vram_stream(VDC1);
     const u16 *pats = (const u16 *)(level_start + TITLE_PAT_OFFSET);
     for (unsigned i = 0; i < TITLE_PAT_BYTES / 2; i++) vdc_vram_put(VDC1, pats[i]);
+    _Static_assert(sizeof actor_tiles + TITLE_PAT_BYTES <= 0xff00 * 2, "title patterns overlap SAT");
+    loaded_character = -1;
+    vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
+    vdc_vram_stream(VDC0);
+    for (unsigned i = 0; i < TITLE_PAT_BYTES / 2; i++) vdc_vram_put(VDC0, pats[i]);
     return preload_title();
 }
 
@@ -335,19 +373,16 @@ static int title_menu(Controls *state)
             charsel_end_frame();
             continue;
         }
-        vdc_set_vram_write(VDC1, 0xff00);
-        vdc_vram_stream(VDC1);
-        label_count = 0;
+        memset(title_lines, 0, sizeof title_lines);
+        title_count[0] = title_count[1] = 0;
         run_game_frame(&state->held, &state->pressed, &state->released);
         if (charsel_active || coursesel_active || menu_active) {
-            /* Sub-screen started this frame; skip title fade/mode overwrite. */
-            while (label_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
+            title_count[VDC0] = 0;
+            title_commit_sat(VDC0);
             continue;
         }
-        while (label_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
-        vdc_set_satb_address(VDC1, 0xff00);
-        vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
-        vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
+        title_commit_sat(VDC1);
+        title_commit_sat(VDC0);
 
         unsigned dispCnt, bg1ScrollX, bg1ScrollY, bldCnt, bldAlpha, bldY;
         PcfxReadTitleRegs(&dispCnt, &bg1ScrollX, &bg1ScrollY, &bldCnt, &bldAlpha, &bldY);
