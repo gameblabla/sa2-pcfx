@@ -177,8 +177,7 @@ static void coursesel_end_frame(void)
 {
     while (crs_sprite_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
     vdc_set_satb_address(VDC1, 0xff00);
-    tetsu_set_palette(0, menu_backdrop);
-    king_enable_microprogram();
+    reveal_menu(menu_backdrop);
     vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
     vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
     int bg0x = 0, bg0y = 0;

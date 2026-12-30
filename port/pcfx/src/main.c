@@ -11,7 +11,10 @@
 static u8 screen_bank[24*1024] __attribute__((aligned(4)));
 static u8 player_dir[34*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
-static unsigned cloud_bytes;
+static unsigned cloud_bytes, panel_bytes;
+static const u16 *panel;
+unsigned PcfxIntroFrame;
+static int stage_brightness;
 static StageView player;
 static int camera, paused, in_title;
 
@@ -162,9 +165,21 @@ static int load_player(unsigned ch)
 // Retire both SATs before reusing menu or level pattern memory. A task
 // may change screens while its caller still has a VDC write stream open.
 static unsigned screen_generation;
+static int menu_pending;
+
+static void reveal_menu(u16 backdrop)
+{
+    if (!menu_pending) return;
+    menu_pending = 0;
+    game_screen_wait_frame();
+    tetsu_set_palette(0, backdrop);
+    king_enable_microprogram();
+}
+
 static void begin_screen_load(void)
 {
     screen_generation++;
+    menu_pending = 1;
     king_disable_microprogram();
     vdc_setreg(VDC0, VDC_REG_CR, 0);
     vdc_setreg(VDC1, VDC_REG_CR, 0);
@@ -181,8 +196,7 @@ int PcfxPrepareStage(unsigned level)
     effects_timer_stop();
     PcfxSpecialStageExit();
     begin_screen_load();
-    /* Clear palette 0 to black during CD loads so transitions never flash solid green. */
-    tetsu_set_palette(0, 0x0088u);
+    PcfxIntroFrame = 200;
     vdc_set_vram_write(VDC0, 0xff00);
     vdc_vram_stream(VDC0);
     for (int i = 0; i < 256; i++) vdc_vram_put(VDC0, 0);
@@ -205,7 +219,8 @@ int PcfxPrepareStage(unsigned level)
     cached_pose = cached_comp = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
     upload(0x2a000, scenery, scenery_bytes);
-    for (unsigned i = 0; i < 256; i++) tetsu_set_palette(i, colors[i]);
+    upload(0x24000, panel + 5, panel_bytes - 10);
+    stage_brightness = -1;
     for (unsigned i = 0; i < 4096; i++) put(0x21000+i, sky[i]);
     // All Leaf Forest acts share the extra cloud plane; re-upload it in case
     // Character Select reused KING BG0 before entering the stage.
@@ -214,8 +229,7 @@ int PcfxPrepareStage(unsigned level)
         for (int i = 0; i < 4096; i++)
             put(0x20000 + i, cloud_map[(i / 64 % 30) * 32 + (i & 31)]);
     }
-    int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
-    king_set_bg_mode(level / 4 == 0 ? mode : 0, mode, mode, mode);
+    king_set_bg_mode(0, 0, 0, 0);
     king_set_bg_prio(2, 4, 3, 1, 0);
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     invalidate_world();
@@ -256,6 +270,9 @@ static int load_clouds(void)
     cloud_bytes = read32(screen_bank+12);
     cloud_map = (const u16 *)(screen_bank+544);
     cloud_tiles = cloud_map+32*30;
+    panel_bytes = read32(screen_bank+28);
+    if (panel_bytes <= 2058 || cloud_bytes + 2464 + panel_bytes > screens[TM_STAGE_1_BG_0_COPY].bytes) return 0;
+    panel = cloud_tiles + cloud_bytes/2;
     return 1;
 }
 
@@ -272,6 +289,32 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 #include "charsel.h"
 #include "coursesel.h"
 #include "menus.h"
+
+// The intro controller can jump straight to 200 on skip. Restore the
+// complete stage palette and cloud addresses even when the fade is skipped.
+static void stage_background(unsigned frame)
+{
+    int brightness = frame < 150 ? 0 : frame < 166 ? (int)frame - 150 : 16;
+    if (brightness == stage_brightness) return;
+    int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
+    if (!brightness) {
+        tetsu_set_palette(1, 0x0088);
+        tetsu_set_palette(2, panel[PcfxSelectedCharacter()]);
+        king_set_bg_size(KING_BG0, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
+        king_set_bat_cg_addr(KING_BG0, 0x24000 >> 10, 0x24400 >> 10);
+        king_set_scroll(KING_BG0, 0, 0);
+        king_set_bg_mode(mode, 0, 0, 0);
+    } else {
+        for (unsigned i = 0; i < 256; i++)
+            tetsu_set_palette(i, blend_yuv(0x0088, colors[i], brightness));
+        if (stage_brightness <= 0) {
+            king_set_bg_size(KING_BG0, KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
+            king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
+            king_set_bg_mode(player.level / 4 == 0 ? mode : 0, mode, mode, mode);
+        }
+    }
+    stage_brightness = brightness;
+}
 
 int main(void)
 {
@@ -358,6 +401,12 @@ int main(void)
         const u16 *frame = terrain_update(player.ticks);
         if (frame) upload(0x2000 + animation[0]*16, frame, animation[1]);
         update(x,y);
+        stage_background(PcfxIntroFrame);
+        if (!stage_brightness) {
+            sprite_begin();
+            draw_objects(&player, camera, x, y);
+            continue;
+        }
         draw(&player, &state, camera);
         draw_objects(&player, camera, x, y);
         king_set_scroll(KING_BG1,x&511,y&511);

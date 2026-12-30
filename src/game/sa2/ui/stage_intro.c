@@ -334,6 +334,10 @@ static void TaskDestructor_Dummy(Task *);
 static void TaskDestructor_803045C(Task *);
 static void TaskDestructor_8030474(Task *);
 
+#if PLATFORM_PCFX
+extern unsigned PcfxIntroFrame;
+#endif
+
 Task *SetupStageIntro(void)
 {
     Task *t; // sp04
@@ -368,6 +372,9 @@ Task *SetupStageIntro(void)
     t = TaskCreate(Task_IntroControllerMain, sizeof(IntroController), 0x2200, 0, TaskDestructor_IntroController);
     introController = TASK_DATA(t);
     introController->counter = 2;
+#if PLATFORM_PCFX
+    PcfxIntroFrame = introController->counter;
+#endif
     introController->skippedIntro = FALSE;
 
     gPlayer.moveState |= MOVESTATE_100000;
@@ -625,6 +632,9 @@ static void Task_IntroControllerMain(void)
         }
     }
     introController->counter = frameCounter;
+#if PLATFORM_PCFX
+    PcfxIntroFrame = frameCounter;
+#endif
 
     gPlayerBodyPSI.s.frameFlags &= ~(SPRITE_FLAG_MASK_OBJ_MODE);
 

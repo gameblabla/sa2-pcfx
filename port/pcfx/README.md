@@ -26,12 +26,20 @@ The disc runs the opening tasks before the title. RUN skips the opening.
 The title preloads eleven 32 KiB water phases generated from the linked
 affine map and brightness gradient. Eight use upper KRAM page 0 and three
 fit between the title art and ADPCM. The original task selects a phase each
-frame. Tetsu blends VDC credits and scaled flare sprites over KING. During the pan,
+frame. The converter offsets sampling only on rows that alias to a single
+texel value and separates highlight luma steps. Character select uses the
+tile key from each GetTiles command to select its resident VDC pose.
+Menu loads retire the previous SATs and reveal the new planes at field wrap.
+Tetsu blends VDC credits and scaled flare sprites over KING. During the pan,
 KING BG1 draws the island above BG3 water. Once the sky covers the screen
 it moves to BG3, freeing BG1 for the flare and title logo. Both VDCs hold the title atlas and share
 birds, flare sprites and labels. GameStageStart creates the
 original SA2 player, camera, ring, entity, intro and game stage tasks. The
-intro temporarily locks control. VDC0 draws the player and companion.
+intro temporarily locks control. Its controller selects an opaque KING BG0
+panel from the cloud bank, then restores the stage planes during the fade.
+The panel uses a fixed banner and wedge in the selected character's color.
+Leaf Forest keeps a single BG3 scroll across repeated fields while BG0
+scrolls the clouds independently. VDC0 draws the player and companion.
 Both chips hold HUD and ring patterns. The HUD gets first use of VDC1,
 which takes precedence over VDC0. Objects that exceed VDC1 limits can
 use eight additional 16×16 patterns per field on VDC0. Each chip has

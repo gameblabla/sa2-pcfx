@@ -32,10 +32,9 @@ static int menu_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int co
     const u16 *map = palette + 256;
     const u16 *cg = map + w * h;
     if (copy_pal) {
-        for (int i = pal_offset; i < 256; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = pal_offset ? pal_offset : 1; i < 256; i++) tetsu_set_palette(i, palette[i]);
     } else if (id == TM_TA_ORANGE_BG) {
         for (int i = 1; i < 16; i++) tetsu_set_palette(i, palette[i]);
-        menu_backdrop = palette[0];
     } else if (id == TM_MP_ORANGE_BG) {
         for (int i = 240; i < 256; i++) tetsu_set_palette(i, palette[i]);
     }
@@ -76,13 +75,13 @@ void PcfxMenuEnter(unsigned id)
     }
     if (id == 0) {
         /* Time Attack: warm orange-gold backdrop (GBA TA menu). */
-        tetsu_set_palette(0, 0xa86bu);
+        menu_backdrop = 0xa86bu;
     } else if (id == 1) {
         /* Multiplayer: warm amber-orange backdrop (GBA MP menu). */
-        tetsu_set_palette(0, 0x926cu);
+        menu_backdrop = 0x926cu;
     } else if (id == 2) {
         /* Options: crisp blue-teal backdrop matching SA2 menu tint. */
-        tetsu_set_palette(0, 0x52b6u);
+        menu_backdrop = 0x52b6u;
     }
 
     static u16 mn_code[] = {
@@ -109,9 +108,6 @@ void PcfxMenuEnter(unsigned id)
     }
     const u16 *pal = (const u16 *)level_start;
     for (int i = 0; i < 256; i++) tetsu_set_palette(256 + i, pal[i]);
-    if (id == 2) {
-        tetsu_set_palette(0, 0x52b6u);
-    }
     unsigned desc_bytes = menu_banks[id].desc_bytes;
     if (desc_bytes > 16384) { errors |= 0x20000; return; }
     memcpy(screen_bank + 8192, level_start + 512, desc_bytes);
@@ -183,8 +179,7 @@ static void menus_end_frame(void)
 {
     while (mn_sprite_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
     vdc_set_satb_address(VDC1, 0xff00);
-    tetsu_set_palette(0, menu_backdrop);
-    king_enable_microprogram();
+    reveal_menu(menu_backdrop);
     vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
     vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
 }

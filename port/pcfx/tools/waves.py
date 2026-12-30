@@ -42,12 +42,15 @@ def waves():
             rows = []
             for y in range(top, top+8):
                 pa, center, v = scan[y]
-                if y < 2:
-                    rows.append([1]*256)
-                    continue
                 tex = texture[v+phase*3]
-                rows.append([tex[((x*pa-center) >> 8) & 255] - 224 + (band[y]-group)*6
-                             for x in range(256)])
+                row = [tex[((x*pa-center) >> 8) & 255] for x in range(256)]
+                # Near the horizon a power-of-two step can hit the same
+                # ripple for the entire scanline. Spread the samples by
+                # one texture period across the row, preserving its center.
+                if min(row) == max(row):
+                    row = [tex[((x*pa-center + (x-128)*16) >> 8) & 255] for x in range(256)]
+                assert min(row) != max(row), (phase, y)
+                rows.append([pixel - 224 + (band[y]-group)*6 for pixel in row])
             for left in range(0, 256, 8):
                 bat.append((banks[group] << 12) | len(bat))
                 for row in rows:

@@ -14,6 +14,26 @@ def tetsu(rgb):
     return color(' '.join(str(((rgb >> shift) & 31)*255//31) for shift in (0, 5, 10)))
 
 
+def stage_panel(data, symbols):
+    # KING BG0 replaces the GBA window during the stage name hold.
+    # Both black (1) and the character accent (2) must be opaque.
+    tiles = {}
+    bat = []
+    for top in range(0, 256, 8):
+        for left in range(0, 256, 8):
+            tile = bytearray()
+            for y in range(top, top+8):
+                for start in (left, left+4):
+                    word = 0
+                    for x in range(start, start+4):
+                        accent = y < 16 or y >= 192 + x*3//16
+                        word = (word << 4) | (2 if accent else 1)
+                    tile += pack('<H', word)
+            bat.append(tiles.setdefault(bytes(tile), len(tiles)))
+    colors = unpack_from('<5H', data, symbols['_sZoneLoadingCharacterColors'][0])
+    return pack('<5H', *map(tetsu, colors)) + pack('<1024H', *bat) + b''.join(tiles)
+
+
 def convert(data, address, symbols):
     w, h, anim, frames, delay, tiles, size, palette, offset, count, grid = unpack_from('<HHHBBIIIHHI', data, address)
     name = symbols[address][1]
@@ -23,8 +43,15 @@ def convert(data, address, symbols):
     if name == '_intro_water':
         gradient = unpack_from('<176H', data, symbols['_sWavesBrightnessPalette'][0])
         for i, bank in enumerate((5, 6, 7, 8, 9, 10, 11, 14, 15)):
-            for j in range(12):
-                colors[bank*16+1+j] = tetsu(gradient[(i+j//6)*16+1+j%6])
+            for half in range(2):
+                # Clipped whites and quantized cyans can collapse a whole
+                # ripple into a solid line. Keep six luma steps per ramp.
+                limit = 253
+                for j in reversed(range(6)):
+                    value = tetsu(gradient[(i+half)*16+1+j])
+                    y = min(limit, value >> 8)
+                    colors[bank*16+1+half*6+j] = (y << 8) | (value & 255)
+                    limit = y - 6
     length = symbols[grid][0]
     if name == '_character_select_background':
         # Its C header uses DISPLAY_WIDTH/HEIGHT, but the file is GBA-sized.
@@ -69,7 +96,7 @@ core, linker = sys.argv[1:]
 script = Path('build/screens.ld')
 script.write_text('SECTIONS { .screens 0 : { *(.rodata*) } }')
 subprocess.run([linker, '--gc-sections', '--oformat=binary', '-u', '_gDiscTilemaps',
-                '-u', '_sWavesBrightnessPalette', '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
+                '-u', '_sZoneLoadingCharacterColors', '-u', '_sWavesBrightnessPalette', '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
                 '-o', 'build/screens.raw', '-Map', 'build/screens.map'], check=True)
 data = Path('build/screens.raw').read_bytes()
 symbols = {}
@@ -88,6 +115,10 @@ for i, address in enumerate(unpack_from(f'<{length//4}I', data, table)):
         continue
     if address not in seen:
         record = convert(data, address, symbols)
+        if symbols[address][1] == '_stage_1_bg_0_copy':
+            panel = stage_panel(data, symbols)
+            record = record[:28] + pack('<I', len(panel)) + record[32:] + panel
+            assert len(record) <= 8192
         record += bytes(-len(record) % 2048)
         seen[address] = len(archive)//2048, len(record)
         archive += record

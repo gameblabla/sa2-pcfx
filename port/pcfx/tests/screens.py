@@ -61,23 +61,57 @@ import sys
 sys.path.insert(0, "tools")
 from pack import color
 reference = [color(' '.join(str(((rgb >> s) & 31)*255//31) for s in (0,5,10))) for rgb in gradient]
+for start in range(1, len(reference), 16):
+    for j in range(start+4, start-1, -1):
+        reference[j] = min(reference[j] >> 8, (reference[j+1] >> 8)-6) << 8 | (reference[j] & 255)
 for phase in range(11):
     start = offset + phase*32768
     bat = unpack_from('<960H', title, start)
     line = 0
-    for y in range(2,240):
-        pa = 2*(8192//(y-1))
+    for y in range(240):
+        pa = 2*(8192//max(1,y-1))
         if line*pa >= 31*256+128:
             line = 0
         v = (line*pa >> 8) + phase*3
-        line += 1
+        if y >= 2:
+            line += 1
         band = sum(y >= t for t in (4,12,21,31,48,69,99,144))
-        for x in (0, 7, 48, 127, 128, 193, 255):
-            u = ((x*pa - ((256-65536//pa)*pa//2)) >> 8) & 255
+        def source_index(x, drift):
+            u = ((x*pa - ((256-65536//pa)*pa//2) + (x-128)*drift) >> 8) & 255
             tile = raw[grid+v//8*32+u//8]
-            index = raw[tiles+tile*64+v%8*8+u%8]
+            return raw[tiles+tile*64+v%8*8+u%8]
+
+        drift = 16 if len({source_index(x, 0) for x in range(256)}) == 1 else 0
+        row = set()
+        for x in range(256):
+            index = source_index(x, drift)
             desc = bat[y//8*32+x//8]
             addr = start + 2048 + (desc & 4095)*32 + y%8*4 + x%8//4*2
             pixel = unpack_from('<H', title, addr)[0] >> (12-x%4*4) & 15
             assert pixel and palette[(desc>>12)*16+pixel] == reference[band*16+index-224], (phase,x,y)
+            row.add(palette[(desc>>12)*16+pixel])
+        assert len(row) > 1, (phase, y)
 print('Verified all eleven water phases against the affine texture and brightness palette')
+
+# The cloud bank also owns the opaque stage intro and five accent colors.
+cloud = int(next(sector for i,sector,_ in records if int(i) == 113))*2048
+panel = cloud + 544 + 32*30*2 + unpack_from('<I', archive, cloud+12)[0]
+length = unpack_from('<I', archive, cloud+28)[0]
+assert panel + length <= cloud + 8192
+assert len(set(unpack_from('<5H', archive, panel))) == 5
+bat = unpack_from('<1024H', archive, panel+10)
+for tile in set(bat):
+    assert 2058 + 32*(tile+1) <= length
+    pixels = archive[panel+2058+tile*32:panel+2058+(tile+1)*32]
+    assert set(pixels) <= {0x11, 0x12, 0x21, 0x22}
+
+# Character selection must resolve every command key, even when several
+# poses belong to one animation variant.
+from struct import iter_unpack
+objects = iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes())
+expected = {(key, anim, w, h) for key, _, _, anim, w, h, _ in objects if 736 <= anim <= 748}
+selection = Path('build/charsel.bin').read_bytes()
+count, = unpack_from('<I', selection, 512)
+assert count == len(expected)
+assert {unpack_from('<IHHH', selection, 528 + i*16) for i in range(count)} == expected
+print('Verified opaque stage panel and', count, 'character selection poses')
