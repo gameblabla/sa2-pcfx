@@ -97,10 +97,14 @@ def pack(root, output):
         assert len(grid) == 206*32 and max(grid)*144+144 <= len(meta)
     with open(output, 'w') as stream:
         for name, values in data.items():
+            if name in ('terrain', 'terrain_lookup'):
+                print('#ifndef PCFX_DISC', file=stream)
             print(f'static const unsigned short {name}[] __attribute__((section(".act_graphics"))) = {{', file=stream)
             for i in range(0, len(values), 16):
                 print(','.join(map(str, values[i:i+16])) + ',', file=stream)
             print('};', file=stream)
+            if name in ('terrain', 'terrain_lookup'):
+                print('#endif', file=stream)
 
 
 if __name__ == '__main__':

@@ -1,6 +1,7 @@
 """Link one sector-aligned image per act at the same V810 address."""
 from pathlib import Path
-from struct import unpack_from
+from struct import pack, unpack_from
+from terrain import terrain_bank
 import subprocess
 import sys
 
@@ -23,7 +24,7 @@ for zone in range(1, 9):
         pointers = ' '.join(f'LONG(_{name})' if name else 'LONG(0)' for name in roots)
         script = Path('build/act.ld')
         script.write_text(f'''SECTIONS {{
-            .act {BASE} : {{ {pointers} *(.rodata*) . = ALIGN(2048); }}
+            .act {BASE} : {{ {pointers} LONG(0) LONG(0) *(.rodata*) . = ALIGN(2048); }}
             ASSERT(SIZEOF(.act) <= {LIMIT - BASE}, "act exceeds RAM")
         }}''')
         args = [f'--undefined=_{name}' for name in roots if name]
@@ -32,16 +33,32 @@ for zone in range(1, 9):
         data = Path('build/act.bin').read_bytes()
         assert len(data) % 2048 == 0 and len(data) <= LIMIT - BASE
         for name, ptr in zip(roots, unpack_from('<8I', data)):
-            assert (BASE + 32 <= ptr < BASE + len(data)) if name else ptr == 0
+            assert (BASE + 40 <= ptr < BASE + len(data)) if name else ptr == 0
         collision, front, back, _, *streams = unpack_from('<8I', data)
         *tables, width, height, px, py = unpack_from('<6IHHII', data, collision - BASE)
         assert all(BASE <= ptr < BASE + len(data) for ptr in tables), stem
+        max_meta = 0
         for layer, header in enumerate((front, back)):
             tiles, size, palette, _, meta, grid, w, h = unpack_from('<6IHH', data, header - BASE + 8)
             assert BASE <= tiles <= BASE + len(data) - size, stem
             assert BASE <= palette < BASE + len(data), stem
             assert (meta, grid, w, h) == (tables[2], tables[3 + layer], width, height), stem
             assert grid + w * h * 2 <= BASE + len(data), stem
+            grid_ids = unpack_from(f'<{w*h}H', data, grid-BASE)
+            max_meta = max(max_meta, max(grid_ids))
+            source = (tiles, size, meta)
+            if layer == 0:
+                foreground = source
+            else:
+                assert source == foreground, stem
+        # The unused final map declares 0x2200 bytes but defines only four.
+        # Leave its terrain pointer and length zero instead of reading past it.
+        if stem != 'zone_final_act_unused':
+            descriptors = unpack_from(f'<{(max_meta+1)*144}H', data, meta-BASE)
+            bank = terrain_bank(data[tiles-BASE:tiles-BASE+size], descriptors)
+            data = data[:32] + pack('<II', BASE+len(data), len(bank)-8192) + data[40:] + bank
+            data += bytes(-len(data) % 2048)
+        assert len(data) <= LIMIT-BASE, stem
         assert all(data[p - BASE] == 0x30 for p in streams), stem
         index.append(f'    {{ {len(archive)//2048}, {len(data)} }}, /* {stem} */')
         archive.extend(data)

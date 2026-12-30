@@ -2,23 +2,28 @@
 #include "leaf.h"
 
 #ifdef PCFX_DISC
+static const unsigned short *terrain_lookup;
+static int map_width, map_height;
 const unsigned short *act_metatiles(void);
 const unsigned short *act_grid(int layer);
 #define Map_zone_1_act_1_fg0 act_grid(0)
 #define Map_zone_1_act_1_fg1 act_grid(1)
 #else
+enum { map_width = 206, map_height = 32 };
 extern const unsigned short Metatiles_zone_1_act_1_fg[];
 #define act_metatiles() Metatiles_zone_1_act_1_fg
 extern const unsigned short Map_zone_1_act_1_fg0[], Map_zone_1_act_1_fg1[];
 #endif
-enum { WIDTH = 256, HEIGHT = 240, MAX_X = 206*96-WIDTH, MAX_Y = 32*96-HEIGHT,
+enum { WIDTH = 256, HEIGHT = 240,
        COLS = 35, ROWS = 33 };
+#define MAX_X (map_width*96-WIDTH)
+#define MAX_Y (map_height*96-HEIGHT)
 
 static unsigned cell(const unsigned short *grid, int x, int y)
 {
-    if ((unsigned)x >= 206*12 || (unsigned)y >= 32*12)
+    if ((unsigned)x >= (unsigned)map_width*12 || (unsigned)y >= (unsigned)map_height*12)
         return 0;
-    unsigned tile = grid[y/12*206 + x/12];
+    unsigned tile = grid[y/12*map_width + x/12];
     unsigned descriptor = act_metatiles()[tile*144 + y%12*12 + x%12];
     return (descriptor & 0xf000) | terrain_lookup[descriptor & 4095];
 }

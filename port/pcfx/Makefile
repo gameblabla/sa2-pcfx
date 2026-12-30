@@ -14,7 +14,7 @@ boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
 build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
-build/acts.h build/level.bin &: tools/acts.py $(CORE) | build
+build/acts.h build/level.bin &: tools/acts.py tools/terrain.py $(CORE) | build
 	python3 $< $(CORE) $(LD)
 build/main.o: build/acts.h src/entities.h
 build/main.o: CFLAGS += -DPCFX_DISC
@@ -35,6 +35,7 @@ check: build/leaf.h build/acts.h build/level.bin host-terrain
 	build/pad
 	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
 	build/check-play
+	python3 tests/terrain.py
 
 .PHONY: boot-check
 boot-check: cd

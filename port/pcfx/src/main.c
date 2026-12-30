@@ -6,6 +6,7 @@
 #include "world.h"
 #include "actors.h"
 static Player player;
+static unsigned terrain_bytes;
 
 volatile unsigned fields, errors, held, pressed;
 volatile struct { unsigned tick; Controls state; } pad_trace[32];
@@ -52,7 +53,7 @@ static void display(void)
     tetsu_set_priorities(6,4,2,5,3,1,7);
     tetsu_set_king_palette(0,0,0,0);
     for (int i=0; i<256; i++) tetsu_set_palette(i, colors[i]);
-    upload(cg[1], terrain, sizeof terrain);
+    upload(cg[1], terrain_lookup + 4096, terrain_bytes);
     upload(cg[3], scenery, sizeof scenery);
     upload(cg[0], cloud_tiles, sizeof cloud_tiles);
     for (int i=0; i<4096; i++) {
@@ -89,8 +90,20 @@ int load_act(unsigned index)
 {
     if (index >= sizeof acts / sizeof acts[0]) return 0;
     unsigned bytes = acts[index].bytes;
-    return eris_cd_read(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, bytes) == bytes
-        && read_entities(level_start, bytes);
+    if (eris_cd_read(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, bytes) != bytes
+        || bytes < 40 || !read_entities(level_start, bytes)) return 0;
+    unsigned collision = read32(level_start) - ACT_BASE;
+    if (collision > bytes-36) return 0;
+    unsigned dimensions = read32(level_start+collision+24);
+    map_width = dimensions & 65535;
+    map_height = dimensions >> 16;
+    if (map_width < 3 || map_height < 3) return 0;
+    unsigned offset = read32(level_start+32) - ACT_BASE;
+    terrain_bytes = read32(level_start+36);
+    if (offset > bytes || (offset & 2047) || !terrain_bytes || terrain_bytes > 4096*32
+        || (terrain_bytes & 31) || bytes-offset < 8192+terrain_bytes) return 0;
+    terrain_lookup = (const unsigned short *)(level_start+offset);
+    return 1;
 }
 
 static int load_bank(unsigned lba, u8 *start, u8 *end)

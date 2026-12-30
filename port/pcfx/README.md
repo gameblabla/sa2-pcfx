@@ -63,6 +63,17 @@ video initialization. Retries reuse both allocations. Emulator checks
 compare the active record and converted graphics against RAM after play.
 Use the CUE to boot since the program binary alone lacks the banks.
 
-Only Leaf Forest Act 1 has converted KING and VDC graphics. The remaining
-records contain source assets. Loading a record does not switch the
-renderer, spawn entities or run the game's stage transition code.
+Two more words at offsets 32 and 36 give the KING lookup address and
+pattern byte count. The 4096-entry lookup maps tile and flip bits to
+KING characters. Patterns follow the lookup. Both terrain planes use
+the original collision metatiles, grid dimensions and palette indices.
+The largest record is 282624 bytes within the 491520-byte act allocation.
+
+The 23 populated records have static foreground patterns. The unused
+final map declares 8704 tile bytes but defines four, so its two extra
+words are zero and the loader rejects it. The host checks reconstruct
+every referenced pattern and compare it with the original PNG.
+
+The separate graphics bank still contains Leaf Forest scenery, palette
+and actor graphics. Animated terrain, other stage palettes and scenery,
+enemy and item spawning and game-driven act transitions remain unfinished.
