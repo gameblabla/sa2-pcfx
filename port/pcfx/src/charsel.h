@@ -7,7 +7,8 @@
 extern void PcfxReadCharSelectScroll(int *bg0y, int *bg2x, int *bg2y);
 
 typedef struct {
-    u16 anim, variant, w, h, first, count;
+    unsigned key;
+    u16 anim, w, h, first, count;
     u8 pal, reserved;
 } CharSelFrame;
 
@@ -37,7 +38,8 @@ static int charsel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int
     const u16 *map = palette + 256;
     const u16 *cg = map + w * h;
     if (set_pal) {
-        for (int i = 0; i < 256; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = 1; i < 256; i++) tetsu_set_palette(i, palette[i]);
+        menu_backdrop = palette[0];
     } else if (id == TM_CHARACTER_SELECT_BACKGROUND_0 || id == TM_CHARACTER_SELECT_BACKGROUND_1) {
         /* Copy palette bank 4 (64..79). */
         for (int i = 64; i < 80; i++) tetsu_set_palette(i, palette[i]);
@@ -69,7 +71,7 @@ static int charsel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int
 
 static void charsel_enter(int language)
 {
-    king_disable_microprogram();
+    begin_screen_load();
     /* Load the 3 character select KING planes:
      * BG1 = wheel (4bpp, pal 0), BG0 = stripes (4bpp, pal 4), BG3 = grid (4bpp, pal 4). */
     charsel_load_bg(TM_CHARACTER_SELECT_WHEEL, 0x00000, 0x02000, 1);
@@ -90,7 +92,7 @@ static void charsel_enter(int language)
     king_set_bg_prio(2, 4, 3, 1, 0);
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     king_set_scroll(KING_BG1, 0, 0);
-    king_enable_microprogram();
+
 
     /* Load core character select patterns + active language banner into VDC1 (100% resident). */
     if (!load_bank(BINARY_LBA_CHARSEL_BIN, level_start, level_start + CHARSEL_BYTES)) {
@@ -136,13 +138,13 @@ void PcfxCharSelectEnter(int language)
     charsel_enter(language);
 }
 
-void PcfxCharSelectSprite(unsigned anim, unsigned variant, int x, int y,
+void PcfxCharSelectSprite(unsigned anim, unsigned key, int x, int y,
                           unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim)
 {
     if (!cs_frames || !charsel_active) return;
     for (unsigned i = 0; i < cs_frame_count; i++) {
         const CharSelFrame *f = cs_frames + i;
-        if (f->anim != anim || f->variant != variant) continue;
+        if (f->anim != anim || f->key != key) continue;
         unsigned fx = !!(frameFlags & (1u << 10));
         unsigned fy = !!(frameFlags & (1u << 11));
         /* TransformSprite already subtracted the pivot offset for ROT_SCALE_ENABLE sprites. */
@@ -195,6 +197,8 @@ static void charsel_end_frame(void)
 {
     while (cs_sprite_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
     vdc_set_satb_address(VDC1, 0xff00);
+    tetsu_set_palette(0, menu_backdrop);
+    king_enable_microprogram();
     vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
     vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
     int bg0y = 0, bg2x = 0, bg2y = 0;

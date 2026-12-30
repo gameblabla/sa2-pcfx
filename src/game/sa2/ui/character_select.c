@@ -27,8 +27,9 @@
 #include "constants/sa2/tilemaps.h"
 
 #if PLATFORM_PCFX
+#include "platform/pcfx/tiles.h"
 extern void PcfxCharSelectEnter(int language);
-extern void PcfxCharSelectSprite(unsigned anim, unsigned variant, int x, int y,
+extern void PcfxCharSelectSprite(unsigned anim, unsigned key, int x, int y,
                                  unsigned frameFlags, int ox, int oy, int w, int h, int has_dim);
 extern void PcfxReenterTitle(void);
 extern void PcfxStartStory(void);
@@ -42,7 +43,9 @@ static inline void pcfx_cs_sprite(const Sprite *s)
 {
     const SpriteOffset *d = s->dimensions;
     int has = (d != NULL && d != (const SpriteOffset *)-1);
-    PcfxCharSelectSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
+    unsigned slot = ((uintptr_t)s->graphics.dest - (uintptr_t)VRAM) / 32;
+    if (slot >= VRAM_SIZE / 32) return;
+    PcfxCharSelectSprite(s->graphics.anim, PcfxTileKeys[slot], s->x, s->y, s->frameFlags,
                          has ? d->offsetX : 0, has ? d->offsetY : 0,
                          has ? d->width : 0, has ? d->height : 0, has);
 }

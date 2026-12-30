@@ -75,6 +75,7 @@ static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
 }
 
 /* Defined in charsel.h / coursesel.h (included right after title.h). */
+static u16 menu_backdrop;
 static int charsel_active, coursesel_active, menu_active;
 static void charsel_begin_frame(void);
 static void charsel_end_frame(void);
@@ -286,6 +287,7 @@ static int load_title_sprites(int intro)
 /* Re-enter title graphics when returning from Character Select. */
 void PcfxReenterTitle(void)
 {
+    begin_screen_load();
     charsel_active = 0;
     coursesel_active = 0;
     menu_active = 0;
@@ -319,21 +321,24 @@ static int title_menu(Controls *state)
         audio_pump();
         fields++;
         if (menu_active) {
+            unsigned generation = screen_generation;
             menus_begin_frame();
             run_game_frame(&state->held, &state->pressed, &state->released);
-            menus_end_frame();
+            if (generation == screen_generation) menus_end_frame();
             continue;
         }
         if (coursesel_active) {
+            unsigned generation = screen_generation;
             coursesel_begin_frame();
             run_game_frame(&state->held, &state->pressed, &state->released);
-            coursesel_end_frame();
+            if (generation == screen_generation) coursesel_end_frame();
             continue;
         }
         if (charsel_active) {
+            unsigned generation = screen_generation;
             charsel_begin_frame();
             run_game_frame(&state->held, &state->pressed, &state->released);
-            charsel_end_frame();
+            if (generation == screen_generation) charsel_end_frame();
             continue;
         }
         sprite_begin();
@@ -355,8 +360,7 @@ static int title_menu(Controls *state)
             tetsu_set_cellophane_coeffs(1, a, a, a, b, b, b);
         }
         tetsu_set_cellophane_control(0, 0, 0, credit || flare, 0, 0, 0, 0, 0);
-        sprite_commit_sat(VDC1);
-        sprite_commit_sat(VDC0);
+
         // Transfer the sky to the rear plane once it covers all 240 lines.
         if (title_bg1_id == TM_TITLE_SCREEN_BG && bg1ScrollY <= 512 - HEIGHT) {
             title_load_screen(TM_TITLE_SCREEN_BG, 0, 0);
@@ -386,7 +390,11 @@ static int title_menu(Controls *state)
         }
         unsigned scroll = panning ? bg1ScrollY : title_bg1_id == TM_LENS_FLARE_BG ? bg0ScrollY : 0;
         king_set_scroll(KING_BG1, 0, scroll & 511);
+        // Switch the water page before the two slow SAT transfers.
+        sprite_commit_sat(VDC1);
+        sprite_commit_sat(VDC0);
     }
+    begin_screen_load();
     in_title = 0;
     charsel_active = 0;
     coursesel_active = 0;

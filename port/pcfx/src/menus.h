@@ -34,7 +34,8 @@ static int menu_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int co
     if (copy_pal) {
         for (int i = pal_offset; i < 256; i++) tetsu_set_palette(i, palette[i]);
     } else if (id == TM_TA_ORANGE_BG) {
-        for (int i = 0; i < 16; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = 1; i < 16; i++) tetsu_set_palette(i, palette[i]);
+        menu_backdrop = palette[0];
     } else if (id == TM_MP_ORANGE_BG) {
         for (int i = 240; i < 256; i++) tetsu_set_palette(i, palette[i]);
     }
@@ -58,7 +59,7 @@ static int menu_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int co
 void PcfxMenuEnter(unsigned id)
 {
     if (id >= 3) return;
-    king_disable_microprogram();
+    begin_screen_load();
     unsigned bg0 = TM_TA_AND_MP_WHITE_BG;
     unsigned bg3 = TM_TA_ORANGE_BG;
     if (id == 1) bg3 = TM_MP_ORANGE_BG;
@@ -99,7 +100,7 @@ void PcfxMenuEnter(unsigned id)
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     king_set_scroll(KING_BG0, 0, 0);
     king_set_scroll(KING_BG3, 0, 0);
-    king_enable_microprogram();
+
 
     if (!load_bank(BINARY_LBA_MENUS_BIN + menu_banks[id].sector,
                    level_start, level_start + menu_banks[id].bytes)) {
@@ -182,6 +183,8 @@ static void menus_end_frame(void)
 {
     while (mn_sprite_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
     vdc_set_satb_address(VDC1, 0xff00);
+    tetsu_set_palette(0, menu_backdrop);
+    king_enable_microprogram();
     vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
     vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
 }

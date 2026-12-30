@@ -37,7 +37,8 @@ static int coursesel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, i
     const u16 *map = palette + 256;
     const u16 *cg = map + w * h;
     if (copy_pal) {
-        for (int i = 0; i < 176; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = 1; i < 176; i++) tetsu_set_palette(i, palette[i]);
+        menu_backdrop = palette[0];
     } else if (is_header) {
         /* Copy header palette banks 11..15 (176..255). */
         for (int i = 176; i < 256; i++) tetsu_set_palette(i, palette[i]);
@@ -71,7 +72,7 @@ static int coursesel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, i
 
 static void coursesel_enter(int character)
 {
-    king_disable_microprogram();
+    begin_screen_load();
     unsigned hdr = TM_STAGE_SELECT_BG_SONIC + (unsigned)(character < 5 ? character : 0);
     coursesel_load_bg(TM_STAGE_SELECT_MAP, 0x21000, 0x2a000, 1, 0);
     coursesel_load_bg(hdr, 0x00000, 0x02000, 0, 1);
@@ -91,7 +92,7 @@ static void coursesel_enter(int character)
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     king_set_scroll(KING_BG1, 0, 0);
     king_set_scroll(KING_BG3, 0, 0);
-    king_enable_microprogram();
+
 
     if (!load_bank(BINARY_LBA_COURSESEL_BIN, level_start, level_start + COURSESEL_BYTES)) {
         errors |= 0x4000;
@@ -176,6 +177,8 @@ static void coursesel_end_frame(void)
 {
     while (crs_sprite_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
     vdc_set_satb_address(VDC1, 0xff00);
+    tetsu_set_palette(0, menu_backdrop);
+    king_enable_microprogram();
     vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
     vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
     int bg0x = 0, bg0y = 0;

@@ -11,14 +11,13 @@ int main(void)
     }
 
     StageView v = {0};
-    /* Zone 1: exact water/sky split at line 112. */
+    /* Leaf Forest must retain one scroll through repeated fields. */
     v.level = 0;
     v.bg3_x = 42;
-    v.bg3_y = 7;
+    v.camera_y = 7 << 8;
     build_zone_bands(&v, 256);
-    assert(fx_band_count == 2);
-    assert(fx_bands[0].line == 0 && fx_bands[0].bx == 0 && fx_bands[0].by == 0);
-    assert(fx_bands[1].line == 112 && fx_bands[1].bx == 42 && fx_bands[1].by == 7);
+    assert(fx_band_count == 1);
+    assert(fx_bands[0].line == 0 && fx_bands[0].bx == 42 && fx_bands[0].by == 7);
 
     /* Zone 2: heat distortion bands from live HBlank table. */
     v.level = 4;

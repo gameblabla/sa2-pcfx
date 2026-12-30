@@ -15,8 +15,7 @@ def pal_id(offset):
 #    Using hardware 32x32/32x16 keeps Sonic's full screen well under VDC1's 64-sprite limit.
 frame_raw = []
 for anim in CORE_ANIMS:
-    var = 0
-    for _, off, size, num, w, h, _ in records:
+    for key, off, size, num, w, h, _ in records:
         if num != anim:
             continue
         pal = pal_id(off)
@@ -45,8 +44,7 @@ for anim in CORE_ANIMS:
             for c in range(cw):
                 if not used[r][c] and any(grid[r][c]):
                     items.append(('S', grid[r][c], c * 16, r * 16))
-        frame_raw.append((anim, var, w, h, pal, items))
-        var += 1
+        frame_raw.append((anim, key, w, h, pal, items))
 
 # Emit quads (aligned to 4), pairs (aligned to 2), then dedup singles into any matching slot.
 qmap, pmap, smap = {}, {}, {}
@@ -90,7 +88,7 @@ banner_frames = []
 for anim in BANNER_ANIMS:
     recs = [r for r in records if r[3] == anim]
     assert len(recs) == 1
-    _, off, size, num, w, h, _ = recs[0]
+    key, off, size, num, w, h, _ = recs[0]
     pal = pal_id(off)
     cw, ch = (w + 15) // 16, (h + 15) // 16
     assert size // 128 == 18 and cw == 9 and ch == 2
@@ -109,13 +107,13 @@ for anim in BANNER_ANIMS:
             else:
                 items.append(('B', slot, c * 16, r * 16))
                 c += 1
-    banner_frames.append((anim, 0, w, h, pal, items, banner_offset))
+    banner_frames.append((anim, key, w, h, pal, items, banner_offset))
 
 # 3. Serialize frames and pieces.
 #    CharSelPiece: u16 pat, u8 x, u8 y, u8 cg (bit 0 = CGX 32w, bit 1 = CGY 32h), u8 pad.
 frames_out = []
 pieces_out = []
-for anim, var, w, h, pal, items in frame_raw:
+for anim, key, w, h, pal, items in frame_raw:
     first = len(pieces_out)
     for kind, data, x, y in items:
         if kind == 'Q':
@@ -124,20 +122,20 @@ for anim, var, w, h, pal, items in frame_raw:
             pieces_out.append((pmap[data], x, y, 1))
         else:
             pieces_out.append((smap[data], x, y, 0))
-    frames_out.append((anim, var, w, h, first, len(pieces_out) - first, pal))
+    frames_out.append((anim, key, w, h, first, len(pieces_out) - first, pal))
 
-for anim, var, w, h, pal, items, _ in banner_frames:
+for anim, key, w, h, pal, items, _ in banner_frames:
     first = len(pieces_out)
     for kind, pat, x, y in items:
         pieces_out.append((pat, x, y, 1 if kind == 'BP' else 0))
-    frames_out.append((anim, var, w, h, first, len(pieces_out) - first, pal))
+    frames_out.append((anim, key, w, h, first, len(pieces_out) - first, pal))
 
 assert len(palettes) <= 15, f'charsel palettes overflow: {len(palettes)}'
 colors = b''.join(palettes).ljust(15 * 32, b'\0')
 silhouette = pack('<H', 0x0088) + pack('<15H', *([0x1088] * 15))
 pal_block = colors + silhouette
 
-frame_data = b''.join(pack('<HHHHHHBB', a, v, w, h, f, c, p, 0) for a, v, w, h, f, c, p in frames_out)
+frame_data = b''.join(pack('<IHHHHHBB', k, a, w, h, f, c, p, 0) for a, k, w, h, f, c, p in frames_out)
 piece_data = b''.join(pack('<HBBBB', p, x, y, cg, 0) for p, x, y, cg in pieces_out)
 header = pack('<4I', len(frames_out), len(pieces_out), core_pat_count * 128, banner_slot)
 desc = header + frame_data + piece_data

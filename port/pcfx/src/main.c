@@ -159,6 +159,20 @@ static int load_player(unsigned ch)
     return 1;
 }
 
+// Retire both SATs before reusing menu or level pattern memory. A task
+// may change screens while its caller still has a VDC write stream open.
+static unsigned screen_generation;
+static void begin_screen_load(void)
+{
+    screen_generation++;
+    king_disable_microprogram();
+    vdc_setreg(VDC0, VDC_REG_CR, 0);
+    vdc_setreg(VDC1, VDC_REG_CR, 0);
+    tetsu_set_cellophane_control(0,0,0,0,0,0,0,0,0);
+    tetsu_set_palette(0, 0x0088);
+    sprite_begin();
+}
+
 int PcfxPrepareStage(unsigned level)
 {
     unsigned index = level - level/4;
@@ -166,7 +180,7 @@ int PcfxPrepareStage(unsigned level)
     unsigned ch = PcfxSelectedCharacter();
     effects_timer_stop();
     PcfxSpecialStageExit();
-    king_disable_microprogram();
+    begin_screen_load();
     /* Clear palette 0 to black during CD loads so transitions never flash solid green. */
     tetsu_set_palette(0, 0x0088u);
     vdc_set_vram_write(VDC0, 0xff00);
@@ -286,9 +300,10 @@ int main(void)
         fields++;
         if (coursesel_active) {
             effects_timer_stop();
+            unsigned generation = screen_generation;
             coursesel_begin_frame();
             run_game_frame(&state.held, &state.pressed, &state.released);
-            coursesel_end_frame();
+            if (generation == screen_generation) coursesel_end_frame();
             if (start_game) {
                 start_game = 0;
                 coursesel_active = 0;
@@ -298,9 +313,10 @@ int main(void)
         }
         if (charsel_active) {
             effects_timer_stop();
+            unsigned generation = screen_generation;
             charsel_begin_frame();
             run_game_frame(&state.held, &state.pressed, &state.released);
-            charsel_end_frame();
+            if (generation == screen_generation) charsel_end_frame();
             if (start_game) {
                 start_game = 0;
                 charsel_active = 0;

@@ -39,14 +39,12 @@ static void build_zone_bands(const StageView *p, int cam_x)
     }
 
     if (zone == 0u) {
-        /* Zone 1 (Leaf Forest): exact sky/water split at line 112 (GBA 72 + 40). */
+        // BG0 already scrolls the clouds independently. Keep the distant
+        // scenery latched across repeated fields, including slow game ticks.
         fx_bands[0].line = 0;
-        fx_bands[0].bx = 0;
-        fx_bands[0].by = 0;
-        fx_bands[1].line = 112;
-        fx_bands[1].bx = (unsigned short)(p->bg3_x & 511);
-        fx_bands[1].by = (unsigned short)(p->bg3_y & 511);
-        fx_band_count = 2;
+        fx_bands[0].bx = (unsigned short)(p->bg3_x & 511);
+        fx_bands[0].by = (unsigned short)((p->camera_y >> 8) & 511);
+        fx_band_count = 1;
         return;
     }
 
