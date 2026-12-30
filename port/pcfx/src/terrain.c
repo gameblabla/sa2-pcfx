@@ -20,7 +20,7 @@ void bind_act(unsigned index)
     for (unsigned i = 0; i < TM_EMPTY_93; i++)
         gTilemaps[i] = NULL;
     gCurrentLevel = level;
-    gCollisionTable[level] = *(const Collision *const *)level_start;
+    gRefCollision = gCollisionTable[level] = *(const Collision *const *)level_start;
     for (unsigned i = 0; i < 3; i++)
         gTilemaps[TM_LEVEL_METATILES_0(level) + i] = headers[i];
     gTilemapsRef = (Tilemap **)gTilemaps;

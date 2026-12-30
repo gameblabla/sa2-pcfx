@@ -1,4 +1,7 @@
 #include "global.h"
+#if PLATFORM_PCFX
+#include "platform/pcfx/act.h"
+#endif
 #include "core.h"
 #include "sprite.h"
 
@@ -265,6 +268,10 @@ void GameStageStart(void)
 
 void CreateGameStage(void)
 {
+#if PLATFORM_PCFX
+    if (!PcfxPrepareStage(gCurrentLevel))
+        return;
+#endif
     u8 i;
     u32 j;
 #if (GAME == GAME_SA1)

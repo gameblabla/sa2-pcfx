@@ -9,7 +9,7 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
   Keep both BIN files beside the CUE.
 * `make boot-check pad-check play-check` runs the headless emulator.
   Each test saves a screenshot and RAM dump under build. Input starts
-  at frame 1200. The camera test covers nine transitions including wrap,
+  around frame 1400. The camera test covers nine transitions including wrap,
   pause and reversal. The play test checks a jump, landing and ring count.
 
 Move with Left and Right, jump with I, pause with RUN and restart with III.

@@ -1,0 +1,50 @@
+#include <assert.h>
+#include <stdio.h>
+#include "entities.h"
+
+static int map_width, map_height;
+static const unsigned short *terrain_lookup;
+typedef unsigned short u16;
+static unsigned char level_start[0x54000];
+static unsigned terrain_bytes, scenery_bytes, reads, bound;
+static const u16 *colors, *sky, *scenery;
+static FILE *archive;
+static int fail_read;
+#define BINARY_LBA_LEVEL_BIN 0
+static unsigned eris_cd_read(unsigned sector, void *dest, unsigned bytes)
+{
+    reads++;
+    assert(bytes <= sizeof level_start);
+    assert(!fseek(archive, sector*2048, SEEK_SET));
+    return fread(dest, 1, fail_read ? 2048 : bytes, archive);
+}
+static void bind_act(unsigned index) { bound = index; }
+#include "stage_bank.h"
+
+static void check_residency(void)
+{
+    for (unsigned level = 0; level < 34; ++level) {
+        unsigned before = reads;
+        if (level > 29 || level % 4 == 3) {
+            assert(!ensure_act(level) && reads == before);
+            continue;
+        }
+        assert(ensure_act(level) && reads == before+1);
+        assert(bound == level - level/4);
+        assert(ensure_act(level) && reads == before+1);
+    }
+    assert(reads == 23);
+    fail_read = 1;
+    assert(!ensure_act(0));
+    fail_read = 0;
+    assert(ensure_act(29) && reads == 25);
+}
+
+int main(void)
+{
+    archive = fopen("build/level.bin", "rb");
+    assert(archive);
+    check_residency();
+    fclose(archive);
+    return 0;
+}

@@ -48,6 +48,8 @@ check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	build/pad
 	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/ewram.o build/spawn.o build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
 	build/check-play
+	cc -std=c11 -Wall -Werror -ffunction-sections -Ibuild -Isrc tests/residency.c -Wl,--gc-sections -o build/check-residency
+	build/check-residency
 	python3 tests/terrain.py
 	python3 tests/screens.py
 	python3 tests/objects.py
@@ -59,11 +61,11 @@ boot-check: cd
 
 .PHONY: pad-check
 pad-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1400 --commands tests/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1600 --commands tests/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
 	python3 tests/boot.py pad
 .PHONY: play-check
 play-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1400 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1600 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
 	python3 tests/boot.py play
 
 HOST_FLAGS := -iquote include -DPORTABLE=1 -DPLATFORM_PCFX=1 -DGAME=GAME_SA2 -DEUROPE -ffunction-sections -fdata-sections

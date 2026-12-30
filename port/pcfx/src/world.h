@@ -41,9 +41,15 @@ static void strip(int x, int y, int w, int h)
     }
 }
 
+static int left = -100, top = -100;
+
+static inline void invalidate_world(void)
+{
+    left = top = -100;
+}
+
 static void update(int px, int py)
 {
-    static int left = -100, top = -100;
     int x = px/8-1, y = py/8-1;
     int dx = x-left, dy = y-top;
     if (dx >= COLS || dx <= -COLS || dy >= ROWS || dy <= -ROWS) {
