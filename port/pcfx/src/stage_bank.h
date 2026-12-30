@@ -2,6 +2,8 @@
 
 static const u16 *animation;
 static unsigned terrain_frame;
+static const u16 *mask_offsets;
+static const unsigned char *mask_rows;
 
 static const u16 *terrain_update(unsigned ticks)
 {
@@ -44,6 +46,11 @@ static int load_act(unsigned index)
     unsigned first = animation[0], stride = animation[1], count = animation[2];
     if (count && (!animation[3] || !stride || (stride & 31)
         || first*32 + stride != terrain_bytes || (count-1)*stride > bytes-end-8)) return 0;
+    unsigned extra = count ? (count-1)*stride : 0;
+    unsigned masks = (terrain_bytes + extra)/32;
+    if (end + 8 + extra + masks*2 + 8 > bytes) return 0;
+    mask_offsets = animation + 4 + extra/2;
+    mask_rows = (const unsigned char *)(mask_offsets + masks);
     terrain_lookup = (const unsigned short *)(level_start+offset);
     return 1;
 }

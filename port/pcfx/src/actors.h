@@ -27,7 +27,8 @@ static int shared_sprite(int front, int x, int y, unsigned pattern, unsigned att
     return !front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr);
 }
 
-static int hud_visible;
+// Bits 4-5 are software-only until the SAT is clipped.
+static unsigned terrain_priority(const u16 *entry) { return (entry[4] >> 6) & 0x30; }
 
 // The engine publishes extended OAM in display order. Each HUD entry
 // references a complete preconverted frame through its logical OBJ slot.
@@ -163,7 +164,7 @@ static int draw_companion_oam(const StageView *view, int n)
             if (pattern >= fixed)
                 pattern = fixed + 2 * slots + comp_slot * 4 + (j - first) / 2;
             sprite_queue(VDC0, x + 12 + dx, y + 24 + dy, sizeof actor_tiles / 128 + pattern,
-                   pal | (((flip & 1) ^ pfx) << 11) | ((((flip >> 1) & 1) ^ pfy) << 15));
+                   pal | terrain_priority(entry) | (((flip & 1) ^ pfx) << 11) | ((((flip >> 1) & 1) ^ pfy) << 15));
             n++;
         }
     }
@@ -180,7 +181,7 @@ static void draw_rings_oam(const StageView *view)
         if (x >= WIDTH || y >= HEIGHT || x <= -16 || y <= -16 || (entry[2] & 3) == 2) continue;
         unsigned key = view->keys[entry[4] & 1023];
         if (key < RING_KEY_BASE || key > RING_KEY_LAST || ((key - RING_KEY_BASE) & 3)) continue;
-        shared_sprite(0, x, y, (key - RING_KEY_BASE) >> 2, 1);
+        shared_sprite(0, x, y, (key - RING_KEY_BASE) >> 2, 1 | terrain_priority(entry));
     }
 }
 
@@ -189,7 +190,6 @@ static void draw(const StageView *p, const Controls *c, int camera)
     int n = 0;
 
     sprite_begin();
-    hud_visible = 0;
     if (!camera) {
         // SA2 reserves the first OBJ slots for the single-player body.
         unsigned raw_key = p->keys[0];
@@ -226,7 +226,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
             }
         }
         if (p->frame_h) prepare_pose(frame);
-        hud_visible = draw_hud(p) != 0;
+        draw_hud(p);
         n = sprite_count[VDC0];
         for (int i=player_frames[2*frame+1]; p->frame_h && i<player_frames[2*frame+3] && n<64; i+=2) {
             unsigned xy = player_pieces[i+1];
@@ -239,7 +239,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
             unsigned pfy = (raw >> 14) & 1u;
             if (pattern >= fixed)
                 pattern = fixed + pose_slot*slots + (i-player_frames[2*frame+1])/2;
-            sprite_queue(VDC0, p->anchor_x + dx, p->anchor_y + dy, sizeof actor_tiles/128+pattern,((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15));
+            sprite_queue(VDC0, p->anchor_x + dx, p->anchor_y + dy, sizeof actor_tiles/128+pattern,(p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15));
             n++;
         }
         // Draw Cream's companion Cheese if active.

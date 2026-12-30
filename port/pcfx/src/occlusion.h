@@ -1,0 +1,79 @@
+#pragma once
+
+// KING and both VDCs share one OBJ priority. Keep that above the HUD's
+// backdrop and remove only the pixels hidden by higher-priority terrain.
+static const u8 *coverage(const u16 *grid, int x, int y)
+{
+    unsigned tile = cell(grid, x, y) & 4095;
+    if (terrain_frame && tile >= animation[0])
+        tile += terrain_frame * (animation[1] / 32);
+    return mask_rows + mask_offsets[tile];
+}
+
+static unsigned reverse_row(unsigned v)
+{
+    v = ((v & 0x5555) << 1) | ((v >> 1) & 0x5555);
+    v = ((v & 0x3333) << 2) | ((v >> 2) & 0x3333);
+    v = ((v & 0x0f0f) << 4) | ((v >> 4) & 0x0f0f);
+    return (v << 8) | (v >> 8);
+}
+
+static void cover_rows(u16 *rows, const u16 *grid, int x, int y)
+{
+    for (int line = 0; line < 16;) {
+        int tx = x >> 3, ty = (y + line) >> 3;
+        const u8 *a = coverage(grid, tx, ty);
+        const u8 *b = coverage(grid, tx+1, ty);
+        const u8 *c = coverage(grid, tx+2, ty);
+        for (int r = (y + line) & 7; r < 8 && line < 16; r++, line++)
+            rows[line] |= ((a[r] << 16) | (b[r] << 8) | c[r]) >> (8 - (x & 7));
+    }
+}
+
+// VDC patterns are four planes of 16 rows. Only boundary crossings
+// need a private copy. Never edit a shared pose or the preceding SAT's bank.
+static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
+{
+    unsigned used = 0;
+    for (unsigned i = 0; i < sprite_count[chip]; i++) {
+        u16 *s = sprite_sat[chip][i];
+        unsigned priority = (s[3] >> 4) & 3;
+        s[3] &= ~0x30;
+        if (priority < 2) continue;
+        int x = cx + (int)s[1] - 32, y = cy + (int)s[0] - 64;
+        unsigned count = s[3] & 0x100 ? 4 : 1;
+        unsigned flip = (s[3] >> 11 & 1) | (s[3] >> 14 & 2);
+        u16 masks[4][16] = {0};
+        unsigned any = 0, all = 65535;
+        for (unsigned j = 0; j < count; j++) {
+            int dx = x + (j & 1)*16, dy = y + (j >> 1)*16;
+            cover_rows(masks[j], Map_zone_1_act_1_fg0, dx, dy);
+            if (priority == 3) cover_rows(masks[j], Map_zone_1_act_1_fg1, dx, dy);
+            for (int r = 0; r < 16; r++) {
+                any |= masks[j][r];
+                all &= masks[j][r];
+            }
+        }
+        if (!any) continue;
+        unsigned slot = (used + count - 1) & ~(count - 1);
+        if (all == 65535 || slot + count > room) {
+            s[0] = 0;
+            continue;
+        }
+        used = slot + count;
+        for (unsigned j = 0; j < count; j++) {
+            u16 data[64], keep[16];
+            const u16 *mask = masks[j ^ (flip & (count-1))];
+            for (int r = 0; r < 16; r++) {
+                unsigned v = mask[flip & 2 ? 15-r : r];
+                keep[r] = ~(flip & 1 ? reverse_row(v) : v);
+            }
+            vdc_set_vram_read(chip, (s[2]/2 + j)*64);
+            for (int k = 0; k < 64; k++) data[k] = vdc_vram_read(chip) & keep[k & 15];
+            vdc_set_vram_write(chip, (base + slot + j)*64);
+            vdc_vram_stream(chip);
+            for (int k = 0; k < 64; k++) vdc_vram_put(chip, data[k]);
+        }
+        s[2] = (base + slot)*2;
+    }
+}

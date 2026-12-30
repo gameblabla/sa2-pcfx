@@ -36,8 +36,10 @@ use eight additional 16×16 patterns per field on VDC0. Each chip has
 64 SAT entries and a budget of 16 sprite cells per line. Missing frames,
 affine transforms and sprite limits can still leave hazards invisible.
 KING draws two terrain planes and two repeating scenery planes with uniform
-scrolling. Tetsu gives both sprite layers one priority. While the HUD
-is visible, all sprites take precedence over foreground terrain. Full sprite and HUD output, menus,
+scrolling. Tetsu gives both sprite layers one priority. Offline coverage masks
+let the renderer clip priority 2 sprites against the front plane and priority 3
+against both planes while keeping the HUD visible. Only partial overlaps use
+scratch patterns. If those run out, the affected pieces are hidden for that field. Full sprite and HUD output, menus,
 campaign progression, sound and persistence remain unfinished.
 
 ## Game code in the disc build
@@ -80,7 +82,7 @@ Startup loads the cloud screen and actor graphics. The player.bin directory
 occupies 22 KiB at offset 24576 in the screen buffer. It indexes all
 762 Sonic frames in animation IDs 0 through 90 by body tile key.
 Startup stages patterns through the empty act window. VDC0 holds the
-first 896 patterns and KING page 1 holds the remaining 303104 bytes
+first 912 patterns and KING page 1 holds the remaining Sonic patterns
 including padding. On a pose change the renderer copies up to ten
 preconverted 16×16 patterns into alternating VDC0 slots. This reserves
 the start of KING page 1 for graphics while audio is disabled.
@@ -93,7 +95,7 @@ Two more words at offsets 32 and 36 give the KING lookup address and
 pattern byte count. The 4096-entry lookup maps tile and flip bits to
 KING characters. Patterns follow the lookup. Both terrain planes use
 the original collision metatiles, grid dimensions and palette indices.
-The largest record is 339968 bytes within the 360448-byte act allocation.
+The largest record is 344064 bytes within the 344064-byte act allocation.
 
 The 23 populated records have static foreground patterns. The unused
 final map declares 8704 tile bytes but defines four, so its two extra
@@ -156,9 +158,9 @@ and corresponding act or zone name. End-of-act playback still needs an
 in-game check. Banks also include box-break clouds, special rings, shields,
 invincibility, grinding, bubbles and dust. Mirrored patterns share a slot.
 The loader uses the act window as temporary storage before loading terrain.
-VDC1 reserves 52 patterns for shared art. Up to 968 object patterns fit
+VDC1 reserves 52 patterns for shared art. Another 32 hold clipped copies. Up to 936 object patterns fit
 directly in VDC1. Larger banks pin the first 872
-and use 96 cache slots for patterns stored in KING KRAM. The offline packer
+and use 64 cache slots for patterns stored in KING KRAM. The offline packer
 groups dense boss art into aligned 32×32 sprites in the pinned region.
 Each group uses one SATB entry and four consecutive 16×16 patterns.
 The actor test checks the first boss against the 64-entry SATB limit.

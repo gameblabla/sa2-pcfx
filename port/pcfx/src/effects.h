@@ -1,8 +1,7 @@
 #pragma once
 
 /*
- * Per-zone HBlank / raster band-scroll effects and dynamic sprite/BG1
- * occlusion switching driven live from SA2's engine state.
+ * Per-zone HBlank / raster band-scroll effects driven live from SA2's engine state.
  *
  * Uses KING BG3 scroll registers (0x36 = HOFS, 0x37 = VOFS) synced to the
  * active scanline via a lightweight PC-FX hardware timer IRQ (level 9) during
@@ -24,9 +23,6 @@ typedef struct {
 
 static HBlankBand fx_bands[EFFECTS_MAX_BANDS];
 static unsigned fx_band_count;
-#ifdef PCFX_DISC
-static int fx_last_obj_prio = -1;
-#endif
 
 static void build_zone_bands(const StageView *p, int cam_x)
 {
@@ -125,23 +121,8 @@ static void effects_timer_stop(void)
     fx_band_count = 0;
 }
 
-static void update_occlusion(const StageView *p)
-{
-    /* SA2 priority 0/1 = player in front of front terrain (BG1);
-     * priority 2/3 = BG1 occludes player. Both SATs share one Tetsu sprite priority.
-     * Give the HUD precedence whenever the engine submits it. */
-    int want_front = (hud_visible || p->obj_prio <= 1) ? 1 : 0;
-    if (want_front == fx_last_obj_prio) return;
-    fx_last_obj_prio = want_front;
-    if (want_front)
-        tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
-    else
-        tetsu_set_priorities(6, 4, 2, 5, 3, 1, 7);
-}
-
 static void apply_zone_effects(const StageView *p, int cam_x)
 {
-    update_occlusion(p);
     build_zone_bands(p, cam_x);
     if (fx_band_count) {
         king_set_scroll(KING_BG3, fx_bands[0].bx, fx_bands[0].by);

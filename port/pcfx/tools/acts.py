@@ -70,6 +70,17 @@ for zone in range(1, 9):
                                             stride, count, delay, extra)
             data = data[:32] + pack('<II', BASE+len(data), len(bank)-8192) + data[40:] + bank
             data += scenery_bank(data, BASE, background, entities.parent, descriptors) + animation
+            # One MSB-first coverage byte per row, shared across tile flips
+            # and animation frames with identical silhouettes.
+            masks = {}
+            offsets = bytearray()
+            pixels = bank[8192:] + animation[8:]
+            for pos in range(0, len(pixels), 32):
+                mask = bytes(sum(bool(row & (15 << (28 - x*4))) << (7-x) for x in range(8))
+                             for a,b in [unpack_from('<HH', pixels, pos+y*4) for y in range(8)]
+                             for row in [(a << 16) | b])
+                offsets += pack('<H', masks.setdefault(mask, len(masks)*8))
+            data += offsets + b''.join(masks)
             data += bytes(-len(data) % 2048)
         assert len(data) <= LIMIT-BASE, stem
         index.append(f'    {{ {len(archive)//2048}, {len(data)} }}, /* {stem} */')

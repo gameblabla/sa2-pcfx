@@ -3,7 +3,8 @@
 
 typedef unsigned short u16;
 typedef unsigned char u8;
-enum { WIDTH = 256, HEIGHT = 240 };
+#define PCFX_DISC
+#include "world.h"
 #define VDC0 0
 #define VDC1 1
 #define vdc_setreg(chip, reg, value) ((void)0)
@@ -12,7 +13,7 @@ enum { WIDTH = 256, HEIGHT = 240 };
 static u16 vram[2][65536];
 static unsigned wr[2], rd;
 static void vdc_set_vram_write(int chip, unsigned addr) { wr[chip] = addr; }
-static void vdc_set_vram_read(int chip, unsigned addr) { assert(chip == VDC1); rd = addr; }
+static void vdc_set_vram_read(int chip, unsigned addr) { rd = addr; }
 static u16 vdc_vram_read(int chip) { return vram[chip][rd++]; }
 static void vdc_vram_put(int chip, u16 value)
 {
@@ -22,8 +23,64 @@ static void vdc_vram_put(int chip, u16 value)
 
 #include "sat.h"
 
+#include <stdio.h>
+#include "entities.h"
+static u8 level_start[0x54000];
+static unsigned terrain_bytes, scenery_bytes;
+static const u16 *colors, *sky, *scenery;
+#define BINARY_LBA_LEVEL_BIN 0
+static int load_bank(unsigned sector, u8 *dest, u8 *end)
+{
+    FILE *f = fopen("build/level.bin", "rb");
+    assert(f && !sector);
+    int ok = fread(dest, end-dest, 1, f);
+    fclose(f);
+    return ok;
+}
+static void bind_act(unsigned i) { assert(!i); }
+#include "stage_bank.h"
+static const u16 *table(int offset)
+{
+    return (const u16 *)(level_start + read32(level_start + read32(level_start)-ACT_BASE + offset)-ACT_BASE);
+}
+const u16 *act_metatiles(void) { return table(8); }
+const u16 *act_grid(int layer) { return table(12+4*layer); }
+static void put(unsigned a, unsigned v) {}
+#include "occlusion.h"
+
+static void check_occlusion(void)
+{
+    assert(ensure_act(0));
+    terrain_update(0);
+    update(7989, 1687);
+    // Slot 8, Leaf Forest. Same coordinates with different OBJ priorities.
+    sprite_begin();
+    assert(sprite_queue(0, 109, 102, 0, 0x10));
+    for (int i = 0; i < 7; i++)
+        assert(sprite_queue(0, i == 6 ? 125 : 93 + i%3*16, 118 - i/3*16, 0, 0x8020));
+    clip_sat(0, 984, 10, 7989, 1687);
+    assert(sprite_sat[0][0][0] == 166 && !sprite_sat[0][0][3]);
+    for (int i = 1; i <= 7; i++) assert(!sprite_sat[0][i][0]);
+
+    // Compare a flipped piece spanning the grassy edge with KING pixels.
+    memset(vram[1], 255, 128);
+    sprite_begin();
+    assert(sprite_queue(1, 21, 81, 0, 0x8820));
+    clip_sat(1, 988, 16, 7989, 1687);
+    assert(sprite_sat[1][0][2] == 1976);
+    for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+        int wx = 8010+x, wy = 1768+y;
+        unsigned tile = cell(act_grid(0), wx/8, wy/8) & 4095;
+        unsigned word = terrain_lookup[4096 + tile*16 + wy%8*2 + wx%8/4];
+        int visible = !(word >> (12 - wx%4*4) & 15);
+        for (int p = 0; p < 4; p++)
+            assert(((vram[1][988*64+p*16+15-y] >> x) & 1) == visible);
+    }
+}
+
 int main(void)
 {
+    check_occlusion();
     sprite_begin();
     for (int chip = 0; chip < 2; chip++) {
         for (int i = 0; i < 64; i++)

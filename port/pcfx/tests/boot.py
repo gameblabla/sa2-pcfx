@@ -67,12 +67,10 @@ frames, pieces, palettes, pattern_count = unpack_from("<4I", actor)
 desc = 16 + frames*12 + pieces*4 + palettes*32
 start = addresses["_screen_bank"] + 8192
 assert ram[start:start+desc] == actor[:desc]
-fixed_objects = 872 if pattern_count > 968 else pattern_count
+fixed_objects = 872 if pattern_count > 936 else pattern_count
 overflow = actor[desc+128*fixed_objects:desc+128*pattern_count]
-pool = addresses['_overflow_tiles']
-assert pool + len(overflow) <= addresses['_graphics_start']
-assert ram[pool:pool+len(overflow)] == overflow
-slots = unpack_from('<96H', ram, addresses['_slot_keys'])
+# Overflow patterns reside in KING page 0, outside a CPU RAM dump.
+slots = unpack_from('<64H', ram, addresses['_slot_keys'])
 assert all(k == 65535 or fixed_objects <= k < pattern_count for k in slots)
 start = addresses["_player_dir"]
 layout = Path("build/leaf.h").read_text().split(" player_layout[]")[1].split("{")[1]
@@ -84,6 +82,7 @@ if mode == "swap":
     sonic_bytes = int(sectors_txt.split(",")[0]) * 2048
     patterns = Path("build/player.bin").read_bytes()[size:sonic_bytes]
     state = Path("build/swap.state").read_bytes()
+    assert overflow in state, "KING overflow patterns overwritten"
     assert actor[desc:desc+128*fixed_objects] in state, "VDC1 fixed patterns overwritten"
     assert patterns[:fixed] in state, "VDC0 player patterns overwritten"
     assert patterns[fixed:] in state, "KING player patterns overwritten"

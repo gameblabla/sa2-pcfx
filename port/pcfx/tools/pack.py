@@ -299,7 +299,7 @@ def sprites(data):
     data['player_colors'] = player_colors
     # Pack all 5 playable characters sector-aligned into build/player.bin.
     # Each bank loads into VDC0 (fixed) + KRAM Page 1 (overflow) on character change.
-    fixed = 928
+    fixed = 912
     assert (fixed * 128) % 2048 == 0
     hud_pats = len(patterns) // 64
     all_banks = bytearray()

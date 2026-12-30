@@ -54,14 +54,14 @@ _Static_assert(KRAM_VDC1_OVERFLOW_ADDR + KRAM_VDC1_OVERFLOW_WORDS <= KRAM_PAGE0_
 #define VDC_MAX_PATTERNS        (VDC_SATB_ADDR / VDC_PATTERN_WORDS) /* 1020 patterns */
 
 /* VDC1 object bank partitioning:
- * Banks with <= 968 patterns stay 100% resident in VDC1.
+ * Banks with <= 936 patterns stay 100% resident in VDC1.
  * Larger banks pin the first FIXED_OBJECTS patterns in VDC1 and stream the
  * remainder from overflow_tiles[] into a generation-tagged LRU cache.
  */
 #define VDC1_SHARED_PATTERNS    52u /* Mirrored HUD and ring tiles */
-#define VDC1_OBJECT_PATTERNS    (VDC_MAX_PATTERNS - VDC1_SHARED_PATTERNS)
+#define VDC1_OBJECT_PATTERNS    (VDC_MAX_PATTERNS - VDC1_SHARED_PATTERNS - 32)
 #define VDC1_OBJECT_LIMIT       1760u
-#define VDC1_CACHE_SLOTS        96u
+#define VDC1_CACHE_SLOTS        64u
 #define VDC1_FIXED_OBJECTS      (VDC1_OBJECT_PATTERNS - VDC1_CACHE_SLOTS) /* 872 patterns */
 
 _Static_assert((VDC1_OBJECT_LIMIT - VDC1_FIXED_OBJECTS) * VDC_PATTERN_WORDS <= KRAM_VDC1_OVERFLOW_WORDS, "VDC1 overflow exceeds KRAM tail");

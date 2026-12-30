@@ -9,7 +9,7 @@
 #include "tilemaps.h"
 
 static u8 screen_bank[24*1024] __attribute__((aligned(4)));
-static u8 player_dir[40*1024] __attribute__((aligned(4)));
+static u8 player_dir[34*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes;
 static StageView player;
@@ -113,6 +113,7 @@ void bind_act(unsigned index);
 
 static int load_bank(unsigned lba, u8 *start, u8 *end);
 #include "stage_bank.h"
+#include "occlusion.h"
 #include "objects.h"
 #include "effects.h"
 
@@ -128,6 +129,7 @@ static int load_player(unsigned ch)
     unsigned dir_sectors = active_layout[2];
     unsigned total_frames = active_layout[3];
     unsigned fixed = active_layout[4];
+    if (dir_sectors > sizeof player_dir / 2048) return 0;
     u8 *directory = player_dir;
     if (!load_bank(sector, directory, directory + dir_sectors * 2048)) return 0;
     player_frames = (const u16 *)directory;
@@ -163,7 +165,6 @@ int PcfxPrepareStage(unsigned level)
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
     unsigned ch = PcfxSelectedCharacter();
     effects_timer_stop();
-    fx_last_obj_prio = -1;
     PcfxSpecialStageExit();
     king_disable_microprogram();
     /* Clear palette 0 to black during CD loads so transitions never flash solid green. */
@@ -202,7 +203,7 @@ int PcfxPrepareStage(unsigned level)
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     king_set_bg_mode(level / 4 == 0 ? mode : 0, mode, mode, mode);
     king_set_bg_prio(2, 4, 3, 1, 0);
-    tetsu_set_priorities(6, 4, 2, 5, 3, 1, 7);
+    tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     invalidate_world();
     king_enable_microprogram();
     return 1;
@@ -342,7 +343,7 @@ int main(void)
         if (frame) upload(0x2000 + animation[0]*16, frame, animation[1]);
         update(x,y);
         draw(&player, &state, camera);
-        draw_objects(&player, camera);
+        draw_objects(&player, camera, x, y);
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);
         king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);

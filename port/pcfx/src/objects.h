@@ -123,7 +123,7 @@ static int bind_object_palette(unsigned pal)
     return (int)(FIXED_PALETTES + victim);
 }
 
-static void draw_objects(const StageView *view, int camera)
+static void draw_objects(const StageView *view, int camera, int cx, int cy)
 {
     const u16 *entry = view->oam;
     vram_cache_begin_frame();
@@ -150,12 +150,15 @@ static void draw_objects(const StageView *view, int camera)
             if (sx<=-side || sy<=-side || sx>=WIDTH || sy>=HEIGHT) continue;
             unsigned pattern = visible_pattern(p->pattern & 0x7ff);
             if (pattern >= VDC_PATTERNS) continue;
-            unsigned attr = hw_pal | (side == 32 ? 0x1100 : 0)
+            unsigned attr = hw_pal | terrain_priority(entry) | (side == 32 ? 0x1100 : 0)
                 | (((flip & 1) << 11) ^ (p->pattern & 0x800)) | ((flip & 2) << 14);
             if (!sprite_queue(VDC1, sx, sy, pattern, attr) && can_spill)
                 spill_object(sx, sy, pattern, attr);
         }
     }
+    unsigned room = can_spill ? (VDC_MAX_PATTERNS - 2*SPILL_SIZE - player_end)/2 : 0;
+    clip_sat(VDC0, player_end + (fields & 1)*room, room, cx, cy);
+    clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
     sprite_commit_sat(VDC0);
     sprite_commit_sat(VDC1);
 }
