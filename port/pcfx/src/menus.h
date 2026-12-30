@@ -59,6 +59,7 @@ void PcfxMenuEnter(unsigned id)
 {
     if (id >= 3) return;
     begin_screen_load();
+    resident_act = -1; // Menu data replaces level_start and VDC1 patterns.
     unsigned bg0 = TM_TA_AND_MP_WHITE_BG;
     unsigned bg3 = TM_TA_ORANGE_BG;
     if (id == 1) bg3 = TM_MP_ORANGE_BG;

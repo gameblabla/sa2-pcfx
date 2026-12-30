@@ -399,17 +399,5 @@ static int title_menu(Controls *state)
     charsel_active = 0;
     coursesel_active = 0;
     menu_active = 0;
-    king_disable_microprogram();
-    static u16 terrain_fetch[] = {
-        KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
-        KING_CODE_BG2_BATCG_0, KING_CODE_BG2_BATCG_1,
-        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_BG2_BAT_0,
-        KING_CODE_BG0_BATCG_0, KING_CODE_BG0_BATCG_1,
-        KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
-        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_BG3_BAT_0
-    };
-    king_write_microprogram(terrain_fetch, 0, 16);
-    tetsu_set_priorities(6, 4, 2, 5, 3, 1, 7);
-    for (unsigned i = 0; i < sizeof actor_colors / 2; i++) tetsu_set_palette(256 + i, actor_colors[i]);
     return 1;
 }

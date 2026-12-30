@@ -45,7 +45,7 @@ static void upload(unsigned addr, const u16 *data, unsigned bytes)
         king_kram_write(data[i]);
 }
 
-static void display(void)
+static void install_stage_fetch(void)
 {
     static u16 code[] = {
         KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,
@@ -55,6 +55,11 @@ static void display(void)
         KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
         KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_BG3_BAT_0
     };
+    king_write_microprogram(code,0,16);
+}
+
+static void display(void)
+{
     const king_bg layers[] = {KING_BG0, KING_BG1, KING_BG2, KING_BG3};
     const unsigned bat[] = {0x20000, 0, 4096, 0x21000};
     const unsigned cg[] = {0x22000, 0x2000, 0x2000, 0x2a000};
@@ -88,7 +93,7 @@ static void display(void)
     // KING register 0x16 enables endless scrolling per plane. Without it
     // the visible area beyond the circular BAT edge becomes transparent.
     gfx_king_reg_(0x16, 0x0f);
-    king_write_microprogram(code,0,16);
+    install_stage_fetch();
     king_enable_microprogram();
     tetsu_set_video_mode(TETSU_LINES_262,0,TETSU_DOTCLOCK_5MHz,
                          TETSU_COLORS_256,TETSU_COLORS_16,0,1,1,1,1,1,0);
@@ -156,8 +161,6 @@ static int load_player(unsigned ch)
         sector += count;
         remaining -= count;
     }
-    for (unsigned i = 0; i < 16; i++)
-        tetsu_set_palette(256 + i, player_colors[ch * 16 + i]);
     loaded_character = (int)ch;
     return 1;
 }
@@ -215,6 +218,13 @@ int PcfxPrepareStage(unsigned level)
         errors |= 0x200;
         return 0;
     }
+    // Course select can start an act without returning through title_menu.
+    // Its KING program skips BG2 and its sprite palettes replace both VDCs'.
+    install_stage_fetch();
+    for (unsigned i = 16; i < sizeof actor_colors / 2; i++)
+        tetsu_set_palette(256 + i, actor_colors[i]);
+    for (unsigned i = 0; i < 16; i++)
+        tetsu_set_palette(256 + i, player_colors[ch * 16 + i]);
     terrain_frame = 0;
     cached_pose = cached_comp = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
