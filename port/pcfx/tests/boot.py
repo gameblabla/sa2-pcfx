@@ -17,7 +17,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     parts = line.split()
     if parts[-2:] == ["=", "."]:
         parts = parts[:-2]
-    if parts and parts[-1] in ('_overflow_tiles', '_slot_keys', '_gRefSpriteTables', '_gSpriteTables', '_gLoadedSaveGame',
+    if parts and parts[-1] in ('_player_dir', '_overflow_tiles', '_slot_keys', '_gRefSpriteTables', '_gSpriteTables', '_gLoadedSaveGame',
                                 '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer', '_gFrameCount', '_gNumTasks', '_gTilemapsRef', '_gTilemaps', '_gCollisionTable', '_gRefCollision', '_gCurrentLevel', '_screen_bank', '_ring_count', '_gPlayerControls', '_gStageTime', '_gRingCount', '_gCamera', '_gPlayer', '_ring_offset', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
         addresses[parts[-1]] = int(parts[0], 16)
 
@@ -74,7 +74,7 @@ assert pool + len(overflow) <= addresses['_graphics_start']
 assert ram[pool:pool+len(overflow)] == overflow
 slots = unpack_from('<96H', ram, addresses['_slot_keys'])
 assert all(k == 65535 or fixed_objects <= k < pattern_count for k in slots)
-start = addresses["_screen_bank"] + 24576
+start = addresses["_player_dir"]
 layout = Path("build/leaf.h").read_text().split(" player_layout[]")[1].split("{")[1]
 size = int(layout.split(",")[0])*2048
 assert ram[start:start+size] == Path("build/player.bin").read_bytes()[:size]

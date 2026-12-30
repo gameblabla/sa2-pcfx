@@ -8,7 +8,8 @@
 #include "screens.h"
 #include "tilemaps.h"
 
-static u8 screen_bank[48*1024] __attribute__((aligned(4)));
+static u8 screen_bank[24*1024] __attribute__((aligned(4)));
+static u8 player_dir[36*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes;
 static StageView player;
@@ -189,10 +190,12 @@ int main(void)
     }
     display();
     unsigned sector = BINARY_LBA_PLAYER_BIN;
-    u8 *directory = screen_bank + 24576;
+    u8 *directory = player_dir;
     if (!load_bank(sector, directory, directory + player_layout[0]*2048)) return 1;
     player_frames = (const u16 *)directory;
     player_pieces = player_frames + 2*(player_layout[1]+1);
+    unsigned piece_count = player_frames[2*player_layout[1]+1];
+    player_rot_dir = player_pieces + piece_count;
     sector += player_layout[0];
     unsigned bytes = player_layout[2]*128;
     if (!load_bank(sector, level_start, level_start + bytes)) return 1;

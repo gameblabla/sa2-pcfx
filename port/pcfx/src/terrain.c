@@ -54,6 +54,7 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 #ifdef PCFX_DISC
 #include "core.h"
 #include "sprite.h"
+#include "trig.h"
 #include "game/shared/stage/player.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/stage.h"
@@ -106,11 +107,26 @@ void PcfxReadStage(StageView *view)
     const SpriteOffset *dims = body ? body->s.dimensions : NULL;
     view->anchor_x = view->anchor_y = 0;
     if (dims && dims != (void *)-1) {
-        // Packed pieces are relative to bottom center, before mirroring.
-        view->anchor_x = dims->width / 2 - dims->offsetX;
-        view->anchor_y = dims->height - dims->offsetY;
-        if (view->flip_x) view->anchor_x = -view->anchor_x;
-        if (view->flip_y) view->anchor_y = -view->anchor_y;
+        if (view->rot_scale && view->rotation) {
+            // Quantize to 16 angles (22.5 deg steps) and match TransformSprite pivot placement.
+            int qrot = (((view->rotation + 8) >> 4) & 15) << 6;
+            int ca = COS_24_8(qrot);
+            int sa = SIN_24_8(qrot);
+            int r4 = view->flip_x ? (dims->width - dims->offsetX) : dims->offsetX;
+            int r3 = view->flip_y ? (dims->height - dims->offsetY) : dims->offsetY;
+            int px = r4 - dims->width / 2;
+            int py = r3 - dims->height / 2;
+            int rx = (ca * px - sa * py) >> 8;
+            int ry = (sa * px + ca * py) >> 8;
+            view->anchor_x = -rx;
+            view->anchor_y = dims->height / 2 - ry;
+        } else {
+            // Packed pieces are relative to bottom center, before mirroring.
+            view->anchor_x = dims->width / 2 - dims->offsetX;
+            view->anchor_y = dims->height - dims->offsetY;
+            if (view->flip_x) view->anchor_x = -view->anchor_x;
+            if (view->flip_y) view->anchor_y = -view->anchor_y;
+        }
         view->flip_x ^= dims->flip & 1;
         view->flip_y ^= (dims->flip >> 1) & 1;
     }

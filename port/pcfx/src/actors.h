@@ -49,7 +49,7 @@ static int draw_hud(const StageView *view)
     return n;
 }
 
-static const u16 *player_frames, *player_pieces;
+static const u16 *player_frames, *player_pieces, *player_rot_dir;
 static unsigned cached_pose = 65535, pose_slot;
 
 // Alternate slots so the previous SATB can finish scanning its patterns.
@@ -60,7 +60,7 @@ static void prepare_pose(unsigned frame)
     pose_slot ^= 1;
     unsigned first = player_frames[frame*2+1];
     for (unsigned i=first; i<player_frames[frame*2+3]; i+=2) {
-        unsigned pattern = player_pieces[i];
+        unsigned pattern = player_pieces[i] & 0x1fffu;
         if (pattern < player_layout[2]) continue;
         king_set_kram_read(0x80000000u + (pattern-player_layout[2])*64, 1);
         king_kram_stream();
@@ -69,6 +69,22 @@ static void prepare_pose(unsigned frame)
         vdc_vram_stream(VDC0);
         for (int j=0; j<64; j++) vdc_vram_put(VDC0, king_kram_get());
     }
+}
+
+static unsigned resolve_rotated_frame(unsigned base_key, unsigned angle_idx, unsigned base_frame)
+{
+    // angle_idx is in [1, 7], corresponding to 22.5..157.5 degrees.
+    unsigned stride = 1u + player_layout[6];
+    unsigned lo = 0, hi = player_layout[5];
+    while (lo < hi) {
+        unsigned mid = (lo + hi) / 2;
+        unsigned k = player_rot_dir[mid * stride];
+        if (k < base_key) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo < player_layout[5] && player_rot_dir[lo * stride] == base_key)
+        return player_rot_dir[lo * stride + angle_idx];
+    return base_frame;
 }
 
 static int draw_rings_oam(const StageView *view, int n)
@@ -95,26 +111,46 @@ static void draw(const StageView *p, const Controls *c, int camera)
 
         // SA2 reserves the first OBJ slots for the single-player body.
         unsigned key = p->keys[0];
-        unsigned lo = 0, hi = player_layout[1];
+        unsigned base_count = player_layout[4];
+        unsigned lo = 0, hi = base_count;
         while (lo < hi) {
             unsigned mid = (lo + hi) / 2;
             if (player_frames[2*mid] < key) lo = mid + 1;
             else hi = mid;
         }
 
-        unsigned frame = lo < player_layout[1] && player_frames[2*lo] == key && key != 65535 ? lo : 0;
+        unsigned frame = lo < base_count && player_frames[2*lo] == key && key != 65535 ? lo : 0;
+        unsigned base_key = player_frames[2*frame];
+        unsigned hw_fx = p->flip_x ? 1u : 0u;
+        unsigned hw_fy = p->flip_y ? 1u : 0u;
+        if (p->rot_scale && p->rotation) {
+            // Exact 16-angle x 4-flip symmetry matching GBA TransformSprite.
+            unsigned a = ((unsigned)p->rotation + 8u) >> 4 & 15u;
+            if (a) {
+                if (hw_fx ^ hw_fy) a = (16u - a) & 15u;
+                if (a >= 8u) { a -= 8u; hw_fx ^= 1u; hw_fy ^= 1u; }
+                if (a) {
+                    unsigned rot_frame = resolve_rotated_frame(base_key, a, frame);
+                    if (rot_frame != frame) frame = rot_frame;
+                    else { hw_fx = p->flip_x ? 1u : 0u; hw_fy = p->flip_y ? 1u : 0u; }
+                }
+            }
+        }
         prepare_pose(frame);
         vdc_set_vram_write(VDC0,0xff00);
         n = draw_hud(p);
         for (int i=player_frames[2*frame+1]; i<player_frames[2*frame+3] && n<64; i+=2) {
             unsigned xy = player_pieces[i+1];
             int dx = (int)(xy & 255)-128, dy = (int)(xy >> 8)-128;
-            if (p->flip_x) dx = -dx-16;
-            if (p->flip_y) dy = -dy-16;
-            unsigned pattern = player_pieces[i];
+            if (hw_fx) dx = -dx-16;
+            if (hw_fy) dy = -dy-16;
+            unsigned raw = player_pieces[i];
+            unsigned pattern = raw & 0x1fffu;
+            unsigned pfx = (raw >> 13) & 1u;
+            unsigned pfy = (raw >> 14) & 1u;
             if (pattern >= player_layout[2])
                 pattern = player_layout[2] + pose_slot*player_layout[3] + (i-player_frames[2*frame+1])/2;
-            sprite(p->x-c->x+p->anchor_x+dx,p->y-c->y+p->anchor_y+dy, sizeof actor_tiles/128+pattern,(p->flip_x<<11) | (p->flip_y<<15));
+            sprite(p->x-c->x+p->anchor_x+dx,p->y-c->y+p->anchor_y+dy, sizeof actor_tiles/128+pattern,((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15));
             n++;
         }
         // Draw static, scattered, and magnetic rings from live SA2 OAM (exact offsetX=8, offsetY=16).

@@ -49,6 +49,119 @@ def color(line):
     return word
 
 
+REVERSE = bytes(int(f'{v:08b}'[::-1], 2) for v in range(256))
+
+
+def hflip_piece(p):
+    m = bytearray(p.translate(REVERSE))
+    m[::2], m[1::2] = m[1::2], m[::2]
+    return bytes(m)
+
+
+def vflip_piece(p):
+    out = bytearray(128)
+    for plane in range(4):
+        base = plane * 32
+        for r in range(16):
+            sr = 15 - r
+            out[base + r * 2] = p[base + sr * 2]
+            out[base + r * 2 + 1] = p[base + sr * 2 + 1]
+    return bytes(out)
+
+
+def dict_add_piece(dictionary, piece):
+    # Bits 13/14 mark H-flip/V-flip relative to the stored dictionary tile.
+    if piece in dictionary:
+        return dictionary[piece]
+    hp = hflip_piece(piece)
+    if hp in dictionary:
+        return dictionary[hp] | 0x2000
+    vp = vflip_piece(piece)
+    if vp in dictionary:
+        return dictionary[vp] | 0x4000
+    hvp = vflip_piece(hp)
+    if hvp in dictionary:
+        return dictionary[hvp] | 0x6000
+    idx = len(dictionary)
+    assert idx < 8192
+    dictionary[piece] = idx
+    return idx
+
+
+def decode_vdc_frame(archive, offset, size, w, h):
+    out = bytearray(w * h)
+    cols = (w + 15) // 16
+    for j in range(0, size, 128):
+        chunk = archive[offset + 32 + j:offset + 32 + j + 128]
+        if not any(chunk):
+            continue
+        bx = (j // 128) % cols * 16
+        by = (j // 128) // cols * 16
+        for row in range(16):
+            y = by + row
+            if y >= h:
+                break
+            p0 = chunk[row * 2] | (chunk[row * 2 + 1] << 8)
+            p1 = chunk[32 + row * 2] | (chunk[32 + row * 2 + 1] << 8)
+            p2 = chunk[64 + row * 2] | (chunk[64 + row * 2 + 1] << 8)
+            p3 = chunk[96 + row * 2] | (chunk[96 + row * 2 + 1] << 8)
+            for col in range(16):
+                x = bx + col
+                if x >= w:
+                    break
+                bit = 15 - col
+                out[y * w + x] = (((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1)
+                                  | (((p2 >> bit) & 1) << 2) | (((p3 >> bit) & 1) << 3))
+    return bytes(out)
+
+
+def rotate_nearest(buf, w, h, angle_deg):
+    import math
+    rad = math.radians(angle_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+    cx, cy = w / 2.0, h / 2.0
+    out = bytearray(w * h)
+    for y in range(h):
+        dy = y - cy
+        for x in range(w):
+            dx = x - cx
+            sx = int(round(ca * dx + sa * dy + cx))
+            sy = int(round(-sa * dx + ca * dy + cy))
+            if 0 <= sx < w and 0 <= sy < h:
+                out[y * w + x] = buf[sy * w + sx]
+    return bytes(out)
+
+
+def encode_vdc_pieces(buf, w, h):
+    pw, ph = (w + 15) & ~15, (h + 15) & ~15
+    result = []
+    for by in range(0, ph, 16):
+        for bx in range(0, pw, 16):
+            chunk = bytearray(128)
+            nonzero = False
+            for row in range(16):
+                p0 = p1 = p2 = p3 = 0
+                y = by + row
+                if y < h:
+                    for col in range(16):
+                        x = bx + col
+                        v = buf[y * w + x] if x < w else 0
+                        if v:
+                            nonzero = True
+                            bit = 1 << (15 - col)
+                            if v & 1: p0 |= bit
+                            if v & 2: p1 |= bit
+                            if v & 4: p2 |= bit
+                            if v & 8: p3 |= bit
+                chunk[row * 2] = p0 & 255; chunk[row * 2 + 1] = p0 >> 8
+                chunk[32 + row * 2] = p1 & 255; chunk[32 + row * 2 + 1] = p1 >> 8
+                chunk[64 + row * 2] = p2 & 255; chunk[64 + row * 2 + 1] = p2 >> 8
+                chunk[96 + row * 2] = p3 & 255; chunk[96 + row * 2 + 1] = p3 >> 8
+            if nonzero:
+                result.append((bx, by, bytes(chunk)))
+    return result
+
+
 def sprites(data):
     # Build the active set from the same native records as the disc archive.
     archive = Path('build/objects.bin').read_bytes()
@@ -81,9 +194,12 @@ def sprites(data):
     data['hud_frames'] = hud
     data['actor_tiles'], data['actor_colors'] = patterns, palettes
     # Load a sector-aligned dictionary through the vacant act window at boot.
-    # No player pattern uploads or disc reads are needed during play.
+    # Includes base Sonic poses plus 16-angle offline rotated variants (7 stored
+    # steps of 22.5 deg + hardware H/V flip symmetry) for WALK/GRIND/ICE_SLIDE.
+    # No player pattern uploads from CD or runtime rotation happen during play.
     dictionary = {}
     pieces, frames = [], []
+    rot_sources = []
     for key, offset, size, anim, w, h, _ in records:
         if anim >= 91:
             break
@@ -96,18 +212,36 @@ def sprites(data):
                 continue
             row, col = divmod(i, (w+15)//16)
             dx, dy = col*16-w//2, row*16-h
-            pieces.extend((dictionary.setdefault(piece, len(dictionary)), (dx+128) | ((dy+128)<<8)))
+            pieces.extend((dict_add_piece(dictionary, piece), (dx+128) | ((dy+128)<<8)))
+        if anim in (9, 55, 75):
+            rot_sources.append((key, offset, size, w, h))
+    base_count = len(frames) // 2
+    rot_dir = []
+    ROT_STEPS = 7  # angles 22.5, 45, ..., 157.5; H/V flip covers full 360 deg (16 angles)
+    for key, offset, size, w, h in rot_sources:
+        buf = decode_vdc_frame(archive, offset, size, w, h)
+        row_entries = [key]
+        for step in range(1, ROT_STEPS + 1):
+            frame_idx = len(frames) // 2
+            row_entries.append(frame_idx)
+            frames.extend((65534, len(pieces)))
+            rotated = rotate_nearest(buf, w, h, step * 22.5)
+            for bx, by, chunk in encode_vdc_pieces(rotated, w, h):
+                dx, dy = bx - w // 2, by - h
+                pieces.extend((dict_add_piece(dictionary, chunk), (dx+128) | ((dy+128)<<8)))
+        rot_dir.extend(row_entries)
     frames.extend((65535, len(pieces)))
     bank = b''.join(dictionary)
     bank += bytes(-len(bank)%2048)
-    fixed = 896
+    fixed = 944
     slots = max((b-a)//2 for a, b in zip(frames[1::2], frames[3::2]))
-    assert len(patterns)//64 + fixed + 2*slots <= 1020
-    assert 0 < len(bank)-fixed*128 <= 512*1024
-    directory = encode(f'<{len(frames)+len(pieces)}H', *frames, *pieces)
+    assert len(patterns)//64 + fixed + 2*slots <= 1020, (len(patterns)//64, fixed, slots)
+    assert 0 < len(bank)-fixed*128 <= 512*1024, len(bank)-fixed*128
+    directory = encode(f'<{len(frames)+len(pieces)+len(rot_dir)}H', *frames, *pieces, *rot_dir)
     directory += bytes(-len(directory)%2048)
-    assert len(directory) <= 24576
-    data['player_layout'] = [len(directory)//2048, len(frames)//2-1, fixed, slots]
+    assert len(directory) <= 36*1024, len(directory)
+    total_frames = len(frames)//2 - 1
+    data['player_layout'] = [len(directory)//2048, total_frames, fixed, slots, base_count, len(rot_sources), ROT_STEPS]
     bank = directory + bank
     data['player_sectors'] = [len(bank)//2048]
     Path('build/player.bin').write_bytes(bank)
