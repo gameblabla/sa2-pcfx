@@ -136,9 +136,8 @@ void PcfxReadStage(StageView *view)
         } else {
             // Packed pieces are relative to bottom center, before mirroring.
             view->anchor_x = dims->width / 2 - dims->offsetX;
-            view->anchor_y = dims->height - dims->offsetY;
+            view->anchor_y = view->flip_y ? dims->offsetY : (dims->height - dims->offsetY);
             if (view->flip_x) view->anchor_x = -view->anchor_x;
-            if (view->flip_y) view->anchor_y = -view->anchor_y;
         }
         view->flip_x ^= dims->flip & 1;
         view->flip_y ^= (dims->flip >> 1) & 1;

@@ -122,7 +122,9 @@ static void charsel_enter(int language)
     const u16 *banner = (const u16 *)(level_start + CHARSEL_BANNER_OFFSET + lang_idx * CHARSEL_BANNER_STRIDE);
     for (unsigned i = 0; i < CHARSEL_BANNER_STRIDE / 2; i++) vdc_vram_put(VDC1, banner[i]);
 
+    coursesel_active = 0;
     charsel_active = 1;
+    start_game = 0;
 }
 
 void PcfxCharSelectEnter(int language)

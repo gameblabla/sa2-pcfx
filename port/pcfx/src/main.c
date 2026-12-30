@@ -189,6 +189,7 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 
 #include "title.h"
 #include "charsel.h"
+#include "coursesel.h"
 
 int main(void)
 {
@@ -232,7 +233,30 @@ int main(void)
     PcfxStartSelectedAct();
     if (errors) return 1;
     for (;;) {
+        if (coursesel_active) {
+            coursesel_begin_frame();
+            run_game_frame(&state.held, &state.pressed, &state.released);
+            coursesel_end_frame();
+            if (start_game) {
+                start_game = 0;
+                coursesel_active = 0;
+                PcfxStartSelectedAct();
+            }
+            continue;
+        }
+        if (charsel_active) {
+            charsel_begin_frame();
+            run_game_frame(&state.held, &state.pressed, &state.released);
+            charsel_end_frame();
+            if (start_game) {
+                start_game = 0;
+                charsel_active = 0;
+                PcfxStartSelectedAct();
+            }
+            continue;
+        }
         run_game_frame(&state.held, &state.pressed, &state.released);
+        if (coursesel_active || charsel_active) continue;
         state.paused = paused;
         int reset = take_reset_request();
         int swap = paused && (state.pressed & (KEY_UP | KEY_DOWN));
@@ -269,12 +293,11 @@ int main(void)
         draw_objects(&player, camera);
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);
+        king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
         if (player.level / 4 == 0) {
-            king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
             king_set_scroll(KING_BG3, player.bg3_x & 511, player.bg3_y & 511);
         } else {
-            king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
-            king_set_scroll(KING_BG3, (x>>4)&511, player.bg3_y & 511);
+            king_set_scroll(KING_BG3, (player.bg3_x ? player.bg3_x : (x >> 4)) & 511, player.bg3_y & 511);
         }
         fields++;
     }

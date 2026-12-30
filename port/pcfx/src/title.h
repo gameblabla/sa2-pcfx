@@ -76,10 +76,12 @@ static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
     }
 }
 
-/* Defined in charsel.h (included right after title.h). */
-static int charsel_active;
+/* Defined in charsel.h / coursesel.h (included right after title.h). */
+static int charsel_active, coursesel_active;
 static void charsel_begin_frame(void);
 static void charsel_end_frame(void);
+static void coursesel_begin_frame(void);
+static void coursesel_end_frame(void);
 
 void PcfxStartStory(void) { start_game = 1; }
 
@@ -281,6 +283,12 @@ static int title_menu(Controls *state)
     CreateTitleScreen();
     /* Ensure the initial intro frames are visible immediately. */
     while (!start_game) {
+        if (coursesel_active) {
+            coursesel_begin_frame();
+            run_game_frame(&state->held, &state->pressed, &state->released);
+            coursesel_end_frame();
+            continue;
+        }
         if (charsel_active) {
             charsel_begin_frame();
             run_game_frame(&state->held, &state->pressed, &state->released);
@@ -326,6 +334,7 @@ static int title_menu(Controls *state)
     }
     in_title = 0;
     charsel_active = 0;
+    coursesel_active = 0;
     king_disable_microprogram();
     static u16 terrain_fetch[] = {
         KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,

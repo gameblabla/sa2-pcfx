@@ -1041,12 +1041,6 @@ static void Task_SelectionCompleteFadeOutAndExit(void)
             return;
         }
 
-#if PLATFORM_PCFX
-        gCurrentLevel = LEVEL_INDEX(ZONE_1, ACT_1);
-        PcfxStartStory();
-        return;
-#endif
-
         if (LOADED_SAVE->extraZoneStatus == 1 && gSelectedCharacter == CHARACTER_SONIC) {
             CreateCourseSelectionScreen(LEVEL_INDEX(ZONE_1, ACT_1), LOADED_SAVE->unlockedLevels[gSelectedCharacter],
                                         CUT_SCENE_UNLOCK_TRUE_AREA_53);

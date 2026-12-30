@@ -20,6 +20,28 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/text.h"
 
+#if PLATFORM_PCFX
+extern void PcfxCourseSelectEnter(int character);
+extern void PcfxCourseSelectSprite(unsigned anim, unsigned variant, int x, int y,
+                                   unsigned frameFlags, int ox, int oy, int w, int h, int has_dim);
+extern void PcfxStartStory(void);
+void PcfxReadCourseSelectScroll(int *bg0x, int *bg0y)
+{
+    *bg0x = gBgScrollRegs[0][0];
+    *bg0y = gBgScrollRegs[0][1];
+}
+static inline void pcfx_course_sprite(const Sprite *s)
+{
+    const SpriteOffset *d = s->dimensions;
+    int has = (d != NULL && d != (const SpriteOffset *)-1);
+    PcfxCourseSelectSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
+                           has ? d->offsetX : 0, has ? d->offsetY : 0,
+                           has ? d->width : 0, has ? d->height : 0, has);
+}
+#define DisplaySprite(s) pcfx_course_sprite(s)
+#define DrawBackground(bg) ((void)(bg))
+#endif
+
 struct CourseSelectionScreen {
     ScreenFade fade;
     Background zoneMap;
@@ -532,6 +554,9 @@ void CreateCourseSelectionScreen(u8 currentLevel, u8 maxLevel, u8 cutScenes)
         s->hitboxes[0].index = -1;
         s->frameFlags = 0;
     }
+#if PLATFORM_PCFX
+    PcfxCourseSelectEnter(IS_SINGLE_PLAYER ? gSelectedCharacter : gMultiplayerCharacters[0]);
+#endif
 }
 
 static void Task_FadeInIntro(void)
@@ -1037,11 +1062,19 @@ static void Task_FadeOutAndExitToSelectedLevel(void)
 
         gCurrentLevel = sCourseIndexToLevelIndex[coursesScreen->currentCourse];
 
+#if PLATFORM_PCFX
+        if (gCurrentLevel == LEVEL_INDEX(ZONE_FINAL, ACT_TRUE_AREA_53)) {
+            PcfxStartStory();
+        } else {
+            PcfxStartStory();
+        }
+#else
         if (gCurrentLevel != LEVEL_INDEX(ZONE_FINAL, ACT_TRUE_AREA_53)) {
             GameStageStart();
         } else {
             CreateTrueArea53Intro();
         }
+#endif
 
         TaskDestroy(gCurTask);
         return;
