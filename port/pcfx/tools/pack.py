@@ -71,6 +71,23 @@ def sprites(data):
                 patterns.extend(v for v, in iter_unpack('<H', piece))
     starts.append(len(patterns)//64)
     assert starts[-1]*64+0x2000 <= 0xff00
+    # StageUI uses ASCII digits and colon, life icons, the ring container,
+    # its animated ring and the special ring. Keep keys in tile order.
+    hud = []
+    banks = {}
+    digits = [r for r in records if r[3] == 1119][15:26]
+    for key, offset, size, anim, w, h, _ in records:
+        if not (digits[0][0] <= key <= digits[-1][0] or 1125 <= anim <= 1128):
+            continue
+        palette = archive[offset:offset+32]
+        if palette not in banks:
+            banks[palette] = len(palettes)//16
+            palettes.extend(v for v, in iter_unpack('<H', palette))
+        assert w <= 64 and h <= 32 and size == ((w+15)//16)*((h+15)//16)*128
+        hud.extend((key & 65535, key >> 16, len(patterns)//64, banks[palette], (w+15)//16, size//128))
+        patterns.extend(v for v, in iter_unpack('<H', archive[offset+32:offset+32+size]))
+    assert len(palettes) <= 256 and len(patterns)+0x2000 <= 0xff00
+    data['hud_frames'] = hud
     data['actor_tiles'], data['actor_colors'] = patterns, palettes
     data['piece_xy'], data['frame_start'] = pieces, starts
 

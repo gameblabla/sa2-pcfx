@@ -22,7 +22,7 @@ This cycles through 23 resident maps, including boss arenas. Run
 The disc boots directly into Leaf Forest Act 1. GameStageStart creates the
 original SA2 player, camera, ring, entity, intro and game stage tasks. The
 intro temporarily locks control. The VDC currently draws only a limited set
-of player poses and rings. Enemies and hazards can affect play while invisible.
+of player poses, rings and the stage HUD. Enemies and hazards can affect play while invisible.
 KING draws two terrain planes and two repeating scenery planes with uniform
 scrolling. Sprite priority is fixed. Full sprite and HUD output, menus,
 campaign progression, sound and persistence remain unfinished.
@@ -95,7 +95,9 @@ converted pattern frames. The largest bank uses 43008 bytes of a 48 KiB
 slot. The current player loads ID 113 for Leaf Forest clouds. Other screen
 IDs are tested offline. Affine maps still need their transforms at playback.
 
-The separate graphics bank contains actor graphics.
+The separate graphics bank contains actor graphics and HUD frames. The VDC
+uses the engine’s extended OAM and tile keys for the score, timer, ring count
+and lives. HUD palettes and patterns are converted offline.
 Animated terrain, stage-specific scrolling, enemy and item rendering and
 game-driven act transitions remain unfinished.
 

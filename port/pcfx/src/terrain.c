@@ -58,6 +58,7 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 #include "game/shared/stage/stage.h"
 #include "constants/sa2/move_states.h"
 #include "play.h"
+#include "platform/pcfx/tiles.h"
 #include "game/sa2/save.h"
 #include "game/sa2/stage/player_controls.h"
 
@@ -84,5 +85,7 @@ void PcfxReadStage(StageView *view)
     view->camera_y = gCamera.y;
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;
+    view->oam = OAM;
+    view->keys = PcfxTileKeys + BG_VRAM_SIZE / 32;
 }
 #endif

@@ -4,6 +4,8 @@
 typedef struct {
     int x, y, vx, vy, grounded, left, ticks, count, camera_x, camera_y;
     const unsigned char *rings;
+    const void *oam;
+    const unsigned *keys;
 } StageView;
 
 void PcfxReadStage(StageView *view);
