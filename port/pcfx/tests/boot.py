@@ -9,7 +9,9 @@ ram = Path(f'build/{mode}.ram').read_bytes()
 addresses = {}
 for line in Path('build/sa2fx.map').read_text().splitlines():
     parts = line.split()
-    if parts and parts[-1] in ('_fields', '_errors', '_pad_count', '_pad_trace', '_player'):
+    if parts[-2:] == ["=", "."]:
+        parts = parts[:-2]
+    if parts and parts[-1] in ('_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
         addresses[parts[-1]] = int(parts[0], 16)
 
 
@@ -19,6 +21,12 @@ def word(name):
 
 print('fields', word('_fields'), 'KRAM errors', word('_errors'))
 assert word('_fields') > 60 and word('_errors') == 0
+
+for bank in ("level", "graphics"):
+    start = addresses[f"_{bank}_start"]
+    data = Path(f"build/{bank}.bin").read_bytes()
+    assert data and len(data) % 2048 == 0
+    assert ram[start:start + len(data)] == data, bank
 
 if replay:
     # Relative tick, held, pressed, released, camera x/y, pause.

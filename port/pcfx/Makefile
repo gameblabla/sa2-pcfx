@@ -5,8 +5,15 @@ DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
+APPEND := build/level.bin build/graphics.bin
+LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
-LDFLAGS += --gc-sections
+LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections
+$(ELF): resident.ld
+boot: $(APPEND)
+$(PROGRAM): OBJCOPY += --remove-section=.level --remove-section=.graphics
+build/level.bin build/graphics.bin: build/%.bin: $(ELF)
+	$(OBJCOPY) -O binary --only-section=.$* $< $@
 .PHONY: FORCE
 $(CORE): FORCE
 	$(MAKE) -C ../.. -f port/pcfx/core.mk core PCFX_TOOLKIT_ROOT="$(PCFX_TOOLKIT_ROOT)"

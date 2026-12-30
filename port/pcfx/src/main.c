@@ -73,9 +73,30 @@ static void display(void)
                          TETSU_COLORS_256,TETSU_COLORS_16,0,1,1,1,1,1,0);
 }
 
+#include <eris/cd.h>
+#include "lbas.h"
+#ifndef BINARY_LBA_GRAPHICS_BIN
+#define BINARY_LBA_GRAPHICS_BIN 0
+#endif
+#ifndef BINARY_LBA_LEVEL_BIN
+#define BINARY_LBA_LEVEL_BIN 0
+#endif
+extern u8 level_start[], level_end[], graphics_start[], graphics_end[];
+
+static int load_bank(unsigned lba, u8 *start, u8 *end)
+{
+    unsigned bytes = (unsigned)end - (unsigned)start;
+    return eris_cd_read(lba, start, bytes) == bytes;
+}
+
 int main(void)
 {
     Controls state = { .y = 535 };
+    if (!load_bank(BINARY_LBA_LEVEL_BIN, level_start, level_end)
+        || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
+        errors = 0x100;
+        return 1;
+    }
     display();
     restart(&player);
     int camera = 0;

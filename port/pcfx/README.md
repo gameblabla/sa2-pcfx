@@ -38,3 +38,11 @@ scrolling and collision. The player probes call the shared terrain routine
 and stage header. The executable still starts in the prototype loop. Calling
 `AgbMain` requires additional platform services and a strategy for loading
 assets by scene.
+
+The linker resolves the act's pointers at their final RAM addresses.
+The boot image excludes the sector-aligned .level and .graphics sections.
+The CD build extracts them from the same ELF and appends them as level.bin
+and graphics.bin. Startup reads both before video initialization. Retries
+reuse those allocations. The emulator checks compare both entire banks
+against the RAM dump after play. Use the CUE to boot since the program
+binary alone lacks the banks.
