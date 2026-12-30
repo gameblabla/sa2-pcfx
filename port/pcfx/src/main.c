@@ -80,6 +80,9 @@ static void display(void)
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     king_set_bg_mode(mode,mode,mode,mode);
     king_set_bg_prio(2,4,3,1,0);
+    // KING register 0x16 enables endless scrolling per plane. Without it
+    // the visible area beyond the circular BAT edge becomes transparent.
+    gfx_king_reg_(0x16, 0x0f);
     king_write_microprogram(code,0,16);
     king_enable_microprogram();
     tetsu_set_video_mode(TETSU_LINES_262,0,TETSU_DOTCLOCK_5MHz,
