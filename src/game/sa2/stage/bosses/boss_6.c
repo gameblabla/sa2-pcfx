@@ -1166,6 +1166,10 @@ static void UpdatePilotAnim(EggGoRound *boss)
 static void SetPalette(EggGoRound *boss)
 {
     u8 i;
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = (boss->invincibilityTimer > 0 && !(gStageTime & 2)) ? (1u << 8) : 0u;
+#endif
     if (boss->invincibilityTimer > 0) {
         for (i = 0; i < PALETTE_LEN_4BPP; i++) {
             SET_PALETTE_COLOR_OBJ(8, i, sPalettes[(gStageTime & 2) / 2][i]);

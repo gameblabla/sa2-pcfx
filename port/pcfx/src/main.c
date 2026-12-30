@@ -40,9 +40,11 @@ static void put(unsigned address, unsigned value)
 
 static void upload(unsigned addr, const u16 *data, unsigned bytes)
 {
+    unsigned count = bytes / 2;
     king_set_kram_write(addr, 1);
-    for (unsigned i = 0; i < bytes/2; i++)
-        king_kram_write(data[i]);
+    king_kram_stream();
+    for (unsigned i = 0; i < count; i++)
+        king_kram_put(data[i]);
 }
 
 static void install_stage_fetch(void)
@@ -127,6 +129,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end);
 
 
 #include "special.h"
+void PcfxCutsceneExit(void);
 
 static int load_player(unsigned ch)
 {
@@ -197,6 +200,7 @@ int PcfxPrepareStage(unsigned level)
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
     unsigned ch = PcfxSelectedCharacter();
     effects_timer_stop();
+    PcfxCutsceneExit();
     PcfxSpecialStageExit();
     begin_screen_load();
     PcfxIntroFrame = 200;
@@ -225,19 +229,23 @@ int PcfxPrepareStage(unsigned level)
         tetsu_set_palette(256 + i, actor_colors[i]);
     for (unsigned i = 0; i < 16; i++)
         tetsu_set_palette(256 + i, player_colors[ch * 16 + i]);
+    for (unsigned i = 0; i < 16; i++)
+        tetsu_set_palette(256 + BOOST_PALETTE * 16 + i, player_boost_colors[ch * 16 + i]);
     terrain_frame = 0;
     cached_pose = cached_comp = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
     upload(0x2a000, scenery, scenery_bytes);
     upload(0x24000, panel + 5, panel_bytes - 10);
     stage_brightness = -1;
-    for (unsigned i = 0; i < 4096; i++) put(0x21000+i, sky[i]);
+    upload(0x21000, sky, 8192);
     // All Leaf Forest acts share the extra cloud plane; re-upload it in case
     // Character Select reused KING BG0 before entering the stage.
     if (level / 4 == 0) {
         upload(0x22000, cloud_tiles, cloud_bytes);
+        king_set_kram_write(0x20000, 1);
+        king_kram_stream();
         for (int i = 0; i < 4096; i++)
-            put(0x20000 + i, cloud_map[(i / 64 % 30) * 32 + (i & 31)]);
+            king_kram_put(cloud_map[(i / 64 % 30) * 32 + (i & 31)]);
     }
     king_set_bg_mode(0, 0, 0, 0);
     king_set_bg_prio(2, 4, 3, 1, 0);
@@ -299,6 +307,7 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 #include "charsel.h"
 #include "coursesel.h"
 #include "menus.h"
+#include "cutscene.h"
 
 // The intro controller can jump straight to 200 on skip. Restore the
 // complete stage palette and cloud addresses even when the fade is skipped.
@@ -364,6 +373,11 @@ int main(void)
             }
             continue;
         }
+        if (cutscene_active) {
+            effects_timer_stop();
+            run_game_frame(&state.held, &state.pressed, &state.released);
+            continue;
+        }
         if (charsel_active) {
             effects_timer_stop();
             unsigned generation = screen_generation;
@@ -378,7 +392,7 @@ int main(void)
             continue;
         }
         run_game_frame(&state.held, &state.pressed, &state.released);
-        if (coursesel_active || charsel_active) continue;
+        if (coursesel_active || charsel_active || cutscene_active) continue;
         state.paused = paused;
         int reset = take_reset_request();
         int swap = paused && (state.pressed & (KEY_UP | KEY_DOWN));
@@ -412,13 +426,17 @@ int main(void)
         if (frame) upload(0x2000 + animation[0]*16, frame, animation[1]);
         update(x,y);
         stage_background(PcfxIntroFrame);
+        unsigned player_end = sizeof actor_tiles / 128 + active_layout[4] + 2 * active_layout[5]
+            + (active_layout[12] ? 8 : 0);
+        unsigned arena_room = (player_end < VDC_MAX_PATTERNS) ? (VDC_MAX_PATTERNS - player_end) / 2 : 0;
+        unsigned arena_base = player_end + (fields & 1) * arena_room;
         if (!stage_brightness) {
             sprite_begin();
-            draw_objects(&player, camera, x, y);
+            draw_objects(&player, camera, x, y, arena_base, arena_room, 0);
             continue;
         }
-        draw(&player, &state, camera);
-        draw_objects(&player, camera, x, y);
+        unsigned fx_used = draw(&player, &state, camera, arena_base, arena_room);
+        draw_objects(&player, camera, x, y, arena_base, arena_room, fx_used);
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);
         king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);

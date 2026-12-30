@@ -288,6 +288,7 @@ static int load_title_sprites(int intro)
 void PcfxReenterTitle(void)
 {
     begin_screen_load();
+    resident_actors_sector = -1;
     charsel_active = 0;
     coursesel_active = 0;
     menu_active = 0;
@@ -395,6 +396,7 @@ static int title_menu(Controls *state)
         sprite_commit_sat(VDC0);
     }
     begin_screen_load();
+    resident_actors_sector = -1;
     in_title = 0;
     charsel_active = 0;
     coursesel_active = 0;

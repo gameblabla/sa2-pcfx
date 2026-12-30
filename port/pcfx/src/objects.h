@@ -21,18 +21,41 @@ static const ObjectFrame *object_frames;
 static const ObjectPiece *object_pieces;
 static const u16 *object_colors;
 static unsigned frame_count;
-enum { FIXED_PALETTES = sizeof actor_colors / (16 * sizeof(u16)) };
+// Slot 9 (BOOST_PALETTE) is reserved for boost afterimages on normal acts and
+// boss hit-flash palettes on boss acts.
+enum { FIXED_PALETTES = (sizeof actor_colors / (16 * sizeof(u16))) + 1 };
 enum { DYN_PALETTES = 16 - FIXED_PALETTES };
 static u8 active_palettes[DYN_PALETTES];
 static u16 pal_gen[DYN_PALETTES];
+static int resident_actors_sector = -1;
+static int boss_flash_pal_loaded = -1;
 
 #include "patterns.h"
+
+static inline void decode_object_shape(unsigned raw, int *w, int *h, unsigned *shape_attr)
+{
+    switch (raw & 0x7000u) {
+    case 0x1000u: *w = 32; *h = 32; *shape_attr = 0x1100u; return;
+    case 0x2000u: *w = 32; *h = 16; *shape_attr = 0x0100u; return;
+    case 0x3000u: *w = 16; *h = 32; *shape_attr = 0x1000u; return;
+    case 0x4000u: *w = 16; *h = 64; *shape_attr = 0x3000u; return;
+    case 0x5000u: *w = 32; *h = 64; *shape_attr = 0x3100u; return;
+    default:      *w = 16; *h = 16; *shape_attr = 0x0000u; return;
+    }
+}
 
 // Borrow the act window only before switching levels. The first 8 KiB of
 // the screen buffer holds the cloud map, followed by 16 KiB for objects and 24 KiB for player poses.
 static int load_objects(unsigned index)
 {
     if (index >= PLAYABLE_ACTS) return 0;
+    // Act 1 and Act 2 share the exact same sector in actors.bin: skip CD read and
+    // VDC1/KRAM re-upload completely when transitioning between them.
+    if (resident_actors_sector == (int)actors[index].sector) {
+        boss_flash_pal_loaded = -1;
+        return 1;
+    }
+    resident_actors_sector = -1;
     unsigned bytes = actors[index].bytes;
     if (bytes < 2048 || bytes > 0x54000 || (bytes & 2047)) return 0;
     if (!load_bank(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, level_start + bytes)) return 0;
@@ -54,8 +77,12 @@ static int load_objects(unsigned index)
     }
     for (unsigned i=0; i<pieces; i++) {
         unsigned raw = object_pieces[i].pattern, id = raw & 0x7ff;
-        if (id >= patterns || (raw & ~0x1fffu)) return 0;
-        if ((raw & 0x1000) && ((id & 3) || id+4 > patterns || id+4 > FIXED_OBJECTS)) return 0;
+        unsigned shape = raw & 0x7000u;
+        if (id >= patterns || (raw & ~0x7fffu) || shape > 0x5000u) return 0;
+        if (shape) {
+            unsigned ncells = (shape == 0x5000u) ? 8u : ((shape == 0x1000u || shape == 0x4000u) ? 4u : 2u);
+            if ((id & (ncells - 1u)) || id + ncells > patterns || id + ncells > FIXED_OBJECTS) return 0;
+        }
     }
     memset(active_palettes, 255, sizeof active_palettes);
     memset(pal_gen, 0, sizeof pal_gen);
@@ -65,16 +92,15 @@ static int load_objects(unsigned index)
     const u16 *tiles = (const u16 *)(level_start+desc);
     fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
     if (patterns > fixed_count) {
-        king_set_kram_write(KRAM_VDC1_OVERFLOW_ADDR, 1);
-        const u16 *ov = tiles + fixed_count * 64;
-        unsigned words = (patterns - fixed_count) * 64;
-        for (unsigned i = 0; i < words; i++) king_kram_write(ov[i]);
+        upload(KRAM_VDC1_OVERFLOW_ADDR, tiles + fixed_count * 64, (patterns - fixed_count) * 128);
     }
     for (unsigned i=0; i<fixed_count*64; i++) vdc_vram_put(VDC1,tiles[i]);
     _Static_assert(sizeof actor_tiles <= VDC1_SHARED_PATTERNS * 128, "shared pattern overflow");
     vdc_set_vram_write(VDC1, VDC1_OBJECT_PATTERNS * 64);
     vdc_vram_stream(VDC1);
     for (unsigned i = 0; i < sizeof actor_tiles / 2; i++) vdc_vram_put(VDC1, actor_tiles[i]);
+    resident_actors_sector = (int)actors[index].sector;
+    boss_flash_pal_loaded = -1;
     return 1;
 }
 
@@ -123,15 +149,35 @@ static int bind_object_palette(unsigned pal)
     return (int)(FIXED_PALETTES + victim);
 }
 
-static void draw_objects(const StageView *view, int camera, int cx, int cy)
+static int active_boss_index(int level)
+{
+    unsigned zone = (unsigned)level / 4u;
+    unsigned act = (unsigned)level % 4u;
+    if (act == 2u && zone < 7u) return (int)zone;
+    if (level == 28) return 0; // XX final boss rush starts with Boss 1
+    if (level == 29) return 8; // True Area 53
+    return -1;
+}
+
+static void draw_objects(const StageView *view, int camera, int cx, int cy, unsigned arena_base, unsigned arena_room, unsigned fx_used)
 {
     const u16 *entry = view->oam;
     vram_cache_begin_frame();
-    spill_base = VDC_MAX_PATTERNS - 2 * SPILL_SIZE + (fields & 1) * SPILL_SIZE;
+    // Share the remainder of this field's double-buffered VDC0 arena between
+    // VDC1 spill (bosses/heavy scenes) and VDC0 terrain clipping.
+    unsigned spill_start = arena_base + fx_used;
+    unsigned avail = (fx_used < arena_room) ? (arena_room - fx_used) : 0u;
+    spill_base = spill_start;
+    spill_limit = avail;
     spill_used = 0;
-    unsigned player_end = sizeof actor_tiles / 128 + active_layout[4] + 2 * active_layout[5]
-        + (active_layout[12] ? 8 : 0);
-    int can_spill = player_end <= VDC_MAX_PATTERNS - 2 * SPILL_SIZE;
+    int boss_idx = active_boss_index(view->level);
+    unsigned flash_mask = (boss_idx >= 0) ? view->boss_flash_mask : 0u;
+    if (flash_mask && boss_flash_pal_loaded != boss_idx) {
+        boss_flash_pal_loaded = boss_idx;
+        for (int j = 0; j < 16; j++)
+            tetsu_set_palette(256 + BOOST_PALETTE * 16 + j, boss_hit_palettes[boss_idx][j]);
+    }
+
     // Phase 1: resolve all visible sprites, palettes, and pattern uploads.
     for (int i=0; !camera && i<128; i++, entry+=6) {
         int x = (short)entry[0], y = (short)entry[1];
@@ -139,25 +185,34 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
         unsigned key = view->keys[entry[4]&1023];
         const ObjectFrame *f = object_frame(key);
         if (!f || x+f->width<=0 || y+f->height<=0) continue;
-        int hw_pal = bind_object_palette(f->palette);
-        if (hw_pal < 0) continue;
+        unsigned oam_pal = entry[4] >> 12;
+        int hw_pal;
+        if (flash_mask && ((flash_mask >> oam_pal) & 1u)) {
+            hw_pal = BOOST_PALETTE;
+        } else {
+            hw_pal = bind_object_palette(f->palette);
+            if (hw_pal < 0) continue;
+        }
         unsigned flip = entry[2]&1 ? 0 : (entry[2]>>11)&3;
         for (int j=0; j<f->count; j++) {
             const ObjectPiece *p = object_pieces+f->first+j;
-            int side = (p->pattern & 0x1000) ? 32 : 16;
-            int sx = x + (flip&1 ? f->width-side-p->x : p->x);
-            int sy = y + (flip&2 ? f->height-side-p->y : p->y);
-            if (sx<=-side || sy<=-side || sx>=WIDTH || sy>=HEIGHT) continue;
+            int pw, ph;
+            unsigned shape_attr;
+            decode_object_shape(p->pattern, &pw, &ph, &shape_attr);
+            int sx = x + (flip&1 ? f->width-pw-p->x : p->x);
+            int sy = y + (flip&2 ? f->height-ph-p->y : p->y);
+            if (sx<=-pw || sy<=-ph || sx>=WIDTH || sy>=HEIGHT) continue;
             unsigned pattern = visible_pattern(p->pattern & 0x7ff);
             if (pattern >= VDC_PATTERNS) continue;
-            unsigned attr = hw_pal | terrain_priority(entry) | (side == 32 ? 0x1100 : 0)
+            unsigned attr = (unsigned)hw_pal | terrain_priority(entry) | shape_attr
                 | (((flip & 1) << 11) ^ (p->pattern & 0x800)) | ((flip & 2) << 14);
-            if (!sprite_queue(VDC1, sx, sy, pattern, attr) && can_spill)
+            if (!sprite_queue(VDC1, sx, sy, pattern, attr) && avail)
                 spill_object(sx, sy, pattern, attr);
         }
     }
-    unsigned room = can_spill ? (VDC_MAX_PATTERNS - 2*SPILL_SIZE - player_end)/2 : 0;
-    clip_sat(VDC0, player_end + (fields & 1)*room, room, cx, cy);
+    unsigned clip_base = spill_base + spill_used;
+    unsigned clip_room = (spill_used < avail) ? (avail - spill_used) : 0u;
+    clip_sat(VDC0, clip_base, clip_room, cx, cy);
     clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
     sprite_commit_sat(VDC0);
     sprite_commit_sat(VDC1);

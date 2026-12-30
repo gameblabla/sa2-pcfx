@@ -5,6 +5,8 @@
 #include "sat.h"
 #include "kram_map.h"
 
+enum { BOOST_PALETTE = 9 };
+
 static void init_actors(void)
 {
     vdc_init_5MHz(VDC0);
@@ -29,6 +31,21 @@ static int shared_sprite(int front, int x, int y, unsigned pattern, unsigned att
 
 // Bits 4-5 are software-only until the SAT is clipped.
 static unsigned terrain_priority(const u16 *entry) { return (entry[4] >> 6) & 0x30; }
+
+// Decode GBA EXTENDED_OAM sprite dimensions (entry[2]: shape in bits 6-7, size in bits 13-14).
+static void oam_dims(unsigned attr1, int *w, int *h)
+{
+    static const u8 sizes[3][4][2] = {
+        { { 8,  8}, {16, 16}, {32, 32}, {64, 64} }, // square
+        { {16,  8}, {32,  8}, {32, 16}, {64, 32} }, // horizontal
+        { { 8, 16}, { 8, 32}, {16, 32}, {32, 64} }, // vertical
+    };
+    unsigned shape = (attr1 >> 6) & 3u;
+    unsigned size = (attr1 >> 13) & 3u;
+    if (shape > 2u) { *w = 16; *h = 16; return; }
+    *w = sizes[shape][size][0];
+    *h = sizes[shape][size][1];
+}
 
 // The engine publishes extended OAM in display order. Each HUD entry
 // references a complete preconverted frame through its logical OBJ slot.
@@ -124,6 +141,116 @@ static unsigned resolve_rotated_frame(unsigned base_key, unsigned angle_idx, uns
     return base_frame;
 }
 
+static int find_player_frame(unsigned rel_key)
+{
+    unsigned base_count = active_layout[6];
+    unsigned lo = 0, hi = base_count;
+    while (lo < hi) {
+        unsigned mid = (lo + hi) / 2;
+        if (player_frames[2 * mid] < rel_key) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo < base_count && player_frames[2 * lo] == rel_key)
+        return (int)lo;
+    return -1;
+}
+
+// Render secondary player-animation OAM entries: boost afterimages (palId == 1,
+// using the offline-baked boost palette), Sonic's double-jump blue Insta-Shield
+// (anim 17), boost attack (anim 15), trick FX (anim 51), and Knuckles attack FX.
+// Copies only overflow patterns (>= fixed) into the per-field VDC0 dynamic arena,
+// deduplicating repeated patterns within the same field.
+static unsigned draw_player_fx_oam(const StageView *view, unsigned fx_base, unsigned fx_room)
+{
+    unsigned key_base = active_layout[9];
+    unsigned fixed = active_layout[4];
+    unsigned base_count = active_layout[6];
+    if (!base_count) return 0;
+    unsigned max_rel = player_frames[2 * (base_count - 1)];
+    unsigned fx_used = 0;
+    unsigned fx_src[32];
+    const unsigned short *entry = view->oam;
+
+    for (unsigned i = 0; i < 128; i++, entry += 6) {
+        // On GBA, gPlayerBodyPSI always occupies OBJ_VRAM0 (tileNum == 0) and is
+        // already rendered above; skip it here so we never draw a double player.
+        if ((entry[4] & 1023u) == 0u) continue;
+        if ((entry[2] & 3u) == 2u) continue;
+        int x = (short)entry[0], y = (short)entry[1];
+        if (x >= WIDTH || y >= HEIGHT || x <= -64 || y <= -64) continue;
+        unsigned raw_key = view->keys[entry[4] & 1023u];
+        if (raw_key < key_base || raw_key == 65535u) continue;
+        unsigned rel = raw_key - key_base;
+        if (rel > max_rel) continue;
+        int frame_idx = find_player_frame(rel);
+        if (frame_idx < 0) continue;
+
+        unsigned frame = (unsigned)frame_idx;
+        int ow, oh;
+        oam_dims(entry[2], &ow, &oh);
+        // Double-size affine sprites shift top-left by half width/height; anchor bottom center.
+        int is_affine = (entry[2] & 1u);
+        unsigned hw_fx, hw_fy;
+        int ax, ay;
+        if (is_affine) {
+            hw_fx = view->flip_x ? 1u : 0u;
+            hw_fy = view->flip_y ? 1u : 0u;
+            if ((entry[2] & 3u) == 3u) {
+                ax = x + ow;
+                ay = y + oh + oh / 2;
+            } else {
+                ax = x + ow / 2;
+                ay = y + oh;
+            }
+        } else {
+            hw_fx = (entry[2] >> 11) & 1u;
+            hw_fy = (entry[2] >> 12) & 1u;
+            ax = x + ow / 2;
+            ay = y + oh;
+        }
+
+        // GBA palId == 1 marks boost afterimages; all other FX use the character palette (0).
+        unsigned oam_pal = entry[4] >> 12;
+        unsigned pal = (oam_pal == 1u) ? BOOST_PALETTE : 0u;
+        unsigned prio = terrain_priority(entry);
+
+        unsigned first = player_frames[2 * frame + 1];
+        unsigned end = player_frames[2 * frame + 3];
+        for (unsigned j = first; j < end; j += 2) {
+            unsigned xy = player_pieces[j + 1];
+            int dx = (int)(xy & 255) - 128, dy = (int)(xy >> 8) - 128;
+            if (hw_fx) dx = -dx - 16;
+            if (hw_fy) dy = -dy - 16 - oh;
+            unsigned raw = player_pieces[j];
+            unsigned pattern = raw & 0x1fffu;
+            unsigned pfx = (raw >> 13) & 1u;
+            unsigned pfy = (raw >> 14) & 1u;
+            unsigned vdc_pat;
+            if (pattern < fixed) {
+                vdc_pat = sizeof actor_tiles / 128 + pattern;
+            } else {
+                // Reuse already-staged overflow pattern within this field.
+                unsigned s = 0;
+                while (s < fx_used && fx_src[s] != pattern) s++;
+                if (s == fx_used) {
+                    if (fx_used >= fx_room || fx_used >= 32u) continue;
+                    king_set_kram_read(0x80000000u + (pattern - fixed) * 64u, 1);
+                    king_kram_stream();
+                    vdc_set_vram_write(VDC0, (fx_base + fx_used) * 64u);
+                    vdc_vram_stream(VDC0);
+                    for (int k = 0; k < 64; k++) vdc_vram_put(VDC0, king_kram_get());
+                    fx_src[fx_used] = pattern;
+                    s = fx_used++;
+                }
+                vdc_pat = fx_base + s;
+            }
+            sprite_queue(VDC0, ax + dx, ay + dy, vdc_pat,
+                         pal | prio | (((hw_fx ^ pfx) & 1u) << 11) | (((hw_fy ^ pfy) & 1u) << 15));
+        }
+    }
+    return fx_used;
+}
+
 static int draw_companion_oam(const StageView *view, int n)
 {
     unsigned comp_count = active_layout[12];
@@ -185,9 +312,11 @@ static void draw_rings_oam(const StageView *view)
     }
 }
 
-static void draw(const StageView *p, const Controls *c, int camera)
+// Returns number of dynamic VDC0 arena slots consumed by secondary player FX.
+static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned arena_base, unsigned arena_room)
 {
     int n = 0;
+    unsigned fx_used = 0;
 
     sprite_begin();
     if (!camera) {
@@ -195,17 +324,10 @@ static void draw(const StageView *p, const Controls *c, int camera)
         unsigned raw_key = p->keys[0];
         unsigned key_base = active_layout[9];
         unsigned key = (raw_key >= key_base && raw_key != 65535) ? (raw_key - key_base) : 65535;
-        unsigned base_count = active_layout[6];
         unsigned fixed = active_layout[4], slots = active_layout[5];
         unsigned rot_steps = active_layout[8];
-        unsigned lo = 0, hi = base_count;
-        while (lo < hi) {
-            unsigned mid = (lo + hi) / 2;
-            if (player_frames[2*mid] < key) lo = mid + 1;
-            else hi = mid;
-        }
-
-        unsigned frame = lo < base_count && player_frames[2*lo] == key && key != 65535 ? lo : 0;
+        int found = (key != 65535) ? find_player_frame(key) : -1;
+        unsigned frame = found >= 0 ? (unsigned)found : 0;
         unsigned base_key = player_frames[2*frame];
         unsigned hw_fx = p->flip_x ? 1u : 0u;
         unsigned hw_fy = p->flip_y ? 1u : 0u;
@@ -244,6 +366,8 @@ static void draw(const StageView *p, const Controls *c, int camera)
         }
         // Draw Cream's companion Cheese if active.
         n = draw_companion_oam(p, n);
+        // Draw boost afterimages and double-jump / attack FX.
+        fx_used = draw_player_fx_oam(p, arena_base, arena_room);
         // Draw static, scattered, and magnetic rings from live SA2 OAM (exact offsetX=8, offsetY=16).
         draw_rings_oam(p);
     } else {
@@ -255,4 +379,5 @@ static void draw(const StageView *p, const Controls *c, int camera)
             }
         }
     }
+    return fx_used;
 }

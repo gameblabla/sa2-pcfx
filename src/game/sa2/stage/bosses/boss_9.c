@@ -2877,6 +2877,10 @@ void sub_80508C4(TA53Boss *boss, u16 blend, bool8 param2)
 void sub_8050958(TA53Boss *boss)
 {
     u8 i;
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = (boss->unkD > 1 && !(gStageTime & 2)) ? (1u << 8) : 0u;
+#endif
 
     if (boss->unkD > 0) {
         if (--boss->unkD == 0) {

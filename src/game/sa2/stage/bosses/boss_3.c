@@ -1506,6 +1506,11 @@ void sub_8040E78(EggTotem *totem)
 void sub_8040F14(EggTotem *totem)
 {
     u8 i;
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = ((totem->unk35 != 0 && !(gStageTime & 2)) ? (1u << 8) : 0u)
+                      | ((totem->unk36 > 0 && !(gStageTime & 2)) ? (1u << 11) : 0u);
+#endif
 
     if (totem->unk35 != 0) {
         for (i = 0; i < PALETTE_LEN_4BPP; i++) {

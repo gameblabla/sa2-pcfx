@@ -759,6 +759,10 @@ static void sub_80424EC(AeroEgg *boss)
 static void sub_8042560(AeroEgg *boss)
 {
     u8 i;
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = (boss->main.unk16 != 0 && !(gStageTime & 2)) ? (1u << 8) : 0u;
+#endif
 
     if (boss->main.unk16 != 0) {
         for (i = 0; i < PALETTE_LEN_4BPP; i++) {

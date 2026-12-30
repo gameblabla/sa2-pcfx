@@ -74,6 +74,7 @@ static void coursesel_enter(int character)
 {
     begin_screen_load();
     resident_act = -1; // Menu data replaces level_start and VDC1 patterns.
+    resident_actors_sector = -1;
     unsigned hdr = TM_STAGE_SELECT_BG_SONIC + (unsigned)(character < 5 ? character : 0);
     coursesel_load_bg(TM_STAGE_SELECT_MAP, 0x21000, 0x2a000, 1, 0);
     coursesel_load_bg(hdr, 0x00000, 0x02000, 0, 1);

@@ -297,6 +297,14 @@ def sprites(data):
         first_rec = [r for r in records if r[3] == anim_lo][0]
         player_colors.extend(v for v, in iter_unpack('<H', archive[first_rec[1]:first_rec[1]+32]))
     data['player_colors'] = player_colors
+    # Store each character's offline-converted boost afterimage palette
+    # (from SA2_CHAR_ANIM_BOOST_PALETTE: Sonic=5, Cream=8, Tails=21, Knuckles=26, Amy=36).
+    boost_pal_ids = (5, 8, 21, 26, 36)
+    player_boost_colors = []
+    for pid in boost_pal_ids:
+        lines = Path(f'../../graphics/sa2/obj_palettes/pal_{pid:03d}.pal').read_text().splitlines()
+        player_boost_colors.extend(color(line) for line in lines[3:19])
+    data['player_boost_colors'] = player_boost_colors
     # Pack all 5 playable characters sector-aligned into build/player.bin.
     # Each bank loads into VDC0 (fixed) + KRAM Page 1 (overflow) on character change.
     fixed = 912

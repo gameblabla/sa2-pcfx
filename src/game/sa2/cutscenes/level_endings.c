@@ -416,9 +416,18 @@ static void sub_808E114(void)
 
 void sub_808E35C(struct CharacterUnlockCutScene *scene);
 
+#if PLATFORM_PCFX
+extern void PcfxCutsceneEnter(void);
+extern void PcfxCutsceneBg(unsigned bg_id, unsigned tilemap_id);
+extern void PcfxCutsceneExit(void);
+#endif
+
 void sub_808E274(struct CharacterUnlockCutScene *scene)
 {
     ScreenFade *fade;
+#if PLATFORM_PCFX
+    PcfxCutsceneEnter();
+#endif
     gDispCnt = 0x1600;
     gDispCnt |= 0x40;
 
@@ -478,6 +487,9 @@ void sub_808E35C(struct CharacterUnlockCutScene *scene)
     background->paletteOffset = 0;
     background->flags = BACKGROUND_FLAGS_BG_ID(1);
     DrawBackground(background);
+#if PLATFORM_PCFX
+    PcfxCutsceneBg(1, background->tilemapId);
+#endif
 
     background = &scene->unk0;
     background->graphics.dest = (void *)BG_SCREEN_ADDR(16);
@@ -495,6 +507,9 @@ void sub_808E35C(struct CharacterUnlockCutScene *scene)
     background->paletteOffset = 0;
     background->flags = BACKGROUND_FLAGS_BG_ID(2);
     DrawBackground(background);
+#if PLATFORM_PCFX
+    PcfxCutsceneBg(2, background->tilemapId);
+#endif
 }
 
 void sub_808E4C8(void);
@@ -560,6 +575,9 @@ void sub_808E4C8(void)
             background->paletteOffset = 0;
             background->flags = BACKGROUND_DISABLE_PALETTE_UPDATE | BACKGROUND_FLAGS_BG_ID(0);
             DrawBackground(background);
+#if PLATFORM_PCFX
+            PcfxCutsceneBg(0, background->tilemapId);
+#endif
             gDispCnt |= DISPCNT_BG0_ON;
             m4aSongNumStart(MUS_GOT_ALL_CHAOS_EMERALDS);
             gCurTask->main = sub_808E63C;
@@ -603,6 +621,9 @@ void sub_808E6B0(void)
     sub_8003EE4(0, 0x100, 0x100, 0, 0, 0, 0, gBgAffineRegs);
 
     if (UpdateScreenFade(&scene->unk100) == SCREEN_FADE_COMPLETE) {
+#if PLATFORM_PCFX
+        PcfxCutsceneExit();
+#endif
         if (gCurrentLevel >= LOADED_SAVE->unlockedLevels[gSelectedCharacter]) {
             CreateCourseSelectionScreen(gCurrentLevel, LOADED_SAVE->unlockedLevels[gSelectedCharacter], 1);
         } else {

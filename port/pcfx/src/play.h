@@ -12,6 +12,7 @@ typedef struct {
     int level, character;
     int obj_prio, zone7_bg, hblank_active;
     const unsigned short *hblank_offsets;
+    unsigned boss_flash_mask;
 } StageView;
 
 void PcfxReadStage(StageView *view);

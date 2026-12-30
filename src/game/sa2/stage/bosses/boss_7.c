@@ -1166,6 +1166,10 @@ static void sub_80492B8(EggFrog *boss)
 
 static void sub_804931C(EggFrog *boss)
 {
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = (boss->unk16 != 0 && !(boss->unk16 & 2)) ? (1u << 8) : 0u;
+#endif
     if (boss->unk16 != 0) {
         u8 i;
 

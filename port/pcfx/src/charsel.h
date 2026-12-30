@@ -73,6 +73,7 @@ static void charsel_enter(int language)
 {
     begin_screen_load();
     resident_act = -1; // Menu data replaces level_start and VDC1 patterns.
+    resident_actors_sector = -1;
     /* Load the 3 character select KING planes:
      * BG1 = wheel (4bpp, pal 0), BG0 = stripes (4bpp, pal 4), BG3 = grid (4bpp, pal 4). */
     charsel_load_bg(TM_CHARACTER_SELECT_WHEEL, 0x00000, 0x02000, 1);

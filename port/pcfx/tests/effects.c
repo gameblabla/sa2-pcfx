@@ -19,13 +19,32 @@ int main(void)
     assert(fx_band_count == 1);
     assert(fx_bands[0].line == 0 && fx_bands[0].bx == 42 && fx_bands[0].by == 7);
 
-    /* Zone 2: heat distortion bands from live HBlank table. */
+    /* Zone 2 Act 1: run-length deduplicated per-scanline heat distortion bands. */
     v.level = 4;
     v.hblank_active = 1;
     v.hblank_offsets = offsets;
     build_zone_bands(&v, 100);
-    assert(fx_band_count == 11);
-    assert(fx_bands[0].bx == 0 && fx_bands[5].line == 168 && fx_bands[5].bx == (168 * 3 & 511));
+    assert(fx_band_count == 120);
+    assert(fx_bands[0].bx == 0 && fx_bands[5].line == 10 && fx_bands[5].bx == (10 * 3 & 511));
+
+    /* Zone 2 Boss: must also keep live scanline effect active. */
+    v.level = 6;
+    build_zone_bands(&v, 100);
+    assert(fx_band_count == 120);
+
+    /* Identical consecutive sky lines merge into a single band. */
+    static unsigned short flat_and_wave[240 * 2];
+    for (int i = 0; i < 240; i++) {
+        flat_and_wave[i * 2] = (i < 160) ? 7u : (unsigned short)(7u + (i & 3));
+        flat_and_wave[i * 2 + 1] = 20u;
+    }
+    v.level = 4;
+    v.hblank_offsets = flat_and_wave;
+    build_zone_bands(&v, 100);
+    assert(fx_band_count > 1 && fx_band_count <= 45);
+    assert(fx_bands[0].line == 0 && fx_bands[0].bx == 7);
+    assert(fx_bands[1].line >= 160);
+    v.hblank_offsets = offsets;
 
     /* Zone 3: 16 parallax bands. */
     v.level = 8;

@@ -5,6 +5,19 @@ static u16 sprite_sat[2][64][4];
 static unsigned sprite_count[2];
 static u8 sprite_lines[2][HEIGHT];
 
+static inline unsigned sat_width_cells(unsigned attr)
+{
+    return (attr & 0x100u) ? 2u : 1u;
+}
+
+static inline unsigned sat_height_cells(unsigned attr)
+{
+    unsigned cgy = attr & 0x3000u;
+    if (cgy == 0x3000u) return 4u;
+    if (cgy == 0x1000u) return 2u;
+    return 1u;
+}
+
 static void sprite_commit_sat(int chip)
 {
     vdc_set_vram_write(chip, 0xff00);
@@ -23,11 +36,12 @@ static void sprite_begin(void)
     sprite_count[0] = sprite_count[1] = 0;
 }
 
-// A wide sprite consumes two 16-pixel fetches on each covered scanline.
+// Supports all 6 valid HuC6270 sprite shapes: 16x16, 32x16, 16x32, 32x32, 16x64, 32x64.
+// A 32-wide sprite consumes two 16-pixel fetches on each covered scanline.
 static int sprite_queue(int chip, int x, int y, unsigned pattern, unsigned attr)
 {
-    int width = (attr & 0x100) ? 2 : 1;
-    int height = (attr & 0x1000) ? 32 : 16;
+    int width = (int)sat_width_cells(attr);
+    int height = (int)sat_height_cells(attr) * 16;
     if (x <= -16 * width || x >= WIDTH || y <= -height || y >= HEIGHT) return 0;
     if (sprite_count[chip] >= 64) return 0;
     int first = y < 0 ? 0 : y;
@@ -44,22 +58,33 @@ static int sprite_queue(int chip, int x, int y, unsigned pattern, unsigned attr)
 }
 
 // Copy native patterns only when VDC1 runs out of entries or line fetches.
-// Keep two banks above the live player and companion slots so the preceding
-// SAT can still finish scanning. Repeated pieces reuse the same copy.
-enum { SPILL_SIZE = 8 };
-static unsigned spill_base, spill_used, spill_src[SPILL_SIZE];
+// Uses a double-buffered dynamic arena above the live player and companion slots
+// so the preceding SAT can still finish scanning. Repeated pieces (e.g. boss
+// chain links, projectiles, explosions) reuse the exact same copy.
+enum { SPILL_SIZE = 8, SPILL_MAX = 32 };
+static unsigned spill_base, spill_used, spill_limit = SPILL_SIZE;
+static unsigned spill_src[SPILL_MAX];
 
 static void spill_object(int x, int y, unsigned pattern, unsigned attr)
 {
-    unsigned count = (attr & 0x100) ? 4 : 1;
+    unsigned count = sat_width_cells(attr) * sat_height_cells(attr);
+    unsigned limit = spill_limit ? spill_limit : SPILL_SIZE;
+    if (limit > SPILL_MAX) limit = SPILL_MAX;
     unsigned slot = 0;
-    for (; slot + count <= spill_used; slot += count) {
-        unsigned i = 0;
-        while (i < count && spill_src[slot + i] == pattern + i) i++;
-        if (i == count) break;
+    for (; slot + count <= spill_used; ) {
+        unsigned abs_s = spill_base + slot;
+        if ((abs_s & (count - 1u)) == 0) {
+            unsigned i = 0;
+            while (i < count && spill_src[slot + i] == pattern + i) i++;
+            if (i == count) break;
+        }
+        slot++;
     }
-    if (slot + count > spill_used) slot = (spill_used + count - 1) & ~(count - 1);
-    if (slot + count > SPILL_SIZE || !sprite_queue(VDC0, x, y, spill_base + slot, attr)) return;
+    if (slot + count > spill_used) {
+        unsigned abs_slot = (spill_base + spill_used + count - 1u) & ~(count - 1u);
+        slot = abs_slot - spill_base;
+    }
+    if (slot + count > limit || !sprite_queue(VDC0, x, y, spill_base + slot, attr)) return;
     if (slot + count <= spill_used) return;
     while (spill_used < slot) spill_src[spill_used++] = ~0u;
     for (unsigned i = 0; i < count; i++) spill_src[spill_used++] = pattern + i;

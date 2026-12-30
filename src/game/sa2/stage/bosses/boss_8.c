@@ -2012,6 +2012,12 @@ static void sub_804CA70(SuperEggRoboZ *boss)
 {
     s32 pal = (gStageTime & 0x2) >> 1;
     u8 i;
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = ((boss->unkB != 0 && !pal) ? (1u << 8) : 0u)
+                      | ((boss->unk3E[0] > 0 && !pal) ? (1u << 9) : 0u)
+                      | ((boss->unk3E[1] > 0 && !pal) ? (1u << 12) : 0u);
+#endif
 
     if (boss->unkB != 0) {
         for (i = 0; i < ARRAY_COUNT(sArmPalettes[0]); i++) {

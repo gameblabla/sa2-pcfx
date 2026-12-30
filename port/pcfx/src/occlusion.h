@@ -41,12 +41,14 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
         s[3] &= ~0x30;
         if (priority < 2) continue;
         int x = cx + (int)s[1] - 32, y = cy + (int)s[0] - 64;
-        unsigned count = s[3] & 0x100 ? 4 : 1;
+        unsigned w = sat_width_cells(s[3]);
+        unsigned h = sat_height_cells(s[3]);
+        unsigned count = w * h;
         unsigned flip = (s[3] >> 11 & 1) | (s[3] >> 14 & 2);
-        u16 masks[4][16] = {0};
+        u16 masks[8][16] = {0};
         unsigned any = 0, all = 65535;
         for (unsigned j = 0; j < count; j++) {
-            int dx = x + (j & 1)*16, dy = y + (j >> 1)*16;
+            int dx = x + (int)(j % w) * 16, dy = y + (int)(j / w) * 16;
             cover_rows(masks[j], Map_zone_1_act_1_fg0, dx, dy);
             if (priority == 3) cover_rows(masks[j], Map_zone_1_act_1_fg1, dx, dy);
             for (int r = 0; r < 16; r++) {
@@ -63,7 +65,9 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
         used = slot + count;
         for (unsigned j = 0; j < count; j++) {
             u16 data[64], keep[16];
-            const u16 *mask = masks[j ^ (flip & (count-1))];
+            unsigned jx = (flip & 1) ? (w - 1 - (j % w)) : (j % w);
+            unsigned jy = (flip & 2) ? (h - 1 - (j / w)) : (j / w);
+            const u16 *mask = masks[jy * w + jx];
             for (int r = 0; r < 16; r++) {
                 unsigned v = mask[flip & 2 ? 15-r : r];
                 keep[r] = ~(flip & 1 ? reverse_row(v) : v);

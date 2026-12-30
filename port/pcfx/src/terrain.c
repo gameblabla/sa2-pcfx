@@ -66,9 +66,12 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 
 #include "task.h"
 
+unsigned PcfxBossFlashMask;
+
 void PcfxStartSelectedAct(void)
 {
     TasksDestroyAll();
+    PcfxBossFlashMask = 0;
     gNumLives = 3;
     struct ButtonConfig *buttons = &LOADED_SAVE->buttonConfig;
     SetPlayerControls(buttons->jump, buttons->attack, buttons->trick);
@@ -78,6 +81,7 @@ void PcfxStartSelectedAct(void)
 void PcfxStartAct(unsigned level)
 {
     gCurrentLevel = level;
+    PcfxBossFlashMask = 0;
     gNumLives = 3;
     struct ButtonConfig *buttons = &LOADED_SAVE->buttonConfig;
     SetPlayerControls(buttons->jump, buttons->attack, buttons->trick);
@@ -142,8 +146,11 @@ void PcfxReadStage(StageView *view)
     view->character = gSelectedCharacter;
     view->obj_prio = (int)((flags & SPRITE_FLAG_MASK_PRIORITY) >> SPRITE_FLAG_SHIFT_PRIORITY);
     view->zone7_bg = gPlayer.unk99[15];
-    view->hblank_active = !!(gFlags & FLAGS_EXECUTE_HBLANK_COPY);
-    view->hblank_offsets = (const u16 *)gBgOffsetsHBlankPrimary;
+    // ClearOamBufferDma() runs before PcfxReadStage(), clearing FLAGS_EXECUTE_HBLANK_COPY
+    // and swapping Primary <-> Secondary. Read the pre-VBlank flag and freshly-written buffer.
+    view->hblank_active = !!(gFlagsPreVBlank & FLAGS_EXECUTE_HBLANK_COPY);
+    view->hblank_offsets = (const u16 *)gBgOffsetsHBlankSecondary;
+    view->boss_flash_mask = PcfxBossFlashMask;
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;
     view->oam = OAM;

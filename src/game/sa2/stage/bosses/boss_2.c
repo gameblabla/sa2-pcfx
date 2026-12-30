@@ -578,6 +578,11 @@ u32 HandleBossHit(EggBomberTank *boss)
 static void UpdateBomberTankPalette(EggBomberTank *boss)
 {
     u8 i;
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = ((boss->bossHitTimer != 0 && !(gStageTime & 2)) ? (1u << 8) : 0u)
+                      | ((boss->cannonHitTimer != 0 && !(gStageTime & 2)) ? (1u << 13) : 0u);
+#endif
     if (boss->bossHitTimer != 0) {
         for (i = 0; i < PALETTE_LEN_4BPP; i++) {
             SET_PALETTE_COLOR_OBJ(8, i, sBoss2Palettes[(gStageTime & 2) >> 1][i]);

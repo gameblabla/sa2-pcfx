@@ -1613,6 +1613,10 @@ static void PilotLaugh(EggHammerTankII *boss)
 
 static void HandleBossHitPalette(EggHammerTankII *boss)
 {
+#if PLATFORM_PCFX
+    extern unsigned PcfxBossFlashMask;
+    PcfxBossFlashMask = (boss->timerInvulnerability > 0 && !(boss->timerInvulnerability & 4)) ? (1u << 8) : 0u;
+#endif
     if (boss->timerInvulnerability > 0) {
         u8 i;
 

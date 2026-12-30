@@ -1760,6 +1760,11 @@ void sub_8045898(EggSaucer *boss)
     u32 val;
     if (boss->unk15 == 0) {
         val = (gStageTime & 2) >> 1;
+#if PLATFORM_PCFX
+        extern unsigned PcfxBossFlashMask;
+        PcfxBossFlashMask = ((boss->unk13 != 0 && !val) ? (1u << 8) : 0u)
+                          | ((boss->unk1F != 0 && !val) ? (1u << 9) : 0u);
+#endif
         if (boss->unk13 != 0) {
             for (i = 0; i < PALETTE_LEN_4BPP; i++) {
                 SET_PALETTE_COLOR_OBJ(8, i, sBoss5Palettes[val][i]);

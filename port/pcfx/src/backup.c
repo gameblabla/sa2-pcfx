@@ -16,7 +16,7 @@ int PcfxReadSave(unsigned slot, void *dest, unsigned size)
 
 int PcfxWriteSave(unsigned slot, const void *src, unsigned size)
 {
-    static u32 verify[1024];
+    u32 verify[1024];
     if (slot >= 2 || size > sizeof verify || filesys_init(scratch, sizeof scratch) < 0) return 1;
     int rc = filesys_mkdir(DIR);
     if (rc < 0 && rc != FILESYS_ERR_ALREADY_EXISTS) return 1;
