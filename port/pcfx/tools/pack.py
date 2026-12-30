@@ -261,10 +261,13 @@ def sprites(data):
     archive = Path('build/objects.bin').read_bytes()
     records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
     patterns, palettes = [], []
+    banks = {}
     for anim in (0, 726):
         frames = [r for r in records if r[3] == anim]
         offset = frames[0][1]
-        palettes.extend(v for v, in iter_unpack('<H', archive[offset:offset+32]))
+        pal_bytes = archive[offset:offset+32]
+        banks[pal_bytes] = len(palettes)//16
+        palettes.extend(v for v, in iter_unpack('<H', pal_bytes))
         if anim == 726:
             for _, offset, size, *_ in frames[:4]:
                 assert size == 128
@@ -272,7 +275,6 @@ def sprites(data):
     # StageUI uses ASCII digits and colon, life icons, the ring container,
     # its animated ring and the special ring. Keep keys in tile order.
     hud = []
-    banks = {}
     digits = [r for r in records if r[3] == 1119][15:26]
     for key, offset, size, anim, w, h, _ in records:
         if not (digits[0][0] <= key <= digits[-1][0] or 1125 <= anim <= 1128):
@@ -305,6 +307,14 @@ def sprites(data):
         lines = Path(f'../../graphics/sa2/obj_palettes/pal_{pid:03d}.pal').read_text().splitlines()
         player_boost_colors.extend(color(line) for line in lines[3:19])
     data['player_boost_colors'] = player_boost_colors
+    # Store each character's offline-converted attack FX palette
+    # (Sonic Insta-Shield=2, Cream=7, Tails Super Tail Swipe=14, Knuckles=23, Amy=14).
+    fx_pal_ids = (2, 7, 14, 23, 14)
+    player_fx_colors = []
+    for pid in fx_pal_ids:
+        lines = Path(f'../../graphics/sa2/obj_palettes/pal_{pid:03d}.pal').read_text().splitlines()
+        player_fx_colors.extend(color(line) for line in lines[3:19])
+    data['player_fx_colors'] = player_fx_colors
     # Pack all 5 playable characters sector-aligned into build/player.bin.
     # Each bank loads into VDC0 (fixed) + KRAM Page 1 (overflow) on character change.
     fixed = 912

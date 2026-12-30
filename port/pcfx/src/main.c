@@ -231,6 +231,8 @@ int PcfxPrepareStage(unsigned level)
         tetsu_set_palette(256 + i, player_colors[ch * 16 + i]);
     for (unsigned i = 0; i < 16; i++)
         tetsu_set_palette(256 + BOOST_PALETTE * 16 + i, player_boost_colors[ch * 16 + i]);
+    for (unsigned i = 0; i < 16; i++)
+        tetsu_set_palette(256 + PLAYER_FX_PALETTE * 16 + i, player_fx_colors[ch * 16 + i]);
     terrain_frame = 0;
     cached_pose = cached_comp = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);

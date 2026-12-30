@@ -21,9 +21,9 @@ static const ObjectFrame *object_frames;
 static const ObjectPiece *object_pieces;
 static const u16 *object_colors;
 static unsigned frame_count;
-// Slot 9 (BOOST_PALETTE) is reserved for boost afterimages on normal acts and
-// boss hit-flash palettes on boss acts.
-enum { FIXED_PALETTES = (sizeof actor_colors / (16 * sizeof(u16))) + 1 };
+// Reserve BOOST_PALETTE (boost afterimages / boss hit-flash) and
+// PLAYER_FX_PALETTE (Sonic Insta-Shield and character attack FX).
+enum { FIXED_PALETTES = (sizeof actor_colors / (16 * sizeof(u16))) + 2 };
 enum { DYN_PALETTES = 16 - FIXED_PALETTES };
 static u8 active_palettes[DYN_PALETTES];
 static u16 pal_gen[DYN_PALETTES];

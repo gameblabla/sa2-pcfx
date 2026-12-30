@@ -5,7 +5,10 @@
 #include "sat.h"
 #include "kram_map.h"
 
-enum { BOOST_PALETTE = 9 };
+enum {
+    BOOST_PALETTE = sizeof actor_colors / (16 * sizeof(u16)),
+    PLAYER_FX_PALETTE = BOOST_PALETTE + 1
+};
 
 static void init_actors(void)
 {
@@ -209,9 +212,12 @@ static unsigned draw_player_fx_oam(const StageView *view, unsigned fx_base, unsi
             ay = y + oh;
         }
 
-        // GBA palId == 1 marks boost afterimages; all other FX use the character palette (0).
+        // GBA palId == 1 marks boost afterimages; 4/5 mark character attack FX
+        // (Sonic Insta-Shield pal_002, Tails Super Tail Swipe pal_014, Knuckles pal_023, Amy pal_014).
         unsigned oam_pal = entry[4] >> 12;
-        unsigned pal = (oam_pal == 1u) ? BOOST_PALETTE : 0u;
+        unsigned pal = (oam_pal == 1u) ? BOOST_PALETTE
+                     : (oam_pal == 4u || oam_pal == 5u) ? PLAYER_FX_PALETTE
+                     : 0u;
         unsigned prio = terrain_priority(entry);
 
         unsigned first = player_frames[2 * frame + 1];
