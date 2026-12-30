@@ -105,6 +105,10 @@ Task *CreateSpecialStageWorld(struct SpecialStage *stage)
     SpecialStageDrawBackground(&world->background, 1, 16, floors[stage->zone], 0x80, 0x80, 0, 2, 0, 0);
     SpecialStageDrawBackground(&world->floor, 0, 7, skys[stage->zone], 0x20, 0x20, 0, 1, 0, 0);
 
+#if PLATFORM_PCFX
+    extern void PcfxSpecialStageEnter(int zone);
+    PcfxSpecialStageEnter(stage->zone);
+#endif
     sub_806E7C0(world);
 
     return t;

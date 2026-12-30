@@ -53,6 +53,7 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 
 #ifdef PCFX_DISC
 #include "core.h"
+#include "flags.h"
 #include "sprite.h"
 #include "trig.h"
 #include "game/shared/stage/player.h"
@@ -160,6 +161,9 @@ void PcfxReadStage(StageView *view)
     view->level = gCurrentLevel;
     view->character = gSelectedCharacter;
     view->obj_prio = (int)((flags & SPRITE_FLAG_MASK_PRIORITY) >> SPRITE_FLAG_SHIFT_PRIORITY);
+    view->zone7_bg = gPlayer.unk99[15];
+    view->hblank_active = !!(gFlags & FLAGS_EXECUTE_HBLANK_COPY);
+    view->hblank_offsets = (const u16 *)gBgOffsetsHBlankPrimary;
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;
     view->oam = OAM;

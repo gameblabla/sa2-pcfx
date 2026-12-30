@@ -113,8 +113,10 @@ void bind_act(unsigned index);
 
 #include "stage_bank.h"
 #include "objects.h"
+#include "effects.h"
 
 static int load_bank(unsigned lba, u8 *start, u8 *end);
+#include "special.h"
 
 static int load_player(unsigned ch)
 {
@@ -159,6 +161,9 @@ int PcfxPrepareStage(unsigned level)
     unsigned index = level - level/4;
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
     unsigned ch = PcfxSelectedCharacter();
+    effects_timer_stop();
+    fx_last_obj_prio = -1;
+    PcfxSpecialStageExit();
     king_disable_microprogram();
     /* Clear palette 0 to black during CD loads so transitions never flash solid green. */
     tetsu_set_palette(0, 0x0088u);
@@ -269,6 +274,7 @@ int main(void)
     if (errors) return 1;
     for (;;) {
         if (coursesel_active) {
+            effects_timer_stop();
             coursesel_begin_frame();
             run_game_frame(&state.held, &state.pressed, &state.released);
             coursesel_end_frame();
@@ -280,6 +286,7 @@ int main(void)
             continue;
         }
         if (charsel_active) {
+            effects_timer_stop();
             charsel_begin_frame();
             run_game_frame(&state.held, &state.pressed, &state.released);
             charsel_end_frame();
@@ -329,11 +336,8 @@ int main(void)
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);
         king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
-        if (player.level / 4 == 0) {
-            king_set_scroll(KING_BG3, player.bg3_x & 511, player.bg3_y & 511);
-        } else {
-            king_set_scroll(KING_BG3, (player.bg3_x ? player.bg3_x : (x >> 4)) & 511, player.bg3_y & 511);
-        }
+        apply_zone_effects(&player, x);
+        apply_pending_bands_this_frame();
         fields++;
     }
 }

@@ -29,7 +29,7 @@ build/menus.h build/menus.bin &: tools/menus.py build/objects.bin build/objects.
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h
 build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
-build/main.o: build/actors.h src/objects.h src/patterns.h src/kram_map.h
+build/main.o: build/actors.h src/objects.h src/patterns.h src/kram_map.h src/effects.h src/special.h
 build/main.o: build/acts.h src/stage_bank.h src/entities.h build/screens.h
 build/main.o: CFLAGS += -I../../include/constants/sa2
 build/main.o: CFLAGS += -DPCFX_DISC
@@ -68,6 +68,8 @@ check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.
 	python3 tests/actors.py
 	cc -std=c11 -Wall -Werror -Isrc tests/patterns.c -o build/check-patterns
 	build/check-patterns
+	cc -std=c11 -Wall -Werror -Isrc tests/effects.c -o build/check-effects
+	build/check-effects
 
 .PHONY: boot-check
 boot-check: cd

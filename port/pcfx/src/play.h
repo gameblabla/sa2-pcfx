@@ -10,7 +10,8 @@ typedef struct {
     int rot_scale, rotation, frame_h;
     int bg0_x, bg0_y, bg3_x, bg3_y;
     int level, character;
-    int obj_prio;
+    int obj_prio, zone7_bg, hblank_active;
+    const unsigned short *hblank_offsets;
 } StageView;
 
 void PcfxReadStage(StageView *view);
