@@ -71,6 +71,22 @@ static void prepare_pose(unsigned frame)
     }
 }
 
+static int draw_rings_oam(const StageView *view, int n)
+{
+    const unsigned short *entry = view->oam;
+    // SA2_ANIM_RING tile keys: 4 consecutive 16x16 (4-tile) frames.
+    enum { RING_KEY_BASE = 121277, RING_KEY_LAST = 121289 };
+    for (unsigned i = 0; i < 128 && n < 64; i++, entry += 6) {
+        int x = (short)entry[0], y = (short)entry[1];
+        if (x >= WIDTH || y >= HEIGHT || x <= -16 || y <= -16 || (entry[2] & 3) == 2) continue;
+        unsigned key = view->keys[entry[4] & 1023];
+        if (key < RING_KEY_BASE || key > RING_KEY_LAST || ((key - RING_KEY_BASE) & 3)) continue;
+        sprite(x, y, (key - RING_KEY_BASE) >> 2, 1);
+        n++;
+    }
+    return n;
+}
+
 static void draw(const StageView *p, const Controls *c, int camera)
 {
     int n = 0;
@@ -86,7 +102,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
             else hi = mid;
         }
 
-        unsigned frame = player_frames[2*lo] == key && key != 65535 ? lo : 0;
+        unsigned frame = lo < player_layout[1] && player_frames[2*lo] == key && key != 65535 ? lo : 0;
         prepare_pose(frame);
         vdc_set_vram_write(VDC0,0xff00);
         n = draw_hud(p);
@@ -101,14 +117,17 @@ static void draw(const StageView *p, const Controls *c, int camera)
             sprite(p->x-c->x+p->anchor_x+dx,p->y-c->y+p->anchor_y+dy, sizeof actor_tiles/128+pattern,(p->flip_x<<11) | (p->flip_y<<15));
             n++;
         }
-    }
-    else vdc_set_vram_write(VDC0,0xff00);
-    for (int i=0; i<ring_count && n<64; i++) {
-        int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-8;
-        if (x>=WIDTH) continue;
-        if (p->rings && p->rings[ring_offset[i]] != 254 && x>-16 && y>-16 && y<HEIGHT) {
-            sprite(x,y,p->ticks/6%4,1);
-            n++;
+        // Draw static, scattered, and magnetic rings from live SA2 OAM (exact offsetX=8, offsetY=16).
+        n = draw_rings_oam(p, n);
+    } else {
+        vdc_set_vram_write(VDC0,0xff00);
+        for (int i=0; i<ring_count && n<64; i++) {
+            int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-16;
+            if (x>=WIDTH) continue;
+            if (p->rings && p->rings[ring_offset[i]] != 254 && x>-16 && y>-16 && y<HEIGHT) {
+                sprite(x,y,p->ticks/6%4,1);
+                n++;
+            }
         }
     }
     while (n++<64) sprite(0,-64,0,0);

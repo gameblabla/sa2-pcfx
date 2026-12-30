@@ -83,12 +83,25 @@ void PcfxReadStage(StageView *view)
     // Source poses face left. Affine movement clears the ordinary flip flags.
     const PlayerSpriteInfo *body = gPlayer.spriteInfoBody;
     unsigned flags = body ? body->s.frameFlags : SPRITE_FLAG_MASK_ROT_SCALE_ENABLE;
-    if (flags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE) {
-        view->flip_x = !view->left;
-        view->flip_y = !!GRAVITY_IS_INVERTED;
+    view->rot_scale = !!(flags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE);
+    view->rotation = (view->rot_scale && body) ? ((body->transform.rotation >> 2) & 255) : 0;
+    if (view->rot_scale) {
+        if (body) {
+            view->flip_x = body->transform.qScaleX < 0;
+            view->flip_y = body->transform.qScaleY < 0;
+        } else {
+            view->flip_x = !view->left;
+            view->flip_y = !!GRAVITY_IS_INVERTED;
+        }
+        // Match MACRO_8024B10_PSI_UPDATE: qScaleX < 0 shifts transform.x by -1.
+        if (view->flip_x)
+            view->x--;
     } else {
         view->flip_x = !!(flags & SPRITE_FLAG_MASK_X_FLIP);
         view->flip_y = !!(flags & SPRITE_FLAG_MASK_Y_FLIP);
+        // Match Player display: facing left shifts s->x by +1.
+        if (!view->flip_x)
+            view->x++;
     }
     const SpriteOffset *dims = body ? body->s.dimensions : NULL;
     view->anchor_x = view->anchor_y = 0;
