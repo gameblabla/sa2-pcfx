@@ -67,7 +67,7 @@ def build():
         selected = animations(index, name) | set(range(1120, 1125))
         active = (r for r in records if r[3] != 1123 or r[0] == labels[variant])
         bank, sizes = make_bank(selected, active, archive)
-        assert sizes[0] <= 40960 and sizes[1] <= 32 and sizes[2] <= 1020, name
+        assert sizes[0] <= 16384 and sizes[1] <= 32 and sizes[2] <= 1020, name
         directory.append(f'    {{ {len(banks)//2048}, {len(bank)} }},')
         banks.extend(bank)
     Path('build/actors.bin').write_bytes(banks)

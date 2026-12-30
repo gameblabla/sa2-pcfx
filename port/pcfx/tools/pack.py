@@ -1,6 +1,6 @@
 """Convert indexed GBA tile descriptors into KING BAT words."""
 from pathlib import Path
-from struct import iter_unpack
+from struct import iter_unpack, pack as encode
 import sys
 from PIL import Image
 
@@ -85,7 +85,7 @@ def sprites(data):
     dictionary = {}
     pieces, frames = [], []
     for key, offset, size, anim, w, h, _ in records:
-        if anim >= 20:
+        if anim >= 91:
             break
         assert key < 65535
         frames.extend((key, len(pieces)))
@@ -100,8 +100,15 @@ def sprites(data):
     frames.extend((65535, len(pieces)))
     bank = b''.join(dictionary)
     bank += bytes(-len(bank)%2048)
-    assert len(patterns) + len(bank)//2 <= 0xff00
-    data['player_frames'], data['player_pieces'] = frames, pieces
+    fixed = 896
+    slots = max((b-a)//2 for a, b in zip(frames[1::2], frames[3::2]))
+    assert len(patterns)//64 + fixed + 2*slots <= 1020
+    assert 0 < len(bank)-fixed*128 <= 512*1024
+    directory = encode(f'<{len(frames)+len(pieces)}H', *frames, *pieces)
+    directory += bytes(-len(directory)%2048)
+    assert len(directory) <= 24576
+    data['player_layout'] = [len(directory)//2048, len(frames)//2-1, fixed, slots]
+    bank = directory + bank
     data['player_sectors'] = [len(bank)//2048]
     Path('build/player.bin').write_bytes(bank)
 

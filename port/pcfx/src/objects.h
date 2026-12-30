@@ -25,7 +25,7 @@ enum { FIXED_PALETTES = sizeof actor_colors / (16 * sizeof(u16)) };
 static u8 active_palettes[16 - FIXED_PALETTES];
 
 // Borrow the act window only before switching levels. The first 8 KiB of
-// the screen buffer holds the cloud map, leaving 40 KiB for the directory.
+// the screen buffer holds the cloud map, followed by 16 KiB for objects and 24 KiB for player poses.
 static int load_objects(unsigned index)
 {
     if (index >= PLAYABLE_ACTS) return 0;
@@ -36,7 +36,7 @@ static int load_objects(unsigned index)
     unsigned palettes = read32(level_start+8), patterns = read32(level_start+12);
     if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > 1020) return 0;
     unsigned desc = 16 + frames*sizeof(ObjectFrame) + pieces*sizeof(ObjectPiece) + palettes*32;
-    if (desc > sizeof screen_bank-8192 || desc + patterns*128 > bytes) return 0;
+    if (desc > 16384 || desc + patterns*128 > bytes) return 0;
     u8 *dir = screen_bank+8192;
     memcpy(dir, level_start, desc);
     frame_count = frames;

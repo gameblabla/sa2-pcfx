@@ -43,13 +43,19 @@ def table(name):
     return [int(v) for v in body.split(',') if v.strip()]
 
 bank = Path('build/player.bin').read_bytes()
-frames = table('player_frames')
-pieces = table('player_pieces')
+sectors, count, fixed, slots = table('player_layout')
+directory = [v for v, in iter_unpack('<H', bank[:sectors*2048])]
+frames = directory[:2*(count+1)]
+pieces = directory[2*(count+1):]
+assert sectors <= 12 and frames[-1] <= len(pieces)
 assert len(bank) == table('player_sectors')[0] * 2048
-assert len(bank) + len(table('actor_tiles')) * 2 <= 0xff00 * 2
-body = [r for r in records if r[3] < 20]
+bank = bank[sectors*2048:]
+assert (fixed+2*slots)*128 + len(table('actor_tiles')) * 2 <= 0xff00 * 2
+assert len(bank)-fixed*128 <= 512*1024
+body = [r for r in records if r[3] < 91]
 assert frames[::2] == [r[0] for r in body] + [65535]
 for i, (_, offset, size, _, w, h, _) in enumerate(body):
+    assert frames[2*i+3]-frames[2*i+1] <= 2*slots
     out = bytearray(size)
     for j in range(frames[2*i+1], frames[2*i+3], 2):
         pattern, xy = pieces[j:j+2]

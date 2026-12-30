@@ -19,7 +19,7 @@ for index, (sector, length) in enumerate(directory):
     piece_base = 16 + frames*12
     palette_base = piece_base + pieces*4
     tiles = palette_base + palettes*32
-    assert tiles <= 40960 and tiles+128*patterns <= len(bank)
+    assert tiles <= 16384 and tiles+128*patterns <= len(bank)
     assert 0 < patterns <= 1020 and 0 < palettes <= 32
     present = {r[0] for r in iter_unpack('<IHBBBBH', bank[16:piece_base])}
     expected = [0,1,4,0,1,5,0,1,6,0,1,7,0,1,8,0,1,9,0,1,10,2,3]

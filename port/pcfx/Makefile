@@ -60,18 +60,18 @@ check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.
 
 .PHONY: boot-check
 boot-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1500 --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1900 --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
 	python3 tests/boot.py
 
 .PHONY: pad-check
 pad-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1600 --commands tests/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2000 --commands tests/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
 	python3 tests/boot.py pad
 .PHONY: play-check
 play-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2108 --commands tests/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2508 --commands tests/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
 	python3 tests/boot.py jump
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2458 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2858 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
 	python3 tests/boot.py play
 
 HOST_FLAGS := -iquote include -DPORTABLE=1 -DPLATFORM_PCFX=1 -DGAME=GAME_SA2 -DEUROPE -ffunction-sections -fdata-sections
@@ -96,7 +96,7 @@ game-link: $(OBJECTS) $(LDSCRIPT) resident.ld
 
 .PHONY: swap-check
 swap-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1900 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2300 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram build/sa2fx.cue
 	python3 tests/boot.py swap
 
 ACT_CHECKS := $(addprefix check-act-,0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22)

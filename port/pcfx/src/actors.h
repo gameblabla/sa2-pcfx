@@ -49,30 +49,59 @@ static int draw_hud(const StageView *view)
     return n;
 }
 
+static const u16 *player_frames, *player_pieces;
+static unsigned cached_pose = 65535, pose_slot;
+
+// Alternate slots so the previous SATB can finish scanning its patterns.
+static void prepare_pose(unsigned frame)
+{
+    if (frame == cached_pose) return;
+    cached_pose = frame;
+    pose_slot ^= 1;
+    unsigned first = player_frames[frame*2+1];
+    for (unsigned i=first; i<player_frames[frame*2+3]; i+=2) {
+        unsigned pattern = player_pieces[i];
+        if (pattern < player_layout[2]) continue;
+        king_set_kram_read(0x80000000u + (pattern-player_layout[2])*64, 1);
+        king_kram_stream();
+        unsigned slot = player_layout[2] + pose_slot*player_layout[3] + (i-first)/2;
+        vdc_set_vram_write(VDC0, sizeof actor_tiles/2 + slot*64);
+        vdc_vram_stream(VDC0);
+        for (int j=0; j<64; j++) vdc_vram_put(VDC0, king_kram_get());
+    }
+}
+
 static void draw(const StageView *p, const Controls *c, int camera)
 {
     int n = 0;
-    vdc_set_vram_write(VDC0,0xff00);
+
     if (!camera) {
-        n = draw_hud(p);
+
         // SA2 reserves the first OBJ slots for the single-player body.
         unsigned key = p->keys[0];
-        unsigned lo = 0, hi = sizeof player_frames / 4 - 1;
+        unsigned lo = 0, hi = player_layout[1];
         while (lo < hi) {
             unsigned mid = (lo + hi) / 2;
             if (player_frames[2*mid] < key) lo = mid + 1;
             else hi = mid;
         }
-        // Unbanked actions retain the idle pose.
+
         unsigned frame = player_frames[2*lo] == key && key != 65535 ? lo : 0;
+        prepare_pose(frame);
+        vdc_set_vram_write(VDC0,0xff00);
+        n = draw_hud(p);
         for (int i=player_frames[2*frame+1]; i<player_frames[2*frame+3] && n<64; i+=2) {
             unsigned xy = player_pieces[i+1];
             int dx = (int)(xy & 255)-128, dy = (int)(xy >> 8)-128;
             if (p->left) dx = -dx-16;
-            sprite(p->x-c->x+dx,p->y+17-c->y+dy, sizeof actor_tiles/128+player_pieces[i],p->left<<11);
+            unsigned pattern = player_pieces[i];
+            if (pattern >= player_layout[2])
+                pattern = player_layout[2] + pose_slot*player_layout[3] + (i-player_frames[2*frame+1])/2;
+            sprite(p->x-c->x+dx,p->y+17-c->y+dy, sizeof actor_tiles/128+pattern,p->left<<11);
             n++;
         }
     }
+    else vdc_set_vram_write(VDC0,0xff00);
     for (int i=0; i<ring_count && n<64; i++) {
         int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-8;
         if (x>=WIDTH) continue;

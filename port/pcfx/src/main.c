@@ -185,12 +185,28 @@ int main(void)
         return 1;
     }
     display();
-    unsigned bytes = player_sectors[0] * 2048u;
-    if (!load_bank(BINARY_LBA_PLAYER_BIN, level_start, level_start + bytes)) return 1;
+    unsigned sector = BINARY_LBA_PLAYER_BIN;
+    u8 *directory = screen_bank + 24576;
+    if (!load_bank(sector, directory, directory + player_layout[0]*2048)) return 1;
+    player_frames = (const u16 *)directory;
+    player_pieces = player_frames + 2*(player_layout[1]+1);
+    sector += player_layout[0];
+    unsigned bytes = player_layout[2]*128;
+    if (!load_bank(sector, level_start, level_start + bytes)) return 1;
     vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
     vdc_vram_stream(VDC0);
     for (unsigned i = 0; i < bytes / 2; i++)
         vdc_vram_put(VDC0, ((const u16 *)level_start)[i]);
+    sector += bytes/2048;
+    // KING increments within a 128K-word half-page.
+    unsigned remaining = player_sectors[0] - (sector - BINARY_LBA_PLAYER_BIN);
+    for (unsigned half=0; remaining; half++) {
+        unsigned count = remaining > 128 ? 128 : remaining;
+        if (!load_bank(sector, level_start, level_start + count*2048)) return 1;
+        upload(0x80000000u + half*0x20000, (const u16 *)level_start, count*2048);
+        sector += count;
+        remaining -= count;
+    }
     PcfxStartAct(0);
     if (errors) return 1;
     contrlr_pad_init(0);

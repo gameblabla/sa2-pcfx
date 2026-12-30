@@ -67,6 +67,10 @@ frames, pieces, palettes, _ = unpack_from("<4I", actor)
 desc = 16 + frames*12 + pieces*4 + palettes*32
 start = addresses["_screen_bank"] + 8192
 assert ram[start:start+desc] == actor[:desc]
+start = addresses["_screen_bank"] + 24576
+layout = Path("build/leaf.h").read_text().split(" player_layout[]")[1].split("{")[1]
+size = int(layout.split(",")[0])*2048
+assert ram[start:start+size] == Path("build/player.bin").read_bytes()[:size]
 assert word('_gTilemapsRef') == addresses['_gTilemaps']
 assert word('_gRefCollision') == word('_level_start')
 assert unpack_from('<I', ram, addresses['_gCollisionTable']+4*level)[0] == word('_level_start')
@@ -93,15 +97,15 @@ for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
 if replay:
     # Relative tick, held, pressed, released, camera x/y, pause.
     expected = [
-        (-5, 4, 4, 0, 0, 545, 0),
-        (-2, 0, 0, 4, 0, 545, 0),
-        (0, 16, 16, 0, 4, 545, 0),
-        (4, 17, 1, 0, 40, 545, 0),
-        (28, 24, 8, 1, 592, 545, 1),
-        (32, 32, 32, 24, 592, 545, 1),
-        (36, 40, 8, 0, 588, 545, 0),
-        (40, 128, 128, 40, 576, 549, 0),
-        (44, 0, 0, 128, 576, 561, 0),
+        (-5, 4, 4, 0, 0, 547, 0),
+        (-2, 0, 0, 4, 0, 547, 0),
+        (0, 16, 16, 0, 4, 547, 0),
+        (4, 17, 1, 0, 40, 547, 0),
+        (28, 24, 8, 1, 592, 547, 1),
+        (32, 32, 32, 24, 592, 547, 1),
+        (36, 40, 8, 0, 588, 547, 0),
+        (40, 128, 128, 40, 576, 551, 0),
+        (44, 0, 0, 128, 576, 563, 0),
     ]
     assert word('_pad_count') == len(expected), word('_pad_count')
     start = word('_pad_trace') + 5
