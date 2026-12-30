@@ -17,10 +17,10 @@ for zone in range(1, 9):
         if zone == 8:
             stem = 'zone_final_act_' + ('xx', 'ta53', 'unused')[slot]
             bg = stem + '_bg' if slot else None
-        entities = f'zone{zone}_' + ('act1', 'act2', 'boss')[slot]
+        entities = Path('../../data/sa2/maps') / stem.replace('_act_', '/act_') / 'entities'
         roots = [f'CollHeader_{stem}_fg', f'MapHeader_{stem}_fg0',
                  f'MapHeader_{stem}_fg1', bg]
-        roots += [f'{entities}_{kind}' for kind in ('interactables', 'enemies', 'itemboxes', 'rings')]
+        roots += [None] * 4  # Filled from the pre-compression outputs below.
         pointers = ' '.join(f'LONG(_{name})' if name else 'LONG(0)' for name in roots)
         script = Path('build/act.ld')
         script.write_text(f'''SECTIONS {{
@@ -34,7 +34,15 @@ for zone in range(1, 9):
         assert len(data) % 2048 == 0 and len(data) <= LIMIT - BASE
         for name, ptr in zip(roots, unpack_from('<8I', data)):
             assert (BASE + 40 <= ptr < BASE + len(data)) if name else ptr == 0
-        collision, front, back, _, *streams = unpack_from('<8I', data)
+        collision, front, back, _ = unpack_from('<4I', data)
+        streams = []
+        for kind in ('interactables', 'enemies', 'itemboxes', 'rings'):
+            raw = (entities / f'{kind}.bin').read_bytes()
+            assert len(raw) >= 12 and unpack_from('<I', raw)[0] >> 8 == len(raw), stem
+            streams.append(BASE + len(data))
+            data += raw + bytes(-len(raw) % 4)
+        data = data[:16] + pack('<4I', *streams) + data[32:]
+        data += bytes(-len(data) % 2048)
         *tables, width, height, px, py = unpack_from('<6IHHII', data, collision - BASE)
         assert all(BASE <= ptr < BASE + len(data) for ptr in tables), stem
         max_meta = 0
@@ -59,7 +67,6 @@ for zone in range(1, 9):
             data = data[:32] + pack('<II', BASE+len(data), len(bank)-8192) + data[40:] + bank
             data += bytes(-len(data) % 2048)
         assert len(data) <= LIMIT-BASE, stem
-        assert all(data[p - BASE] == 0x30 for p in streams), stem
         index.append(f'    {{ {len(archive)//2048}, {len(data)} }}, /* {stem} */')
         archive.extend(data)
 Path('build/level.bin').write_bytes(archive)

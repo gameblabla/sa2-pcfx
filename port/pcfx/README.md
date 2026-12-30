@@ -51,12 +51,13 @@ indices differ from the game's four-slot level IDs.
 
 Each record begins with eight V810 pointers to the collision header,
 front and back map headers, background (null for XX), interactables,
-enemies, item boxes and rings. Entity streams retain their RL encoding on disc.
-The loader expands the four streams into a 64 KiB writable area. Ring
+enemies, item boxes and rings. The packer places the four uncompressed
+entity binaries directly in the act at word-aligned addresses. The V810
+reads these in place, freeing the previous 64 KiB decoding buffer. Ring
 positions and layer switches come from these region tables. Host tests
-compare all 96 expanded streams with the original decomp binaries.
+compare all 96 resident streams with the original decomp binaries.
 The packer checks the map headers against the collision grids, verifies
-pointer bounds and checks the stream tags.
+pointer bounds and checks the stream lengths.
 
 Startup reads record zero and the separately linked graphics.bin before
 video initialization. Retries reuse both allocations. Emulator checks
@@ -67,7 +68,7 @@ Two more words at offsets 32 and 36 give the KING lookup address and
 pattern byte count. The 4096-entry lookup maps tile and flip bits to
 KING characters. Patterns follow the lookup. Both terrain planes use
 the original collision metatiles, grid dimensions and palette indices.
-The largest record is 282624 bytes within the 491520-byte act allocation.
+The largest record is 321536 bytes within the 491520-byte act allocation.
 
 The 23 populated records have static foreground patterns. The unused
 final map declares 8704 tile bytes but defines four, so its two extra

@@ -26,7 +26,7 @@ int main(void)
                      zone, slots[i%3 + (i>=21 ? 3 : 0)], names[k]);
             FILE *raw = fopen(path, "rb");
             assert(raw);
-            unsigned char expected[sizeof streams[0]];
+            unsigned char expected[16384];
             size_t length = fread(expected, 1, sizeof expected, raw);
             assert(fgetc(raw) == EOF && !ferror(raw));
             fclose(raw);

@@ -40,7 +40,7 @@ for bank in ("level", "graphics"):
 
 assert (word('_ring_count'), word('_switch_count')) == (291, 97)
 for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
-    start = addresses['_streams'] + i * 16384
+    start = unpack_from('<I', ram, addresses['_level_start'] + 16 + 4*i)[0]
     expected = Path(f'../../data/sa2/maps/zone_1/act_1/entities/{kind}.bin').read_bytes()
     assert ram[start:start + len(expected)] == expected, kind
 
