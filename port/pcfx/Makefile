@@ -16,7 +16,7 @@ build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
 build/acts.h build/level.bin &: tools/acts.py $(CORE) | build
 	python3 $< $(CORE) $(LD)
-build/main.o: build/acts.h
+build/main.o: build/acts.h src/entities.h
 build/main.o: CFLAGS += -DPCFX_DISC
 .PHONY: FORCE
 $(CORE): FORCE
@@ -24,11 +24,11 @@ $(CORE): FORCE
 
 
 LEAF := ../../data/sa2/maps/zone_1/act_1/tilemaps
-build/leaf.h: tools/pack.py $(LEAF)/../entities/rings.csv $(LEAF)/../entities/interactables.csv $(foreach anim,0000 0004 0009 0726,$(wildcard ../../graphics/sa2/obj_tiles/4bpp/anim_$(anim)/*.png)) $(wildcard ../../data/sa2/tilemaps/stage_1_bg_0_copy/*) $(wildcard $(LEAF)/*/*) | build
+build/leaf.h: tools/pack.py $(foreach anim,0000 0004 0009 0726,$(wildcard ../../graphics/sa2/obj_tiles/4bpp/anim_$(anim)/*.png)) $(wildcard ../../data/sa2/tilemaps/stage_1_bg_0_copy/*) $(wildcard $(LEAF)/*/*) | build
 	python3 $< $(LEAF) $@
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
-check: build/leaf.h host-terrain
+check: build/leaf.h build/acts.h build/level.bin host-terrain
 	cc -std=c11 -Wall -Werror -Ibuild -Isrc tests/world.c build/map.o -Wl,--gc-sections -o build/check
 	build/check
 	cc -std=c11 -Wall -Werror -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/pad.c -o build/pad

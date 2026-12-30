@@ -35,9 +35,9 @@ static void draw(const Player *p, const Controls *c, int camera)
             n++;
         }
     }
-    for (int i=0; i<RINGS && n<64; i++) {
+    for (int i=0; i<ring_count && n<64; i++) {
         int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-8;
-        if (x>=WIDTH) break;
+        if (x>=WIDTH) continue;
         if (!p->taken[i] && x>-16 && y>-16 && y<HEIGHT) {
             sprite(x,y,78+p->ticks/6%4,1);
             n++;

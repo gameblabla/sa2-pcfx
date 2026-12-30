@@ -76,21 +76,6 @@ def pack(root, output):
     data = {}
     meta = words(fg/'metatiles.tilemap2')
     sprites(data)
-    triggers = []
-    for line in (root.parent/'entities/interactables.csv').read_text().splitlines()[1:]:
-        fields = line.split(',')
-        if not fields[4].startswith('TOGGLE_PLAYER_LAYER__'):
-            continue
-        rx, ry, x, y = map(int, fields[:4])
-        w, h = map(int, fields[7:9])
-        x, y = rx*256+x*8, ry*256+y*8
-        triggers.append((x, y, x+w*8, y+h*8, int(fields[4].endswith('BACKGROUND'))))
-    data['triggers'] = [v for trigger in triggers for v in trigger]
-    rings = []
-    for line in (root.parent/'entities/rings.csv').read_text().splitlines()[1:]:
-        rx, ry, x, y = map(int, line.split(','))
-        rings.append((rx*256+x*8, ry*256+y*8))
-    data['rings'] = [v for pair in sorted(rings) for v in pair]
     data['cells'], data['terrain'] = convert(fg/'tileset.png', meta, 4096)
     clouds = root.parents[3]/"tilemaps/stage_1_bg_0_copy"
     data["cloud_map"], data["cloud_tiles"] = convert(clouds/"tiles.png", words(clouds/"tilemap.tilemap2"), 2048)

@@ -2,10 +2,12 @@
 #include "world.h"
 #include "input.h"
 
-enum { RINGS = sizeof rings / sizeof rings[0] / 2, Q = 256 };
+#include "entities.h"
+
+enum { Q = 256 };
 typedef struct {
     int x, feet, vx, vy, grounded, left, ticks, count, layer;
-    unsigned char taken[RINGS];
+    unsigned char taken[MAX_RINGS];
 } Player;
 
 void leaf_collision_init(void);
@@ -19,13 +21,13 @@ static void restart(Player *p)
     p->layer = 1;
     p->grounded = 1;
     p->vx = p->vy = p->left = p->ticks = p->count = 0;
-    for (int i=0; i<RINGS; i++) p->taken[i] = 0;
+    for (int i=0; i<ring_count; i++) p->taken[i] = 0;
 }
 
 // Leaf Forest toggle_player_layer.c tests the player origin inclusively.
 static int layer_at(int layer, int x, int y)
 {
-    for (unsigned i=0; i<sizeof triggers/sizeof triggers[0]; i+=5) {
+    for (int i=0; i<5*switch_count; i+=5) {
         const unsigned short *t = triggers+i;
         if (x>=t[0] && y>=t[1] && x<=t[2] && y<=t[3]) layer = t[4];
     }
@@ -102,8 +104,8 @@ static void simulate(Player *p, Controls *c)
         x = p->x/Q;
         y = p->feet/Q;
     }
-    for (int i=0; i<RINGS && rings[2*i]<=x+14; i++) {
-        if (!p->taken[i] && rings[2*i]>=x-14 && rings[2*i+1]>=y-36 && rings[2*i+1]<=y+5) {
+    for (int i=0; i<ring_count; i++) {
+        if (!p->taken[i] && rings[2*i]<=x+14 && rings[2*i]>=x-14 && rings[2*i+1]>=y-36 && rings[2*i+1]<=y+5) {
             p->taken[i] = 1;
             p->count++;
         }

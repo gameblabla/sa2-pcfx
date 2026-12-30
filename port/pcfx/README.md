@@ -16,7 +16,7 @@ Move with Left and Right, jump with I, pause with RUN and restart with III.
 SELECT toggles camera inspection. In that mode pan with the D-pad and
 hold I for fast scrolling.
 
-The disc boots directly into Act 1. The movement model is provisional. The stage CSV supplies 97 triggers that
+The disc boots directly into Act 1. The movement model is provisional. The resident act supplies 97 triggers that
 switch between the foreground and background collision grids.
 The VDC draws animated player and ring sprites. KING draws the two terrain
 planes and two repeating scenery planes with uniform scrolling. Sprite
@@ -51,7 +51,10 @@ indices differ from the game's four-slot level IDs.
 
 Each record begins with eight V810 pointers to the collision header,
 front and back map headers, background (null for XX), interactables,
-enemies, item boxes and rings. Entity streams retain their RL encoding.
+enemies, item boxes and rings. Entity streams retain their RL encoding on disc.
+The loader expands the four streams into a 64 KiB writable area. Ring
+positions and layer switches come from these region tables. Host tests
+compare all 96 expanded streams with the original decomp binaries.
 The packer checks the map headers against the collision grids, verifies
 pointer bounds and checks the stream tags.
 

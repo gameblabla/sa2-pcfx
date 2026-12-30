@@ -83,13 +83,14 @@ static void display(void)
 #endif
 extern u8 level_start[], graphics_start[], graphics_end[];
 
-#include "acts.h"
+
 
 int load_act(unsigned index)
 {
     if (index >= sizeof acts / sizeof acts[0]) return 0;
     unsigned bytes = acts[index].bytes;
-    return eris_cd_read(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, bytes) == bytes;
+    return eris_cd_read(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, bytes) == bytes
+        && read_entities(level_start, bytes);
 }
 
 static int load_bank(unsigned lba, u8 *start, u8 *end)

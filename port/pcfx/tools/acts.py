@@ -46,5 +46,5 @@ for zone in range(1, 9):
         index.append(f'    {{ {len(archive)//2048}, {len(data)} }}, /* {stem} */')
         archive.extend(data)
 Path('build/level.bin').write_bytes(archive)
-Path('build/acts.h').write_text('static const struct { unsigned sector, bytes; } acts[] = {\n'
+Path('build/acts.h').write_text(f'#define ACT_BASE {BASE}u\n' + 'static const struct { unsigned sector, bytes; } acts[] = {\n'
                                 + '\n'.join(index) + '\n};\n')
