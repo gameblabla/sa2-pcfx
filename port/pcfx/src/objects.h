@@ -49,7 +49,7 @@ static int load_objects(unsigned index)
         if (i && f->key <= object_frames[i-1].key) return 0;
     }
     for (unsigned i=0; i<pieces; i++)
-        if (object_pieces[i].pattern >= patterns) return 0;
+        if ((object_pieces[i].pattern & ~0x800u) >= patterns) return 0;
     memset(active_palettes, 255, sizeof active_palettes);
     vdc_set_vram_write(VDC1, 0);
     vdc_vram_stream(VDC1);
@@ -101,8 +101,8 @@ static void draw_objects(const StageView *view, int camera)
             if (sx<=-16 || sy<=-16 || sx>=WIDTH || sy>=HEIGHT) continue;
             vdc_vram_put(VDC1,sy+64);
             vdc_vram_put(VDC1,sx+32);
-            vdc_vram_put(VDC1,p->pattern*2);
-            vdc_vram_put(VDC1,palettes[pal] | ((flip&1)<<11) | ((flip&2)<<14));
+            vdc_vram_put(VDC1,(p->pattern & 1023)*2);
+            vdc_vram_put(VDC1,palettes[pal] | (((flip&1)<<11) ^ (p->pattern & 0x800)) | ((flip&2)<<14));
             n++;
         }
     }

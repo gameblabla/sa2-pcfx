@@ -17,7 +17,7 @@ def animations(index, name):
     if index >= 21 or index % 3 == 2:
         boss = index//3 if index < 21 else index-14
         return set(range(BOSSES[boss], BOSSES[boss+1])) | {619}
-    selected = set(ZONES[index//3]) | set(range(530,547)) | {613,619,724,725,727}
+    selected = set(ZONES[index//3]) | set(range(530,547)) | {477,613,619,724,725,727}
     path = Path('../../data/sa2/maps') / name.replace('_act_', '/act_') / 'entities/enemies.bin'
     data = path.read_bytes()
     w, h = unpack_from('<II', data, 4)
@@ -29,6 +29,21 @@ def animations(index, name):
             selected.update(ENEMIES[data[i+2]])
             i += 7
     return selected
+
+
+REVERSE = bytes(int(f'{v:08b}'[::-1], 2) for v in range(256))
+
+
+def pattern_id(patterns, piece):
+    if piece not in patterns:
+        # Reverse each plane's 16-bit rows. SATB bit 11 restores orientation.
+        mirror = bytearray(piece.translate(REVERSE))
+        mirror[::2], mirror[1::2] = mirror[1::2], mirror[::2]
+        other = patterns.get(bytes(mirror))
+        if other is not None:
+            return other | 0x800
+        patterns[piece] = len(patterns)
+    return patterns[piece]
 
 
 def make_bank(selected, records, archive):
@@ -44,7 +59,7 @@ def make_bank(selected, records, archive):
             piece = archive[pos:pos+128]
             if any(piece):
                 row, col = divmod(i, (w+15)//16)
-                pieces.append(pack('<HBB', patterns.setdefault(piece, len(patterns)), col*16, row*16))
+                pieces.append(pack('<HBB', pattern_id(patterns, piece), col*16, row*16))
         frames.append(pack('<IHBBBBH', key, start, len(pieces)-start, pal, w, h, 0))
     header = pack('<4I', len(frames), len(pieces), len(palettes), len(patterns))
     desc = header + b''.join(frames+pieces) + b''.join(palettes)

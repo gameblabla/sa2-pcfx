@@ -6,7 +6,7 @@ typedef struct {
     const unsigned char *rings;
     const void *oam;
     const unsigned *keys;
-    int flip_x, flip_y;
+    int flip_x, flip_y, anchor_x, anchor_y;
 } StageView;
 
 void PcfxReadStage(StageView *view);

@@ -25,6 +25,8 @@ for index, (sector, length) in enumerate(directory):
     expected = [0,1,4,0,1,5,0,1,6,0,1,7,0,1,8,0,1,9,0,1,10,2,3]
     assert present.intersection(labels) == {labels[expected[index]]}
     assert all(key in present for key, r in records.items() if r[3] in (1120,1121,1122,1124))
+    if index < 21 and index % 3 != 2:
+        assert all(key in present for key, r in records.items() if r[3] == 477)
     prev = -1
     for key, first, count, pal, w, h, reserved in iter_unpack('<IHBBBBH', bank[16:piece_base]):
         _, off, size, anim, width, height, _ = records[key]
@@ -36,10 +38,16 @@ for index, (sector, length) in enumerate(directory):
         out = bytearray(size)
         for i in range(first, first+count):
             pattern, x, y = unpack_from('<HBB', bank, piece_base + 4*i)
+            mirrored = pattern & 0x800
+            pattern &= ~0x800
             assert pattern < patterns and x < w and y < h
             pos = (y//16*((w+15)//16) + x//16)*128
             src = tiles+128*pattern
-            out[pos:pos+128] = bank[src:src+128]
+            tile = bank[src:src+128]
+            if mirrored:
+                tile = b''.join(int(f'{v:016b}'[::-1], 2).to_bytes(2, 'little')
+                                for v, in iter_unpack('<H', tile))
+            out[pos:pos+128] = tile
         assert out == archive[off+32:off+32+size]
         total += 1
 assert end == len(banks)

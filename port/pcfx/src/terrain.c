@@ -90,6 +90,17 @@ void PcfxReadStage(StageView *view)
         view->flip_x = !!(flags & SPRITE_FLAG_MASK_X_FLIP);
         view->flip_y = !!(flags & SPRITE_FLAG_MASK_Y_FLIP);
     }
+    const SpriteOffset *dims = body ? body->s.dimensions : NULL;
+    view->anchor_x = view->anchor_y = 0;
+    if (dims && dims != (void *)-1) {
+        // Packed pieces are relative to bottom center, before mirroring.
+        view->anchor_x = dims->width / 2 - dims->offsetX;
+        view->anchor_y = dims->height - dims->offsetY;
+        if (view->flip_x) view->anchor_x = -view->anchor_x;
+        if (view->flip_y) view->anchor_y = -view->anchor_y;
+        view->flip_x ^= dims->flip & 1;
+        view->flip_y ^= (dims->flip >> 1) & 1;
+    }
     view->ticks = gStageTime;
     view->count = gRingCount;
     view->camera_x = gCamera.x;
