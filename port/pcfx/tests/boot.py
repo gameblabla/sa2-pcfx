@@ -6,7 +6,11 @@ from struct import unpack_from
 
 replay = sys.argv[1:] == ['pad']
 mode = sys.argv[1] if len(sys.argv) > 1 else 'test'
-level = int(mode == "swap")
+cycling = mode.startswith('act')
+index = int(mode[3:]) if cycling else int(mode == 'swap')
+level = index + index//3
+zone = index//3 + 1 if index < 21 else 'final'
+act = ('1', '2', 'boss')[index%3] if index < 21 else ('xx', 'ta53')[index-21]
 ram = Path(f'build/{mode}.ram').read_bytes()
 addresses = {}
 for line in Path('build/sa2fx.map').read_text().splitlines():
@@ -24,9 +28,17 @@ def word(name):
 
 print('fields', word('_fields'), 'KRAM errors', word('_errors'))
 assert word('_fields') > 60 and word('_errors') == 0
-elapsed = word('_fields') - (unpack_from('<I', ram, addresses['_pad_trace'] + 56)[0] + 1 if level else 0)
-assert word('_gFrameCount') - elapsed in (0, 1)
-assert word('_gNumTasks') > 10
+if cycling:
+    print('level', ram[addresses['_gCurrentLevel']], 'stage ticks', word('_gStageTime'))
+    # Zone 6 starts the background clock at 0x380 in zone_6.inc.c.
+    elapsed = word('_gStageTime') - (0x380 if level in (20, 21) else 0)
+    assert elapsed > 120
+    assert word('_gFrameCount') >= elapsed - 1
+    assert word('_gNumTasks') > 2
+else:
+    elapsed = word('_fields') - (unpack_from('<I', ram, addresses['_pad_trace'] + 56)[0] + 1 if level else 0)
+    assert word('_gFrameCount') - elapsed in (0, 1)
+    assert word('_gNumTasks') > 10
 assert word('_gRefSpriteTables') == addresses['_gSpriteTables']
 buffers = {word(name) for name in ('_gLoadedSaveGame', '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer')}
 assert len(buffers) == 3 and all(0 < ptr < addresses['_graphics_start'] for ptr in buffers), buffers
@@ -42,7 +54,7 @@ for bank in ("level", "graphics"):
             assert int(sector) * 2048 == end
             end += int(size)
         assert end == len(data)
-        sector, size = map(int, entries[level])
+        sector, size = map(int, entries[index])
         data = data[sector*2048:sector*2048+size]
     assert data and len(data) % 2048 == 0
     assert ram[start:start + len(data)] == data, bank
@@ -68,7 +80,7 @@ if not level:
     assert word('_ring_count') == 291
 for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
     start = unpack_from('<I', ram, addresses['_level_start'] + 16 + 4*i)[0]
-    expected = Path(f'../../data/sa2/maps/zone_1/act_{level+1}/entities/{kind}.bin').read_bytes()
+    expected = Path(f'../../data/sa2/maps/zone_{zone}/act_{act}/entities/{kind}.bin').read_bytes()
     assert ram[start:start + len(expected)] == expected, kind
 
 if replay:

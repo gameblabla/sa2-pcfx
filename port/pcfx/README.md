@@ -5,6 +5,9 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
 
 * `make check` tests scrolling, controller masks, collision, stream copies
   and act residency on the host.
+* `make -j4 acts-check` starts each of the 23 playable records through the
+  controller and checks the active banks, task clock and pointers in RAM.
+  Use `make check-act-22` for one archive index. This checks startup only.
 * `make cd && make disc-check` builds and validates build/sa2fx.cue.
   Keep both BIN files beside the CUE.
 * `make boot-check pad-check play-check` runs the headless emulator.
