@@ -3,6 +3,7 @@
 
 #ifdef PCFX_DISC
 extern u8 level_start[];
+const u16 *act_metatiles(void) { return (const u16 *)gRefCollision->metatiles; }
 const u16 *act_grid(int layer) { return gRefCollision->map[layer]; }
 #define FIRST_COLLISION (*(const Collision *const *)level_start)
 #else

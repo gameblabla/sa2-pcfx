@@ -76,7 +76,13 @@ def pack(root, output):
     data = {}
     meta = words(fg/'metatiles.tilemap2')
     sprites(data)
-    data['cells'], data['terrain'] = convert(fg/'tileset.png', meta, 4096)
+    entries, data['terrain'] = convert(fg/'tileset.png', meta, 4096)
+    # The low 12 bits include both flip flags. Preserve the source palette.
+    lookup = [0] * 4096
+    for descriptor, entry in zip(meta, entries):
+        lookup[descriptor & 4095] = entry & 4095
+    assert all((d & 0xf000) | lookup[d & 4095] == e for d, e in zip(meta, entries))
+    data['terrain_lookup'] = lookup
     clouds = root.parents[3]/"tilemaps/stage_1_bg_0_copy"
     data["cloud_map"], data["cloud_tiles"] = convert(clouds/"tiles.png", words(clouds/"tilemap.tilemap2"), 2048)
     sky = words(bg/'tilemap.tilemap2')
