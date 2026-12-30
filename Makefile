@@ -62,7 +62,7 @@ else ifeq ($(PLATFORM),ps2)
   PREFIX := mips64r5900el-ps2-elf-
 else
 # Native
-  ifneq ($(PLATFORM),sdl)
+  ifeq ($(filter sdl pcfx,$(PLATFORM)),)
     $(error Unsupported CPU arch for platform '$(CPU_ARCH)', '$(PLATFORM)')
   endif
 endif # (PLATFORM == gba)
@@ -177,7 +177,9 @@ else ifeq ($(GAME), GAME_SA2)
 C_SRC_IGNORE_PATHS := -not -path "*/sa1/*"
 endif
 
-ifeq ($(PLATFORM),gba)
+ifeq ($(PLATFORM),pcfx)
+C_SRCS_IN := $(shell find $(C_SUBDIR) -name "*.c" $(C_SRC_IGNORE_PATHS) -not -path "*/platform/*") src/platform/shared/dma.c
+else ifeq ($(PLATFORM),gba)
 C_SRCS_IN := $(shell find $(C_SUBDIR) -name "*.c" $(C_SRC_IGNORE_PATHS) -not -path "*/platform/*")
 else ifeq ($(PLATFORM),sdl)
 C_SRCS_IN := $(shell find $(C_SUBDIR) -name "*.c" $(C_SRC_IGNORE_PATHS) -not -path "*/platform/win32/*" -not -path "*/platform/ps2/*")
@@ -389,7 +391,7 @@ infoshell = $(foreach line, $(shell $1 | sed "s/ /__SPACE__/g"), $(info $(subst 
 
 # Build tools when building the rom
 # Disable dependency scanning for clean/tidy/tools
-ifeq (,$(filter-out all rom compare libagbsyscall,$(MAKECMDGOALS)))
+ifeq (,$(filter-out all rom compare libagbsyscall core,$(MAKECMDGOALS)))
 # if we are doing any of these things, build tools first
 $(call infoshell, $(MAKE) tools)
 # ensure that tools did build

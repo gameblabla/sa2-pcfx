@@ -1,22 +1,28 @@
 NAME := sa2fx
-OBJECTS := build/main.o
+CORE := ../../build/pcfx/sa2/core.o
+OBJECTS := build/main.o $(CORE)
 DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
+LDFLAGS += --gc-sections
+.PHONY: FORCE
+$(CORE): FORCE
+	$(MAKE) -C ../.. -f port/pcfx/core.mk core PCFX_TOOLKIT_ROOT="$(PCFX_TOOLKIT_ROOT)"
+
 
 LEAF := ../../data/sa2/maps/zone_1/act_1/tilemaps
 build/leaf.h: tools/pack.py $(LEAF)/../entities/rings.csv $(LEAF)/../entities/interactables.csv $(foreach anim,0000 0004 0009 0726,$(wildcard ../../graphics/sa2/obj_tiles/4bpp/anim_$(anim)/*.png)) $(wildcard ../../data/sa2/tilemaps/stage_1_bg_0_copy/*) $(wildcard $(LEAF)/*/*) | build
 	python3 $< $(LEAF) $@
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
-check: build/leaf.h
-	cc -std=c11 -Wall -Werror -Ibuild -Isrc tests/world.c -o build/check
+check: build/leaf.h host-terrain
+	cc -std=c11 -Wall -Werror -Ibuild -Isrc tests/world.c build/map.o -Wl,--gc-sections -o build/check
 	build/check
 	cc -std=c11 -Wall -Werror -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/pad.c -o build/pad
 	build/pad
-	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c -o build/check-play
+	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
 	build/check-play
 
 .PHONY: boot-check
@@ -32,3 +38,15 @@ pad-check: cd
 play-check: cd
 	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1400 --commands tests/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
 	python3 tests/boot.py play
+
+HOST_FLAGS := -iquote include -DPORTABLE=1 -DPLATFORM_PCFX=1 -DGAME=GAME_SA2 -DEUROPE -ffunction-sections -fdata-sections
+HOST_MAP := data/sa2/maps/zone_1/act_1/tilemaps/fg/header.c
+HOST_TERRAIN := src/game/shared/stage/terrain_collision.c
+HOST_DIR := port/pcfx/build
+.PHONY: host-terrain
+host-terrain: $(CORE)
+	cd ../.. && cc $(HOST_FLAGS) -E $(HOST_MAP) -o $(HOST_DIR)/map.i
+	cd ../.. && tools/preproc/preproc $(HOST_DIR)/map.i sdl "" > $(HOST_DIR)/map.c
+	cd ../.. && cc $(HOST_FLAGS) -c $(HOST_DIR)/map.c -o $(HOST_DIR)/map.o
+	cd ../.. && cc $(HOST_FLAGS) -c $(HOST_TERRAIN) -o $(HOST_DIR)/collision.o
+	cd ../.. && cc $(HOST_FLAGS) -c port/pcfx/src/terrain.c -o $(HOST_DIR)/terrain.o

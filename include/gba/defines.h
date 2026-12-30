@@ -40,7 +40,10 @@
 #define OAM_ENTRY_COUNT 128
 #if PORTABLE
 // NOTE: Used in gba/types.h, so they have to be defined before the #include
-#if defined(__PSP__)
+#if defined(PLATFORM_PCFX)
+#define DISPLAY_WIDTH 256
+#define DISPLAY_HEIGHT 240
+#elif defined(__PSP__)
 // PSP: Use GBA-native resolution, SDL scales to 480x272
 #define DISPLAY_WIDTH  240
 #define DISPLAY_HEIGHT 160

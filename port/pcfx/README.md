@@ -22,3 +22,19 @@ The VDC draws animated player and ring sprites. KING draws the two terrain
 planes and two repeating scenery planes with uniform scrolling. Sprite
 priority is fixed. Loops, other interactables, enemies, HUD, stage completion,
 menus, other stages, sound and persistence are unfinished.
+
+## Game code in the disc build
+
+The disc build invokes `make -f port/pcfx/core.mk core` at the repository
+root. This uses the project's asset rules and portable preprocessor, compiles
+the European SA2 C sources for V810 at 256×240 and links them together into
+`build/pcfx/sa2/core.o`. The relocatable object still has unresolved platform
+and assembly dependencies. The final executable uses section garbage
+collection to retain the reachable code and data within PC-FX RAM.
+
+Leaf Forest uses the original foreground and background grids for both KING
+scrolling and collision. The player probes call the shared terrain routine
+`sub_801EC3C` through `src/terrain.c`. The host checks use the same source
+and stage header. The executable still starts in the prototype loop. Calling
+`AgbMain` requires additional platform services and a strategy for loading
+assets by scene.

@@ -76,9 +76,6 @@ def pack(root, output):
     data = {}
     meta = words(fg/'metatiles.tilemap2')
     sprites(data)
-    data['descriptors'] = meta
-    data['heights'] = list((fg/'height_map.coll').read_bytes())
-    data['flags'] = words(fg/'flags.coll')
     triggers = []
     for line in (root.parent/'entities/interactables.csv').read_text().splitlines()[1:]:
         fields = line.split(',')
@@ -107,7 +104,6 @@ def pack(root, output):
     for name in ('front', 'back'):
         grid = words(fg/f'map_{name}.bin')
         assert len(grid) == 206*32 and max(grid)*144+144 <= len(meta)
-        data[name] = grid
     with open(output, 'w') as stream:
         for name, values in data.items():
             print(f'static const unsigned short {name}[] = {{', file=stream)

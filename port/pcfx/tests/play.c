@@ -8,8 +8,8 @@ int main(void)
     Player p;
     Controls c = {0};
     restart(&p);
-    assert(!solid(1,96,671,0) && solid(1,96,672,0));
-    assert(!solid(0,96,672,0));
+    assert(!leaf_solid(1,96,671,0) && leaf_solid(1,96,672,0));
+    assert(!leaf_solid(0,96,672,0));
     assert(layer_at(1,3361,744)==0);
     assert(layer_at(0,3328,744)==1);
     assert(layer_at(0,96,655)==0);

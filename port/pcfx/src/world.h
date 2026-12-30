@@ -1,6 +1,7 @@
 #pragma once
 #include "leaf.h"
 
+extern const unsigned short Map_zone_1_act_1_fg0[], Map_zone_1_act_1_fg1[];
 enum { WIDTH = 256, HEIGHT = 240, MAX_X = 206*96-WIDTH, MAX_Y = 32*96-HEIGHT,
        COLS = 35, ROWS = 33 };
 
@@ -19,8 +20,8 @@ static void strip(int x, int y, int w, int h)
     for (int j = y; j < y+h; ++j) {
         for (int i = x; i < x+w; ++i) {
             unsigned addr = (j&63)*64 + (i&63);
-            put(addr, cell(front, i, j));
-            put(4096+addr, cell(back, i, j));
+            put(addr, cell(Map_zone_1_act_1_fg0, i, j));
+            put(4096+addr, cell(Map_zone_1_act_1_fg1, i, j));
         }
     }
 }

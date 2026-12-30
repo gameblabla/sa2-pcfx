@@ -18,8 +18,8 @@ static void check(int x, int y)
     for (int j=y/8-1; j<y/8-1+ROWS; j++) {
         for (int i=x/8-1; i<x/8-1+COLS; i++) {
             int addr = (j&63)*64+(i&63);
-            assert(bat[addr] == cell(front,i,j));
-            assert(bat[4096+addr] == cell(back,i,j));
+            assert(bat[addr] == cell(Map_zone_1_act_1_fg0,i,j));
+            assert(bat[4096+addr] == cell(Map_zone_1_act_1_fg1,i,j));
         }
     }
 }

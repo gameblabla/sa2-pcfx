@@ -8,8 +8,12 @@ typedef struct {
     unsigned char taken[RINGS];
 } Player;
 
+void leaf_collision_init(void);
+int leaf_solid(int layer, int x, int y, int ignore_platforms);
+
 static void restart(Player *p)
 {
+    leaf_collision_init();
     p->x = 96*Q;
     p->feet = 672*Q;
     p->layer = 1;
@@ -28,24 +32,10 @@ static int layer_at(int layer, int x, int y)
     return layer;
 }
 
-// Vertical profiles use signed high nibbles, with -8 denoting a full tile.
-static int solid(int layer, int x, int y, int ignore_platforms)
-{
-    if ((unsigned)x >= MAX_X+WIDTH || (unsigned)y >= MAX_Y+HEIGHT) return 0;
-    int block = (layer ? back : front)[y/96*206+x/96];
-    int d = descriptors[block*144 + y/8%12*12 + x/8%12];
-    int tile = d & 1023;
-    if (ignore_platforms && (flags[tile/8] & (1 << (tile%8*2)))) return 0;
-    int column = (x&7) ^ ((d&1024) ? 7 : 0);
-    int row = (y&7) ^ ((d&2048) ? 7 : 0);
-    int h = heights[tile*8+column] >> 4;
-    if (h == 0 || h == 8) return h == 8;
-    return h < 8 ? row >= h : row < h-8;
-}
 
 static int floor_at(int layer, int x, int y)
 {
-    return solid(layer,x-5,y,0) || solid(layer,x+5,y,0);
+    return leaf_solid(layer,x-5,y,0) || leaf_solid(layer,x+5,y,0);
 }
 
 static void simulate(Player *p, Controls *c)
@@ -71,7 +61,7 @@ static void simulate(Player *p, Controls *c)
     int step = target > p->x ? 1 : -1;
     while (x != target/Q) {
         int edge = x+step*6;
-        if (solid(p->layer,edge,y-10,1) || solid(p->layer,edge,y-23,1)) {
+        if (leaf_solid(p->layer,edge,y-10,1) || leaf_solid(p->layer,edge,y-23,1)) {
             target = x*Q;
             p->vx = 0;
             break;
@@ -99,7 +89,7 @@ static void simulate(Player *p, Controls *c)
                 p->vy = 0;
                 break;
             }
-            if (step < 0 && (solid(p->layer,x-5,y-28,1) || solid(p->layer,x+5,y-28,1))) {
+            if (step < 0 && (leaf_solid(p->layer,x-5,y-28,1) || leaf_solid(p->layer,x+5,y-28,1))) {
                 target = (y+1)*Q;
                 p->vy = 0;
                 break;
