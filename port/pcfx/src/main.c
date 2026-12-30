@@ -5,6 +5,12 @@
 #include "wait_frame.h"
 #include "world.h"
 #include "actors.h"
+#include "screens.h"
+#include "tilemaps.h"
+
+static u8 screen_bank[48*1024] __attribute__((aligned(4)));
+static const u16 *cloud_map, *cloud_tiles;
+static unsigned cloud_bytes;
 static Player player;
 static unsigned terrain_bytes, scenery_bytes;
 static const u16 *colors, *sky, *scenery;
@@ -56,7 +62,7 @@ static void display(void)
     for (int i=0; i<256; i++) tetsu_set_palette(i, colors[i]);
     upload(cg[1], terrain_lookup + 4096, terrain_bytes);
     upload(cg[3], scenery, scenery_bytes);
-    upload(cg[0], cloud_tiles, sizeof cloud_tiles);
+    upload(cg[0], cloud_tiles, cloud_bytes);
     for (int i=0; i<4096; i++) {
         put(bat[0]+i, cloud_map[(i/64%30)*32+(i&31)]);
         put(bat[3]+i, sky[i]);
@@ -82,6 +88,9 @@ static void display(void)
 #endif
 #ifndef BINARY_LBA_LEVEL_BIN
 #define BINARY_LBA_LEVEL_BIN 0
+#endif
+#ifndef BINARY_LBA_SCREENS_BIN
+#define BINARY_LBA_SCREENS_BIN 0
 #endif
 extern u8 level_start[], graphics_start[], graphics_end[];
 
@@ -121,10 +130,33 @@ static int load_bank(unsigned lba, u8 *start, u8 *end)
     return eris_cd_read(lba, start, bytes) == bytes;
 }
 
+static int load_screen(unsigned id)
+{
+    if (id >= sizeof screens / sizeof screens[0]) return 0;
+    unsigned bytes = screens[id].bytes;
+    if (bytes < 544 || bytes > sizeof screen_bank || (bytes & 2047)) return 0;
+    if (!load_bank(BINARY_LBA_SCREENS_BIN + screens[id].sector,
+                   screen_bank, screen_bank+bytes)) return 0;
+    unsigned w = read32(screen_bank), h = read32(screen_bank+4);
+    unsigned depth = read32(screen_bank+8), size = read32(screen_bank+12);
+    return w && h && w <= 128 && h <= 128 && (depth == 4 || depth == 8)
+        && size && size <= bytes-544 && w*h*2 <= bytes-544-size;
+}
+
+static int load_clouds(void)
+{
+    if (!load_screen(TM_STAGE_1_BG_0_COPY) || read32(screen_bank) != 32
+        || read32(screen_bank+4) != 30 || read32(screen_bank+8) != 4) return 0;
+    cloud_bytes = read32(screen_bank+12);
+    cloud_map = (const u16 *)(screen_bank+544);
+    cloud_tiles = cloud_map+32*30;
+    return 1;
+}
+
 int main(void)
 {
     Controls state = { .y = 535 };
-    if (!load_act(0)
+    if (!load_act(0) || !load_clouds()
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
         return 1;

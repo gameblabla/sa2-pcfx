@@ -5,7 +5,7 @@ DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
-APPEND := build/level.bin build/graphics.bin
+APPEND := build/level.bin build/graphics.bin build/screens.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections
@@ -16,7 +16,10 @@ build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
 build/acts.h build/level.bin &: tools/acts.py tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
 	python3 $< $(CORE) $(LD)
-build/main.o: build/acts.h src/entities.h
+build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
+	python3 $< $(CORE) $(LD)
+build/main.o: build/acts.h src/entities.h build/screens.h
+build/main.o: CFLAGS += -I../../include/constants/sa2
 build/main.o: CFLAGS += -DPCFX_DISC
 .PHONY: FORCE
 $(CORE): FORCE
@@ -28,7 +31,7 @@ build/leaf.h: tools/pack.py $(foreach anim,0000 0004 0009 0726,$(wildcard ../../
 	python3 $< $(LEAF) $@
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
-check: build/leaf.h build/acts.h build/level.bin host-terrain
+check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	cc -std=c11 -Wall -Werror -Ibuild -Isrc tests/world.c build/map.o -Wl,--gc-sections -o build/check
 	build/check
 	cc -std=c11 -Wall -Werror -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/pad.c -o build/pad
@@ -36,6 +39,7 @@ check: build/leaf.h build/acts.h build/level.bin host-terrain
 	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
 	build/check-play
 	python3 tests/terrain.py
+	python3 tests/screens.py
 
 .PHONY: boot-check
 boot-check: cd

@@ -59,8 +59,8 @@ compare all 96 resident streams with the original decomp binaries.
 The packer checks the map headers against the collision grids, verifies
 pointer bounds and checks the stream lengths.
 
-Startup reads record zero and the separately linked graphics.bin before
-video initialization. Retries reuse both allocations. Emulator checks
+Startup reads record zero, the cloud screen and the separately linked
+actor graphics before video initialization. Retries reuse all three banks. Emulator checks
 compare the active record and converted graphics against RAM after play.
 Use the CUE to boot since the program binary alone lacks the banks.
 
@@ -81,6 +81,16 @@ The packer checks shared palette banks for conflicts. XX has no base
 background and uses a transparent tile. The host checks compare the BAT
 and pattern data with an independent conversion of the source PNGs.
 
-The separate graphics bank contains Leaf Forest clouds and actor graphics.
+## Screen archive
+
+The build resolves the original tilemap table in core.o and writes IDs
+94 through 380 to screens.bin. Each sector-aligned bank has eight 32-bit
+fields (width, height, color depth, pattern bytes, frames, delay and two
+reserved zeros), 256 Tetsu colors, one KING BAT word per cell and the
+converted pattern frames. The largest bank uses 43008 bytes of a 48 KiB
+slot. The current player loads ID 113 for Leaf Forest clouds. Other screen
+IDs are tested offline. Affine maps still need their transforms at playback.
+
+The separate graphics bank contains actor graphics.
 Animated terrain, stage-specific scrolling, enemy and item spawning and
 game-driven act transitions remain unfinished.

@@ -83,8 +83,6 @@ def pack(root, output):
         lookup[descriptor & 4095] = entry & 4095
     assert all((d & 0xf000) | lookup[d & 4095] == e for d, e in zip(meta, entries))
     data['terrain_lookup'] = lookup
-    clouds = root.parents[3]/"tilemaps/stage_1_bg_0_copy"
-    data["cloud_map"], data["cloud_tiles"] = convert(clouds/"tiles.png", words(clouds/"tilemap.tilemap2"), 2048)
     for name in ('front', 'back'):
         grid = words(fg/f'map_{name}.bin')
         assert len(grid) == 206*32 and max(grid)*144+144 <= len(meta)

@@ -12,7 +12,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     parts = line.split()
     if parts[-2:] == ["=", "."]:
         parts = parts[:-2]
-    if parts and parts[-1] in ('_streams', '_ring_count', '_switch_count', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
+    if parts and parts[-1] in ('_screen_bank', '_ring_count', '_switch_count', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
         addresses[parts[-1]] = int(parts[0], 16)
 
 
@@ -37,6 +37,12 @@ for bank in ("level", "graphics"):
         data = data[:int(entries[0][1])]
     assert data and len(data) % 2048 == 0
     assert ram[start:start + len(data)] == data, bank
+
+match = re.search(r'\[113\] = { (\d+), (\d+) }', Path('build/screens.h').read_text())
+sector, length = map(int, match.groups())
+start = addresses['_screen_bank']
+clouds = Path('build/screens.bin').read_bytes()[sector*2048:sector*2048+length]
+assert ram[start:start+length] == clouds
 
 assert (word('_ring_count'), word('_switch_count')) == (291, 97)
 for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):

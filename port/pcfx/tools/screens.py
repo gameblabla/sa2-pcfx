@@ -1,0 +1,94 @@
+"""Resolve the decomp's tilemap IDs once, then bank non-act screens individually."""
+from functools import cache
+from pathlib import Path
+from struct import pack, unpack_from
+import subprocess
+import sys
+
+from pack import color
+from terrain import terrain_bank
+
+
+@cache
+def tetsu(rgb):
+    return color(' '.join(str(((rgb >> shift) & 31)*255//31) for shift in (0, 5, 10)))
+
+
+def convert(data, address, symbols):
+    w, h, anim, frames, delay, tiles, size, palette, offset, count, grid = unpack_from('<HHHBBIIIHHI', data, address)
+    name = symbols[address][1]
+    assert symbols[tiles][0] == size and symbols[palette][0] == 512
+    assert (offset, count) == (0, 256)
+    colors = [tetsu(v) for v in unpack_from('<256H', data, palette)]
+    length = symbols[grid][0]
+    if name == '_character_select_background':
+        # Its C header uses DISPLAY_WIDTH/HEIGHT, but the file is GBA-sized.
+        w, h = 30, 20
+    raw = data[tiles:tiles+size]
+    if length in (w*h, (w*h+3) & ~3):
+        assert size % 64 == 0 and not anim
+        depth = 8
+        entries = data[grid:grid+w*h]
+        assert max(entries) < size//64
+        patterns = bytearray(raw)
+        patterns[::2], patterns[1::2] = raw[1::2], raw[::2]
+    else:
+        assert w*h*2 <= length <= w*h*2+3, name
+        depth = 4
+        source = unpack_from(f'<{w*h}H', data, grid)
+        banks = []
+        if anim:
+            start, length = symbols['_Tiles_AnimTiles' + name]
+            assert length == (frames-1)*anim
+            banks.append(raw)
+            for i in range(frames-1):
+                banks.append(data[start+i*anim:start+(i+1)*anim] + raw[anim:])
+        else:
+            banks.append(raw)
+        # Keep identical tile indices in every frame, even for duplicate pixels.
+        keys = list(dict.fromkeys(d & 4095 for d in source))
+        indices = {key: i for i, key in enumerate(keys)}
+        entries = [(d & 0xf000) | indices[d & 4095] for d in source]
+        patterns = bytearray()
+        for bank in banks:
+            converted = terrain_bank(bank, source)
+            lookup = unpack_from('<4096H', converted)
+            for key in keys:
+                start = 8192 + lookup[key]*32
+                patterns += converted[start:start+32]
+    header = pack('<8I', w, h, depth, len(patterns), frames or 1, delay, 0, 0)
+    return header + pack('<256H', *colors) + pack(f'<{w*h}H', *entries) + patterns
+
+
+core, linker = sys.argv[1:]
+script = Path('build/screens.ld')
+script.write_text('SECTIONS { .screens 0 : { *(.rodata*) } }')
+subprocess.run([linker, '--gc-sections', '--oformat=binary', '-u', '_gTilemaps',
+                '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
+                '-o', 'build/screens.raw', '-Map', 'build/screens.map'], check=True)
+data = Path('build/screens.raw').read_bytes()
+symbols = {}
+for line in Path('build/screens.map').read_text().splitlines():
+    fields = line.split()
+    if len(fields) == 5 and fields[-1].startswith('_'):
+        address, size = int(fields[0], 16), int(fields[2], 16)
+        symbols[address] = size, fields[-1]
+        symbols[fields[-1]] = address, size
+table, length = symbols['_gTilemaps']
+archive = bytearray()
+index = []
+seen = {}
+for i, address in enumerate(unpack_from(f'<{length//4}I', data, table)):
+    if i < 94 or not address:
+        continue
+    if address not in seen:
+        record = convert(data, address, symbols)
+        record += bytes(-len(record) % 2048)
+        seen[address] = len(archive)//2048, len(record)
+        archive += record
+    sector, size = seen[address]
+    index.append(f'    [{i}] = {{ {sector}, {size} }}, /* {symbols[address][1]} */')
+Path('build/screens.bin').write_bytes(archive)
+Path('build/screens.h').write_text('static const struct { unsigned sector, bytes; } screens[] = {\n'
+                                  + '\n'.join(index) + '\n};\n')
+print(len(index), 'screen IDs, largest bank', max(size for _, size in seen.values()))
