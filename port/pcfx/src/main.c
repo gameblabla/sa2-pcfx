@@ -147,8 +147,7 @@ static int load_clouds(void)
 }
 
 extern void EngineInit(void);
-extern void VBlankIntrWait(void);
-extern void sample_game_input(unsigned *, unsigned *, unsigned *);
+extern void run_game_frame(unsigned *, unsigned *, unsigned *);
 extern int take_reset_request(void);
 
 void wait_pcfx_field(void) { game_screen_wait_frame(); }
@@ -170,7 +169,7 @@ int main(void)
     int camera = 0;
     contrlr_pad_init(0);
     for (;;) {
-        sample_game_input(&state.held, &state.pressed, &state.released);
+        run_game_frame(&state.held, &state.pressed, &state.released);
         if (state.pressed & KEY_START) state.paused ^= 1;
         if (state.pressed & KEY_SELECT) camera ^= 1;
         if (state.paused && (state.pressed & (KEY_UP | KEY_DOWN))) {
@@ -195,7 +194,6 @@ int main(void)
         }
         int x = state.x, y = state.y;
         update(x,y);
-        VBlankIntrWait();
         if (take_reset_request()) {
             EngineInit();
             restart(&player);

@@ -3,9 +3,7 @@
 #include "core.h"
 #include "platform/shared/dma.h"
 
-extern void GetInput(void);
 extern void wait_pcfx_field(void);
-extern unsigned pcfx_keys(void);
 static int reset_requested;
 
 void SoftReset(u32 flags)
@@ -34,12 +32,9 @@ int take_reset_request(void)
     return pending;
 }
 
-void sample_game_input(unsigned *held, unsigned *pressed, unsigned *released)
+void run_game_frame(unsigned *held, unsigned *pressed, unsigned *released)
 {
-    REG_VCOUNT = 0;
-    REG_DISPSTAT &= ~DISPSTAT_VBLANK;
-    REG_KEYINPUT = ~pcfx_keys();
-    GetInput();
+    EngineMainLoop();
     *held = gInput;
     *pressed = gPressedKeys;
     *released = gReleasedKeys;

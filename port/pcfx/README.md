@@ -38,7 +38,9 @@ against the sector-aligned act window.
 Leaf Forest uses the original foreground and background grids for both KING
 scrolling and collision. The player probes call the shared terrain routine
 `sub_801EC3C` through `src/terrain.c`. The host checks use the same source
-and stage header. The executable still starts in the prototype loop. Calling
+and stage header. The disc runs EngineMainLoop once per field, including TasksExec and the
+screen queues. The provisional movement and drawing code still runs after
+that call. EngineInit alone does not schedule the campaign tasks. Calling
 `AgbMain` requires additional platform services and a strategy for loading
 assets by scene.
 

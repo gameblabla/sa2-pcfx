@@ -5,5 +5,8 @@ void AgbMain(void)
 {
     EngineInit();
     GameInit();
-    EngineMainLoop();
+#if PLATFORM_PCFX
+    for (;;)
+#endif
+        EngineMainLoop();
 }

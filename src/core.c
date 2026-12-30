@@ -556,7 +556,7 @@ END_NONMATCH
 
 void EngineMainLoop(void)
 {
-#if !PLATFORM_WIN32
+#if !PLATFORM_WIN32 && !PLATFORM_PCFX
     while (TRUE)
 #endif
     {
@@ -987,6 +987,12 @@ void GetInput(void)
     u8 *repeatKeyCounters = gRepeatedKeysTestCounter, *firstIntervals = gKeysFirstRepeatIntervals,
        *continuedHoldIntervals = gKeysContinuedRepeatIntervals;
 
+#if PLATFORM_PCFX
+    extern unsigned pcfx_keys(void);
+    REG_VCOUNT = 0;
+    REG_DISPSTAT &= ~DISPSTAT_VBLANK;
+    REG_KEYINPUT = ~pcfx_keys();
+#endif
     gInput = (~REG_KEYINPUT & KEYS_MASK);
 
     // My guess is that whilst the input recorder
