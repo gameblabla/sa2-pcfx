@@ -76,15 +76,30 @@ def build():
     # SA2_ANIM_STAGE has one frame per variant in manifest order.
     labels = [r[0] for r in records if r[3] == 1123]
     assert len(labels) == 11
+    # Per-zone Stage Intro icons (1116) and zone names (1117).
+    intro_icons = [r[0] for r in records if r[3] == 1116]
+    intro_names = [r[0] for r in records if r[3] == 1117]
     for index, name in enumerate(names[:-1]):
         # Act 1/2, final/extra, then the seven boss zone names.
         variant = index-19 if index >= 21 else (4+index//3 if index%3 == 2 else index%3)
+        zone_idx = index - 14 if index >= 21 else index // 3
         selected = animations(index, name) | set(range(1120, 1125))
         selected.update(range(846, 855))
         selected.update((477, 730, 871, 872))
-        active = (r for r in records if r[3] != 1123 or r[0] == labels[variant])
+        # Game Over (731), Pause Menu (1066..1071), and Stage Intro UI (1112..1118).
+        selected.add(731)
+        selected.update(range(1066, 1072))
+        selected.update(range(1112, 1119))
+        icon_key = intro_icons[zone_idx]
+        name_keys = set(intro_names[zone_idx * 4:zone_idx * 4 + 4])
+        active = (
+            r for r in records
+            if (r[3] != 1123 or r[0] == labels[variant])
+            and (r[3] != 1116 or r[0] == icon_key)
+            and (r[3] != 1117 or r[0] in name_keys)
+        )
         bank, sizes = make_bank(selected, active, archive)
-        assert sizes[0] <= 16384 and sizes[1] <= 32 and sizes[2] <= 1440, name
+        assert sizes[0] <= 24576 and sizes[1] <= 40 and sizes[2] <= 1856, (name, sizes)
         directory.append(f'    {{ {len(banks)//2048}, {len(bank)} }},')
         banks.extend(bank)
     Path('build/actors.bin').write_bytes(banks)

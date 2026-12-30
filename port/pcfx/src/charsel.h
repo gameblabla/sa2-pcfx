@@ -121,6 +121,10 @@ static void charsel_enter(int language)
     vdc_vram_stream(VDC1);
     const u16 *banner = (const u16 *)(level_start + CHARSEL_BANNER_OFFSET + lang_idx * CHARSEL_BANNER_STRIDE);
     for (unsigned i = 0; i < CHARSEL_BANNER_STRIDE / 2; i++) vdc_vram_put(VDC1, banner[i]);
+    vdc_set_vram_write(VDC1, 0xff00);
+    vdc_vram_stream(VDC1);
+    for (int i = 0; i < 256; i++) vdc_vram_put(VDC1, 0);
+    vdc_set_satb_address(VDC1, 0xff00);
 
     coursesel_active = 0;
     charsel_active = 1;

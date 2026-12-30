@@ -54,7 +54,7 @@ _Static_assert(KRAM_BG3_CG_ADDR + KRAM_BG3_CG_WORDS <= KRAM_PAGE0_WORDS, "Page 0
  * Larger banks pin the first FIXED_OBJECTS patterns in VDC1 and stream the
  * remainder from overflow_tiles[] into a generation-tagged LRU cache.
  */
-#define VDC1_OBJECT_LIMIT       1440u
+#define VDC1_OBJECT_LIMIT       1856u
 #define VDC1_CACHE_SLOTS        96u
 #define VDC1_FIXED_OBJECTS      (VDC_MAX_PATTERNS - VDC1_CACHE_SLOTS) /* 924 patterns */
 

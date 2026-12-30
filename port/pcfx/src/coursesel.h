@@ -45,20 +45,25 @@ static int coursesel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, i
     upload(cg_addr, cg, size);
     int ox = (w == 30) ? 1 : 0;
     int oy = (h == 20) ? 5 : 0;
+    unsigned ocean_tile = map[(h - 1) * w + w / 2];
     for (int y = 0; y < 64; y++) {
         int sy = y - oy;
-        if (sy < 0) sy = 0;
-        else if (sy >= (int)h) sy = (int)h - 1;
         for (int x = 0; x < 64; x++) {
             int sx = x - ox;
+            if (sx < 0) sx = 0;
+            else if (sx >= (int)w) sx = (int)w - 1;
+            unsigned tile;
             if (is_header) {
-                if (sx < 0) sx = 0;
-                else if (sx >= (int)w) sx = (int)w - 1;
+                if (sy < 0) sy = 0;
+                else if (sy >= (int)h) sy = (int)h - 1;
+                tile = map[sy * w + sx];
             } else {
-                if (sx < 0) sx = 0;
-                else if (sx >= (int)w) sx = (int)w - 1;
+                /* Extend the world map beyond its 160px GBA height using pure ocean tiles
+                 * instead of repeating row 19 (which smears the bottom of Music Plant). */
+                if (sy < 0 || sy >= (int)h) tile = ocean_tile;
+                else tile = map[sy * w + sx];
             }
-            put(bat_addr + y * 64 + x, map[sy * w + sx]);
+            put(bat_addr + y * 64 + x, tile);
         }
     }
     return 1;
@@ -108,6 +113,11 @@ static void coursesel_enter(int character)
     vdc_vram_stream(VDC1);
     const u16 *pats = (const u16 *)(level_start + COURSESEL_PAT_OFFSET);
     for (unsigned i = 0; i < COURSESEL_PAT_BYTES / 2; i++) vdc_vram_put(VDC1, pats[i]);
+    /* Clear previous screen's SATB entries so Character Select never flashes during transition. */
+    vdc_set_vram_write(VDC1, 0xff00);
+    vdc_vram_stream(VDC1);
+    for (int i = 0; i < 256; i++) vdc_vram_put(VDC1, 0);
+    vdc_set_satb_address(VDC1, 0xff00);
 
     charsel_active = 0;
     coursesel_active = 1;

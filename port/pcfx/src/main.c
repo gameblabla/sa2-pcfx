@@ -8,7 +8,7 @@
 #include "screens.h"
 #include "tilemaps.h"
 
-static u8 screen_bank[24*1024] __attribute__((aligned(4)));
+static u8 screen_bank[32*1024] __attribute__((aligned(4)));
 static u8 player_dir[40*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes;
@@ -160,6 +160,14 @@ int PcfxPrepareStage(unsigned level)
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
     unsigned ch = PcfxSelectedCharacter();
     king_disable_microprogram();
+    /* Clear palette 0 to black during CD loads so transitions never flash solid green. */
+    tetsu_set_palette(0, 0x0088u);
+    vdc_set_vram_write(VDC0, 0xff00);
+    vdc_vram_stream(VDC0);
+    for (int i = 0; i < 256; i++) vdc_vram_put(VDC0, 0);
+    vdc_set_vram_write(VDC1, 0xff00);
+    vdc_vram_stream(VDC1);
+    for (int i = 0; i < 256; i++) vdc_vram_put(VDC1, 0);
     if (loaded_character != (int)ch) {
         resident_act = -1;
         if (!load_player(ch)) { errors |= 0x400; return 0; }
@@ -226,6 +234,7 @@ static int load_clouds(void)
 
 extern void EngineInit(void);
 extern unsigned PcfxInitGameState(void);
+extern void LoadCompletedSaveGame(void);
 extern void run_game_frame(unsigned *, unsigned *, unsigned *);
 extern int take_reset_request(void);
 
@@ -241,6 +250,9 @@ int main(void)
     Controls state = {0};
     EngineInit();
     PcfxInitGameState();
+#ifdef PCFX_TEST_UNLOCK
+    LoadCompletedSaveGame();
+#endif
     if (!load_clouds()
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
