@@ -827,9 +827,20 @@ const StagePreInitFunc sLevelTaskInits[] = {
 #ifndef COLLECT_RINGS_ROM
 void CreateStageEntitiesManager(void)
 {
+#if PLATFORM_PCFX
+    if (gGameMode == GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) return;
+#endif
     void *decompBuf;
     Task *t;
     EntitiesManager *em;
+#if PLATFORM_PCFX
+    t = TaskCreate(SA2_LABEL(Task_8008DCC), sizeof(EntitiesManager), 0x2000, 0, TaskDestructor_EntitiesManager);
+    em = TASK_DATA(t);
+    {
+        em->interactables = PcfxCreateStream(ACT_INTERACTABLES);
+        em->items = PcfxCreateStream(ACT_ITEMS);
+        em->enemies = PcfxCreateStream(ACT_ENEMIES);
+#else
     if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
         t = TaskCreate(SA2_LABEL(Task_8008DCC), sizeof(EntitiesManager), 0x2000, 0, TaskDestructor_EntitiesManager);
     } else {
@@ -839,11 +850,6 @@ void CreateStageEntitiesManager(void)
     em = TASK_DATA(t);
 
     if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
-#if PLATFORM_PCFX
-        em->interactables = PcfxCreateStream(ACT_INTERACTABLES);
-        em->items = PcfxCreateStream(ACT_ITEMS);
-        em->enemies = PcfxCreateStream(ACT_ENEMIES);
-#else
         decompBuf = EwramMalloc(gSpritePosData_interactables[gCurrentLevel]->size);
         RLUnCompWram(gSpritePosData_interactables[gCurrentLevel], decompBuf);
         em->interactables = decompBuf;
@@ -864,10 +870,12 @@ void CreateStageEntitiesManager(void)
             em->levelTask = sLevelTaskInits[gCurrentLevel]();
         }
 #endif
+#if !PLATFORM_PCFX
     } else {
         decompBuf = (void *)EWRAM_START + 0x3F000;
         RLUnCompWram(*(void **)((void *)EWRAM_START + 0x3300C), decompBuf);
         em->interactables = decompBuf;
+#endif
     }
 
     em->prevCamX = gCamera.x;

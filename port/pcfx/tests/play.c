@@ -11,7 +11,7 @@ void EwramFree(void *);
 int main(void)
 {
     FILE *file = fopen("build/level.bin", "rb");
-    static unsigned char image[0x58000];
+    static unsigned char image[0x54000];
     assert(file);
     EwramInitHeap();
     for (int i=sizeof acts/sizeof acts[0]-1; i>=0; --i) {

@@ -20,11 +20,19 @@ const u8 *const gDemoRecordings[] = {
 #endif
 };
 
+#if PLATFORM_PCFX
+static const u8 demo1[] = INCBIN_U8("data/sa2/recordings/demo_1.bin");
+static const u8 demo2[] = INCBIN_U8("data/sa2/recordings/demo_2.bin");
+static const u8 demo3[] = INCBIN_U8("data/sa2/recordings/demo_3.bin");
+static const u8 demo4[] = INCBIN_U8("data/sa2/recordings/demo_4.bin");
+
+#else
 static const u8 demo1[] = INCBIN_U8("data/sa2/recordings/demo_1.bin.lz");
 static const u8 demo2[] = INCBIN_U8("data/sa2/recordings/demo_2.bin.lz");
 static const u8 demo3[] = INCBIN_U8("data/sa2/recordings/demo_3.bin.lz");
 static const u8 demo4[] = INCBIN_U8("data/sa2/recordings/demo_4.bin.lz");
 
+#endif
 #if TAS_TESTING
 static const u8 speedrun[] = INCBIN_U8("data/sa2/recordings/dashjump_any_percent.bin.lz");
 #endif

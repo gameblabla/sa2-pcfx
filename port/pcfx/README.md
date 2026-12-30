@@ -28,9 +28,9 @@ menus, other stages, sound and persistence are unfinished.
 The disc build invokes `make -f port/pcfx/core.mk core` at the repository
 root. This uses the project's asset rules and portable preprocessor, compiles
 the European SA2 C sources for V810 at 256×240 and links them together into
-`build/pcfx/sa2/core.o`. The relocatable object still has unresolved platform
-and assembly dependencies. The final executable uses section garbage
-collection to retain the reachable code and data within PC-FX RAM.
+The final link retains AgbMain and its reachable code and data even while
+the hardware test loop owns startup. The linker checks the graphics boundary
+against the sector-aligned act window.
 
 Leaf Forest uses the original foreground and background grids for both KING
 scrolling and collision. The player probes call the shared terrain routine
@@ -41,7 +41,7 @@ assets by scene.
 
 ## Resident data
 
-The disc build links each act from core.o at 0x1a0000 with a limit of
+The disc build links each act from core.o at 0x1a4000 with a limit of
 0x1f8000, leaving the top 32 KiB for the stack. The linker reserves the
 same range in the executable. tools/acts.py concatenates the images into
 level.bin and generates a sector and byte count table in acts.h. Each

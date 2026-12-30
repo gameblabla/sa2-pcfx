@@ -1,6 +1,10 @@
 #include <string.h> // memcpy
 #include "global.h"
 #include "core.h"
+#if PLATFORM_PCFX
+#include "platform/pcfx/tiles.h"
+unsigned PcfxTileKeys[VRAM_SIZE / 32];
+#endif
 #include "flags.h"
 #include "sprite.h"
 #include "trig.h"
@@ -294,6 +298,10 @@ static AnimCmdResult animCmd_GetTiles(void *cursor, Sprite *s)
     if ((s->frameFlags & SPRITE_FLAG_MASK_19) == 0) {
         s32 tileIndex = cmd->tileIndex;
 
+#if PLATFORM_PCFX
+        // Preserve the bank key, including the depth bit, without queuing a GBA DMA.
+        PcfxBindTiles(s->graphics.dest, tileIndex, cmd->numTilesToCopy);
+#else
         if (tileIndex < 0) {
 #ifdef BUG_FIX
             // Compilers *should* optimize the multiplication with a '<< 6', clearing the
@@ -308,6 +316,7 @@ static AnimCmdResult animCmd_GetTiles(void *cursor, Sprite *s)
         }
 
         ADD_TO_GRAPHICS_QUEUE(&s->graphics)
+#endif
     }
 
     return 1;

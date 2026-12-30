@@ -8,6 +8,8 @@ const SpriteTables gSpriteTables = {
      gSpriteDimensions,
      (const u16**const)gSpriteOamData,
      (const ColorRaw*)gSpritePalettes,
+#if !PLATFORM_PCFX
      gObjTiles_4bpp,
      gObjTiles_8bpp
+#endif
 };

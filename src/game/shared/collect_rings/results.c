@@ -181,6 +181,11 @@ void LinkCommunicationError(void)
 // TODO: Maybe rename because this is also called before the 1st round?
 void CreateMultiplayerSinglePakResultsScreen(u32 a)
 {
+#if PLATFORM_PCFX
+    // No GBA child ROM or incoming single-pak result block on this platform.
+    CreateMultipackOutcomeScreen(OUTCOME_CONNECTION_ERROR);
+    return;
+#endif
     Sprite *s;
     u32 i;
     MultiplayerSinglePakResultsScreen *resultsScreen;

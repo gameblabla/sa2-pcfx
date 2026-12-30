@@ -599,7 +599,11 @@ void InitCamera(u32 level)
     } else
 #endif
     {
+#if PLATFORM_PCFX
+        gRefCollision = gCollisionTable[level];
+#else
         gRefCollision = *(Collision **)(EWRAM_START + 0x33004);
+#endif
     }
 
     camera->minY = 0;

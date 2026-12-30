@@ -8,7 +8,7 @@ CDDA_DIR := music
 APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
-LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections
+LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections --undefined=_AgbMain
 $(ELF): resident.ld
 boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics

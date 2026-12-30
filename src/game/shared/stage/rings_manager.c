@@ -128,6 +128,9 @@ const u8 *const gSpritePosData_rings[NUM_LEVEL_IDS] = {
 
 void CreateStageRingsManager(void)
 {
+#if PLATFORM_PCFX
+    if (gGameMode == GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) return;
+#endif
     Task *t;
     RingsManager *mgr;
     void **mgrRings;

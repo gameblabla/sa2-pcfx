@@ -11,6 +11,7 @@
 #include "lib/m4a/m4a.h"
 
 #include "game/sa2/multiplayer/mode_select.h"
+#include "game/shared/multiplayer/communication_outcome.h"
 #include "game/sa2/multiplayer/multipak_connection.h"
 #include "game/sa2/collect_rings/singlepak_connection.h"
 #include "game/sa2/save.h"
@@ -420,7 +421,12 @@ static void Task_ExitAndInitSelectedPakMode(void)
     if (pakMode == PAK_MODE_MULTI) {
         StartMultiPakConnect();
     } else {
+#if PLATFORM_PCFX
+        // PC-FX controllers cannot transfer an ARM program over a GBA link cable.
+        CreateMultipackOutcomeScreen(OUTCOME_CONNECTION_ERROR);
+#else
         StartSinglePakConnect();
+#endif
     }
 }
 

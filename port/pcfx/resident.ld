@@ -8,6 +8,6 @@ SECTIONS {
     _graphics_end = .;
   }
   ASSERT(SIZEOF(.graphics) > 0, "missing act data")
-  ASSERT(_graphics_end <= 0x1a0000, "graphics overlap act")
-  .level 0x1a0000 (NOLOAD) : { _level_start = .; . += 0x58000; }
+  ASSERT(_graphics_end <= 0x1a4000, "graphics overlap act")
+  .level 0x1a4000 (NOLOAD) : { _level_start = .; . += 0x54000; }
 } INSERT AFTER .bss;
