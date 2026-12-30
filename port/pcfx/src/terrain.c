@@ -1,11 +1,18 @@
 #include "global.h"
 #include "game/shared/stage/terrain_collision.h"
 
+#ifdef PCFX_DISC
+extern u8 level_start[];
+const u16 *act_grid(int layer) { return gRefCollision->map[layer]; }
+#define FIRST_COLLISION (*(const Collision *const *)level_start)
+#else
 extern const Collision CollHeader_zone_1_act_1_fg;
+#define FIRST_COLLISION (&CollHeader_zone_1_act_1_fg)
+#endif
 
 void leaf_collision_init(void)
 {
-    gRefCollision = &CollHeader_zone_1_act_1_fg;
+    gRefCollision = FIRST_COLLISION;
     // The metatile cache holds only coordinate quotients and remainders.
     // It remains valid across restarts without a GBA DMA reset.
 }

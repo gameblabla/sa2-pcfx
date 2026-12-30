@@ -81,7 +81,16 @@ static void display(void)
 #ifndef BINARY_LBA_LEVEL_BIN
 #define BINARY_LBA_LEVEL_BIN 0
 #endif
-extern u8 level_start[], level_end[], graphics_start[], graphics_end[];
+extern u8 level_start[], graphics_start[], graphics_end[];
+
+#include "acts.h"
+
+int load_act(unsigned index)
+{
+    if (index >= sizeof acts / sizeof acts[0]) return 0;
+    unsigned bytes = acts[index].bytes;
+    return eris_cd_read(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, bytes) == bytes;
+}
 
 static int load_bank(unsigned lba, u8 *start, u8 *end)
 {
@@ -92,7 +101,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end)
 int main(void)
 {
     Controls state = { .y = 535 };
-    if (!load_bank(BINARY_LBA_LEVEL_BIN, level_start, level_end)
+    if (!load_act(0)
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
         return 1;

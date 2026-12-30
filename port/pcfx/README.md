@@ -39,10 +39,27 @@ and stage header. The executable still starts in the prototype loop. Calling
 `AgbMain` requires additional platform services and a strategy for loading
 assets by scene.
 
-The linker resolves the act's pointers at their final RAM addresses.
-The boot image excludes the sector-aligned .level and .graphics sections.
-The CD build extracts them from the same ELF and appends them as level.bin
-and graphics.bin. Startup reads both before video initialization. Retries
-reuse those allocations. The emulator checks compare both entire banks
-against the RAM dump after play. Use the CUE to boot since the program
-binary alone lacks the banks.
+## Resident data
+
+The disc build links each act from core.o at 0x180000 with a limit of
+0x1f8000, leaving the top 32 KiB for the stack. The linker reserves the
+same range in the executable. tools/acts.py concatenates the images into
+level.bin and generates a sector and byte count table in acts.h. Each
+zone has three consecutive entries for Act 1, Act 2 and the boss. The
+last three entries are XX, TA53 and the unused final map. These compact
+indices differ from the game's four-slot level IDs.
+
+Each record begins with eight V810 pointers to the collision header,
+front and back map headers, background (null for XX), interactables,
+enemies, item boxes and rings. Entity streams retain their RL encoding.
+The packer checks the map headers against the collision grids, verifies
+pointer bounds and checks the stream tags.
+
+Startup reads record zero and the separately linked graphics.bin before
+video initialization. Retries reuse both allocations. Emulator checks
+compare the active record and converted graphics against RAM after play.
+Use the CUE to boot since the program binary alone lacks the banks.
+
+Only Leaf Forest Act 1 has converted KING and VDC graphics. The remaining
+records contain source assets. Loading a record does not switch the
+renderer, spawn entities or run the game's stage transition code.

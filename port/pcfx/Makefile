@@ -11,9 +11,13 @@ include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections
 $(ELF): resident.ld
 boot: $(APPEND)
-$(PROGRAM): OBJCOPY += --remove-section=.level --remove-section=.graphics
-build/level.bin build/graphics.bin: build/%.bin: $(ELF)
-	$(OBJCOPY) -O binary --only-section=.$* $< $@
+$(PROGRAM): OBJCOPY += --remove-section=.graphics
+build/graphics.bin: $(ELF)
+	$(OBJCOPY) -O binary --only-section=.graphics $< $@
+build/acts.h build/level.bin &: tools/acts.py $(CORE) | build
+	python3 $< $(CORE) $(LD)
+build/main.o: build/acts.h
+build/main.o: CFLAGS += -DPCFX_DISC
 .PHONY: FORCE
 $(CORE): FORCE
 	$(MAKE) -C ../.. -f port/pcfx/core.mk core PCFX_TOOLKIT_ROOT="$(PCFX_TOOLKIT_ROOT)"

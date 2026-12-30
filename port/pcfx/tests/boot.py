@@ -1,4 +1,5 @@
 """Check the headless RAM capture against addresses from this build."""
+import re
 import sys
 from pathlib import Path
 from struct import unpack_from
@@ -25,6 +26,15 @@ assert word('_fields') > 60 and word('_errors') == 0
 for bank in ("level", "graphics"):
     start = addresses[f"_{bank}_start"]
     data = Path(f"build/{bank}.bin").read_bytes()
+    if bank == "level":
+        entries = re.findall(r"\{ (\d+), (\d+) \}", Path("build/acts.h").read_text())
+        assert len(entries) == 24
+        end = 0
+        for sector, size in entries:
+            assert int(sector) * 2048 == end
+            end += int(size)
+        assert end == len(data)
+        data = data[:int(entries[0][1])]
     assert data and len(data) % 2048 == 0
     assert ram[start:start + len(data)] == data, bank
 

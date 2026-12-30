@@ -1,7 +1,13 @@
 #pragma once
 #include "leaf.h"
 
+#ifdef PCFX_DISC
+const unsigned short *act_grid(int layer);
+#define Map_zone_1_act_1_fg0 act_grid(0)
+#define Map_zone_1_act_1_fg1 act_grid(1)
+#else
 extern const unsigned short Map_zone_1_act_1_fg0[], Map_zone_1_act_1_fg1[];
+#endif
 enum { WIDTH = 256, HEIGHT = 240, MAX_X = 206*96-WIDTH, MAX_Y = 32*96-HEIGHT,
        COLS = 35, ROWS = 33 };
 

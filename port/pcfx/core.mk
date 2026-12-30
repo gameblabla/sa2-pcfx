@@ -3,6 +3,7 @@ GAME_REGION := EUROPE
 include Makefile
 C_OBJS += $(OBJ_DIR)/terrain.o
 SOURCE = $(patsubst $(OBJ_DIR)/%,%,$(@:.o=.c))
+$(OBJ_DIR)/terrain.o: FXFLAGS += -DPCFX_DISC
 $(OBJ_DIR)/terrain.o: SOURCE := port/pcfx/src/terrain.c
 $(OBJ_DIR)/terrain.o: port/pcfx/src/terrain.c $(C_HEADERS)
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
