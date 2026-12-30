@@ -62,6 +62,12 @@ static void check_occlusion(void)
     assert(sprite_sat[0][0][0] == 166 && !sprite_sat[0][0][3]);
     for (int i = 1; i <= 7; i++) assert(!sprite_sat[0][i][0]);
 
+    // A wide VDC1 spill can land in a VDC0 bank with an odd base.
+    sprite_begin();
+    assert(sprite_queue(0, 21, 81, 0, 0x1120));
+    clip_sat(0, 981, 11, 7989, 1687);
+    assert(sprite_sat[0][0][2] == 984*2);
+
     // Compare a flipped piece spanning the grassy edge with KING pixels.
     memset(vram[1], 255, 128);
     sprite_begin();
