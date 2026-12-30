@@ -6,7 +6,13 @@
 #include "constants/sa2/tilemaps.h"
 #include "constants/zones.h"
 
+#if PLATFORM_PCFX
+// Only the offline archive link retains the full table and its asset graph.
+const Tilemap *gTilemaps[TM_COUNT];
+const Tilemap *const gDiscTilemaps[] = {
+#else
 const Tilemap *const gTilemaps[] = {
+#endif
     [0] = &MapHeader_zone_1_act_1_fg0.tileset,
     [1] = &MapHeader_zone_1_act_1_fg1.tileset,
     [2] = &zone_1_act_1_bg,

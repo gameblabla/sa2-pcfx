@@ -10,14 +10,15 @@ typedef struct {
     unsigned char taken[MAX_RINGS];
 } Player;
 
-void leaf_collision_init(void);
+void act_spawn(int *x, int *y);
 int leaf_solid(int layer, int x, int y, int ignore_platforms);
 
 static void restart(Player *p)
 {
-    leaf_collision_init();
-    p->x = 96*Q;
-    p->feet = 672*Q;
+    int x, y;
+    act_spawn(&x, &y);
+    p->x = x*Q;
+    p->feet = (y+17)*Q;
     p->layer = 1;
     p->grounded = 1;
     p->vx = p->vy = p->left = p->ticks = p->count = 0;

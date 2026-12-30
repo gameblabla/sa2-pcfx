@@ -96,6 +96,8 @@ extern u8 level_start[], graphics_start[], graphics_end[];
 
 
 
+void bind_act(unsigned index);
+
 int load_act(unsigned index)
 {
     if (index >= sizeof acts / sizeof acts[0]) return 0;
@@ -121,6 +123,7 @@ int load_act(unsigned index)
     sky = colors+256;
     scenery = sky+4096;
     terrain_lookup = (const unsigned short *)(level_start+offset);
+    bind_act(index);
     return 1;
 }
 
@@ -155,7 +158,7 @@ static int load_clouds(void)
 
 int main(void)
 {
-    Controls state = { .y = 535 };
+    Controls state = {0};
     if (!load_act(0) || !load_clouds()
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
@@ -163,6 +166,8 @@ int main(void)
     }
     display();
     restart(&player);
+    state.x = clamp(player.x/Q-104,MAX_X);
+    state.y = clamp(player.feet/Q-137,MAX_Y);
     int camera = 0;
     contrlr_pad_init(0);
     for (;;) {

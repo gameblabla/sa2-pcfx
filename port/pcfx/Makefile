@@ -14,7 +14,7 @@ boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
 build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
-build/acts.h build/level.bin &: tools/acts.py tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
+build/acts.h build/level.bin &: tools/acts.py resident.ld tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
 	python3 $< $(CORE) $(LD)
 build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
 	python3 $< $(CORE) $(LD)
@@ -36,7 +36,7 @@ check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	build/check
 	cc -std=c11 -Wall -Werror -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/pad.c -o build/pad
 	build/pad
-	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
+	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/spawn.o build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
 	build/check-play
 	python3 tests/terrain.py
 	python3 tests/screens.py
@@ -66,3 +66,4 @@ host-terrain: $(CORE)
 	cd ../.. && cc $(HOST_FLAGS) -c $(HOST_DIR)/map.c -o $(HOST_DIR)/map.o
 	cd ../.. && cc $(HOST_FLAGS) -c $(HOST_TERRAIN) -o $(HOST_DIR)/collision.o
 	cd ../.. && cc $(HOST_FLAGS) -c port/pcfx/src/terrain.c -o $(HOST_DIR)/terrain.o
+	cd ../.. && cc $(HOST_FLAGS) -c src/game/sa2/stage/spawn_positions.c -o $(HOST_DIR)/spawn.o

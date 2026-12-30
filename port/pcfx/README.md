@@ -41,7 +41,7 @@ assets by scene.
 
 ## Resident data
 
-The disc build links each act from core.o at 0x180000 with a limit of
+The disc build links each act from core.o at 0x1a0000 with a limit of
 0x1f8000, leaving the top 32 KiB for the stack. The linker reserves the
 same range in the executable. tools/acts.py concatenates the images into
 level.bin and generates a sector and byte count table in acts.h. Each
@@ -68,7 +68,7 @@ Two more words at offsets 32 and 36 give the KING lookup address and
 pattern byte count. The 4096-entry lookup maps tile and flip bits to
 KING characters. Patterns follow the lookup. Both terrain planes use
 the original collision metatiles, grid dimensions and palette indices.
-The largest record is 339968 bytes within the 491520-byte act allocation.
+The largest record is 339968 bytes within the 360448-byte act allocation.
 
 The 23 populated records have static foreground patterns. The unused
 final map declares 8704 tile bytes but defines four, so its two extra
@@ -94,3 +94,8 @@ IDs are tested offline. Affine maps still need their transforms at playback.
 The separate graphics bank contains actor graphics.
 Animated terrain, stage-specific scrolling, enemy and item spawning and
 game-driven act transitions remain unfinished.
+
+The PC-FX game uses writable tilemap and collision pointer tables.
+Loading an act retires the old map pointers and binds the three new
+tilemap entries at the original four-slot level ID. The full table
+gDiscTilemaps is a build-time input only. Restarts use gSpawnPositions.

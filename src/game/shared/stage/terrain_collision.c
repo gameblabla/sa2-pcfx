@@ -130,6 +130,9 @@ extern const Collision CollHeader_zone_final_act_ta53_fg;
 extern const Collision CollHeader_zone_final_act_unused_fg;
 
 #ifndef COLLECT_RINGS_ROM
+#if PLATFORM_PCFX
+const Collision *gCollisionTable[NUM_LEVEL_IDS];
+#else
 const Collision *const gCollisionTable[] = {
     &CollHeader_zone_1_act_1_fg,          &CollHeader_zone_1_act_2_fg,      &CollHeader_zone_1_act_boss_fg,
     &CollHeader_zone_1_act_dummy_fg,      &CollHeader_zone_2_act_1_fg,      &CollHeader_zone_2_act_2_fg,
@@ -143,6 +146,7 @@ const Collision *const gCollisionTable[] = {
     &CollHeader_zone_1_act_dummy_fg,      &CollHeader_zone_final_act_xx_fg, &CollHeader_zone_final_act_ta53_fg,
     &CollHeader_zone_final_act_unused_fg,
 };
+#endif
 #endif
 #endif
 

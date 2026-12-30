@@ -63,7 +63,7 @@ def convert(data, address, symbols):
 core, linker = sys.argv[1:]
 script = Path('build/screens.ld')
 script.write_text('SECTIONS { .screens 0 : { *(.rodata*) } }')
-subprocess.run([linker, '--gc-sections', '--oformat=binary', '-u', '_gTilemaps',
+subprocess.run([linker, '--gc-sections', '--oformat=binary', '-u', '_gDiscTilemaps',
                 '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
                 '-o', 'build/screens.raw', '-Map', 'build/screens.map'], check=True)
 data = Path('build/screens.raw').read_bytes()
@@ -74,7 +74,7 @@ for line in Path('build/screens.map').read_text().splitlines():
         address, size = int(fields[0], 16), int(fields[2], 16)
         symbols[address] = size, fields[-1]
         symbols[fields[-1]] = address, size
-table, length = symbols['_gTilemaps']
+table, length = symbols['_gDiscTilemaps']
 archive = bytearray()
 index = []
 seen = {}

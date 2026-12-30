@@ -10,7 +10,7 @@ for line in Path('build/screens.map').read_text().splitlines():
     fields = line.split()
     if len(fields) == 5 and fields[-1].startswith('_'):
         symbols[fields[-1]] = int(fields[0], 16)
-headers = unpack_from('<381I', raw, symbols['_gTilemaps'])
+headers = unpack_from('<381I', raw, symbols['_gDiscTilemaps'])
 records = re.findall(r'\[(\d+)\] = { (\d+), (\d+) }', Path('build/screens.h').read_text())
 assert [int(i) for i, _, _ in records] == list(range(94,381))
 for index, sector, length in records:

@@ -12,7 +12,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     parts = line.split()
     if parts[-2:] == ["=", "."]:
         parts = parts[:-2]
-    if parts and parts[-1] in ('_screen_bank', '_ring_count', '_switch_count', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
+    if parts and parts[-1] in ('_gTilemapsRef', '_gTilemaps', '_gCollisionTable', '_gRefCollision', '_gCurrentLevel', '_screen_bank', '_ring_count', '_switch_count', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
         addresses[parts[-1]] = int(parts[0], 16)
 
 
@@ -37,6 +37,12 @@ for bank in ("level", "graphics"):
         data = data[:int(entries[0][1])]
     assert data and len(data) % 2048 == 0
     assert ram[start:start + len(data)] == data, bank
+
+assert ram[addresses['_gCurrentLevel']] == 0
+assert word('_gTilemapsRef') == addresses['_gTilemaps']
+assert word('_gRefCollision') == word('_gCollisionTable') == word('_level_start')
+assert unpack_from('<3I', ram, addresses['_gTilemaps']) == unpack_from('<3I', ram, addresses['_level_start']+4)
+assert not any(ram[addresses['_gTilemaps']+12:addresses['_gTilemaps']+93*4])
 
 match = re.search(r'\[113\] = { (\d+), (\d+) }', Path('build/screens.h').read_text())
 sector, length = map(int, match.groups())

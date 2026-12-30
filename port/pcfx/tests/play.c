@@ -8,7 +8,7 @@ static void put(unsigned address, unsigned value) { (void)address; (void)value; 
 int main(void)
 {
     FILE *file = fopen("build/level.bin", "rb");
-    static unsigned char image[0x78000];
+    static unsigned char image[0x58000];
     assert(file);
     for (int i=sizeof acts/sizeof acts[0]-1; i>=0; --i) {
         assert(!fseek(file, acts[i].sector*2048, SEEK_SET));

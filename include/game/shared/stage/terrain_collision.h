@@ -21,6 +21,10 @@ void SA2_LABEL(sub_801F044)(void);
 s32 SA2_LABEL(sub_801F100)(s32, s32, s32, s32, Func801F100);
 
 extern const Collision *gRefCollision;
+#if PLATFORM_PCFX && GAME == GAME_SA2
+extern const Collision *gCollisionTable[];
+#else
 extern const Collision *const gCollisionTable[];
+#endif
 
 #endif // GUARD_STAGE_COLLISION_H

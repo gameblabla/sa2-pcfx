@@ -6,7 +6,7 @@ from scenery import scenery_bank
 import subprocess
 import sys
 
-BASE = 0x180000
+BASE = 0x1a0000
 LIMIT = 0x1f8000
 core, linker = sys.argv[1:]
 archive = bytearray()
