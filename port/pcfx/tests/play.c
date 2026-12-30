@@ -8,7 +8,11 @@ int main(void)
     Player p;
     Controls c = {0};
     restart(&p);
-    assert(!solid(96,671,0) && solid(96,672,0));
+    assert(!solid(1,96,671,0) && solid(1,96,672,0));
+    assert(!solid(0,96,672,0));
+    assert(layer_at(1,3361,744)==0);
+    assert(layer_at(0,3328,744)==1);
+    assert(layer_at(0,96,655)==0);
     for (int i=0; i<200; i++) {
         read_controls(&c, i<60 ? JOY_RIGHT : i>=70 && i<90 ? JOY_I : 0);
         simulate(&p, &c);

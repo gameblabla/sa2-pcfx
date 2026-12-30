@@ -32,7 +32,21 @@ def color(line):
     y = (77*r + 150*g + 29*b) >> 8
     u = 128 + ((b-y)*144 >> 8)
     v = 128 + ((r-y)*182 >> 8)
-    return y << 8 | (u & 240) | (v >> 4)
+    # Pick the closest legal RGB result after chroma quantization.
+    best = float('inf')
+    for a in range(max(0, u//16-2), min(16, u//16+4)):
+        for b_index in range(max(0, v//16-2), min(16, v//16+4)):
+            du, dv = (a-8)*16, (b_index-8)*16
+            offsets = (1.402*dv, -0.344*du-0.714*dv, 1.772*du)
+            lo, hi = max(0, 2-int(min(offsets))), min(255, 253-int(max(offsets)))
+            if lo > hi:
+                continue
+            luma = min(hi, max(lo, round((r+g+b-sum(offsets))/3)))
+            error = sum((luma+off-channel)**2 for off, channel in zip(offsets, (r,g,b)))
+            if error < best:
+                best = error
+                word = luma << 8 | a << 4 | b_index
+    return word
 
 
 def sprites(data):
@@ -65,6 +79,16 @@ def pack(root, output):
     data['descriptors'] = meta
     data['heights'] = list((fg/'height_map.coll').read_bytes())
     data['flags'] = words(fg/'flags.coll')
+    triggers = []
+    for line in (root.parent/'entities/interactables.csv').read_text().splitlines()[1:]:
+        fields = line.split(',')
+        if not fields[4].startswith('TOGGLE_PLAYER_LAYER__'):
+            continue
+        rx, ry, x, y = map(int, fields[:4])
+        w, h = map(int, fields[7:9])
+        x, y = rx*256+x*8, ry*256+y*8
+        triggers.append((x, y, x+w*8, y+h*8, int(fields[4].endswith('BACKGROUND'))))
+    data['triggers'] = [v for trigger in triggers for v in trigger]
     rings = []
     for line in (root.parent/'entities/rings.csv').read_text().splitlines()[1:]:
         rx, ry, x, y = map(int, line.split(','))

@@ -7,7 +7,7 @@ CDDA_DIR := music
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 
 LEAF := ../../data/sa2/maps/zone_1/act_1/tilemaps
-build/leaf.h: tools/pack.py $(LEAF)/../entities/rings.csv $(foreach anim,0000 0004 0009 0726,$(wildcard ../../graphics/sa2/obj_tiles/4bpp/anim_$(anim)/*.png)) $(wildcard ../../data/sa2/tilemaps/stage_1_bg_0_copy/*) $(wildcard $(LEAF)/*/*) | build
+build/leaf.h: tools/pack.py $(LEAF)/../entities/rings.csv $(LEAF)/../entities/interactables.csv $(foreach anim,0000 0004 0009 0726,$(wildcard ../../graphics/sa2/obj_tiles/4bpp/anim_$(anim)/*.png)) $(wildcard ../../data/sa2/tilemaps/stage_1_bg_0_copy/*) $(wildcard $(LEAF)/*/*) | build
 	python3 $< $(LEAF) $@
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check

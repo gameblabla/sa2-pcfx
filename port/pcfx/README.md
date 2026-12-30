@@ -16,7 +16,8 @@ Move with Left and Right, jump with I, pause with RUN and restart with III.
 SELECT toggles camera inspection. In that mode pan with the D-pad and
 hold I for fast scrolling.
 
-The disc boots directly into Act 1. The movement model is provisional.
+The disc boots directly into Act 1. The movement model is provisional. The stage CSV supplies 97 triggers that
+switch between the foreground and background collision grids.
 The VDC draws animated player and ring sprites. KING draws the two terrain
 planes and two repeating scenery planes with uniform scrolling. Sprite
 priority is fixed. Loops, other interactables, enemies, HUD, stage completion,
