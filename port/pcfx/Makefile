@@ -87,3 +87,8 @@ host-terrain: $(CORE)
 .PHONY: game-link
 game-link: $(OBJECTS) $(LDSCRIPT) resident.ld
 	$(LD) $(LDFLAGS) -u _AgbMain --error-limit=0 $(OBJECTS) $(LIBS) -o build/game.elf -Map build/game.map
+
+.PHONY: swap-check
+swap-check: cd
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 1800 --commands tests/swap.txt --screenshot build/swap.png --dump ram build/swap.ram build/sa2fx.cue
+	python3 tests/boot.py swap

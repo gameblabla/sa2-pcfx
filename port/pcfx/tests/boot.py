@@ -6,6 +6,7 @@ from struct import unpack_from
 
 replay = sys.argv[1:] == ['pad']
 mode = sys.argv[1] if len(sys.argv) > 1 else 'test'
+level = int(mode == "swap")
 ram = Path(f'build/{mode}.ram').read_bytes()
 addresses = {}
 for line in Path('build/sa2fx.map').read_text().splitlines():
@@ -36,15 +37,21 @@ for bank in ("level", "graphics"):
             assert int(sector) * 2048 == end
             end += int(size)
         assert end == len(data)
-        data = data[:int(entries[0][1])]
+        sector, size = map(int, entries[level])
+        data = data[sector*2048:sector*2048+size]
     assert data and len(data) % 2048 == 0
     assert ram[start:start + len(data)] == data, bank
 
-assert ram[addresses['_gCurrentLevel']] == 0
+assert ram[addresses['_gCurrentLevel']] == level
 assert word('_gTilemapsRef') == addresses['_gTilemaps']
-assert word('_gRefCollision') == word('_gCollisionTable') == word('_level_start')
-assert unpack_from('<3I', ram, addresses['_gTilemaps']) == unpack_from('<3I', ram, addresses['_level_start']+4)
-assert not any(ram[addresses['_gTilemaps']+12:addresses['_gTilemaps']+93*4])
+assert word('_gRefCollision') == word('_level_start')
+assert unpack_from('<I', ram, addresses['_gCollisionTable']+4*level)[0] == word('_level_start')
+maps = list(unpack_from('<93I', ram, addresses['_gTilemaps']))
+expected = [0]*93
+expected[level*3:level*3+3] = unpack_from('<3I', ram, addresses['_level_start']+4)
+assert maps == expected
+if level:
+    assert word('_gCollisionTable') == 0
 
 match = re.search(r'\[113\] = { (\d+), (\d+) }', Path('build/screens.h').read_text())
 sector, length = map(int, match.groups())
@@ -52,10 +59,11 @@ start = addresses['_screen_bank']
 clouds = Path('build/screens.bin').read_bytes()[sector*2048:sector*2048+length]
 assert ram[start:start+length] == clouds
 
-assert (word('_ring_count'), word('_switch_count')) == (291, 97)
+if not level:
+    assert (word('_ring_count'), word('_switch_count')) == (291, 97)
 for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
     start = unpack_from('<I', ram, addresses['_level_start'] + 16 + 4*i)[0]
-    expected = Path(f'../../data/sa2/maps/zone_1/act_1/entities/{kind}.bin').read_bytes()
+    expected = Path(f'../../data/sa2/maps/zone_1/act_{level+1}/entities/{kind}.bin').read_bytes()
     assert ram[start:start + len(expected)] == expected, kind
 
 if replay:

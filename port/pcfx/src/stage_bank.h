@@ -4,6 +4,7 @@ static int load_act(unsigned index)
 {
     if (index >= sizeof acts / sizeof acts[0]) return 0;
     unsigned bytes = acts[index].bytes;
+    if (bytes < 2048 || bytes > 0x54000 || (bytes & 2047)) return 0;
     if (eris_cd_read(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, bytes) != bytes
         || bytes < 40 || !read_entities(level_start, bytes)) return 0;
     unsigned collision = read32(level_start) - ACT_BASE;
@@ -29,11 +30,13 @@ static int load_act(unsigned index)
 }
 
 // SA2 reserves four IDs per zone. The archive omits the fourth slot.
+// The last archive record is the unused final map.
+enum { PLAYABLE_ACTS = sizeof acts / sizeof acts[0] - 1 };
 static int resident_act = -1;
 
 static int ensure_act(unsigned level)
 {
-    if (level > 29 || level % 4 == 3) return 0;
+    if (level >= PLAYABLE_ACTS + PLAYABLE_ACTS/3 || level % 4 == 3) return 0;
     unsigned index = level / 4 * 3 + level % 4;
     if (resident_act != (int)index) {
         // A short CD transfer can already have overwritten the old image.

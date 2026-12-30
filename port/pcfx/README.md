@@ -15,13 +15,16 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
 Move with Left and Right, jump with I, pause with RUN and restart with III.
 SELECT toggles camera inspection. In that mode pan with the D-pad and
 hold I for fast scrolling.
+While paused, press Down or Up to inspect the next or previous act.
+This cycles through 23 resident maps, including boss arenas. Run
+`make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
 The disc boots directly into Act 1. The movement model is provisional. The resident act supplies 97 triggers that
 switch between the foreground and background collision grids.
 The VDC draws animated player and ring sprites. KING draws the two terrain
 planes and two repeating scenery planes with uniform scrolling. Sprite
 priority is fixed. Loops, other interactables, enemies, HUD, stage completion,
-menus, other stages, sound and persistence are unfinished.
+menus, campaign progression, sound and persistence are unfinished.
 
 ## Game code in the disc build
 

@@ -110,6 +110,9 @@ int PcfxPrepareStage(unsigned level)
     upload(0x2a000, scenery, scenery_bytes);
     for (unsigned i = 0; i < 256; i++) tetsu_set_palette(i, colors[i]);
     for (unsigned i = 0; i < 4096; i++) put(0x21000+i, sky[i]);
+    // Only Leaf Forest uses the extra cloud plane loaded at boot.
+    int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
+    king_set_bg_mode(level == 0 ? mode : 0, mode, mode, mode);
     invalidate_world();
     return 1;
 }
@@ -170,6 +173,17 @@ int main(void)
         sample_game_input(&state.held, &state.pressed, &state.released);
         if (state.pressed & KEY_START) state.paused ^= 1;
         if (state.pressed & KEY_SELECT) camera ^= 1;
+        if (state.paused && (state.pressed & (KEY_UP | KEY_DOWN))) {
+            int step = state.pressed & KEY_DOWN ? 1 : -1;
+            unsigned next = (resident_act + step + PLAYABLE_ACTS) % PLAYABLE_ACTS;
+            king_disable_microprogram();
+            if (!PcfxPrepareStage(next + next/3)) return 1;
+            restart(&player);
+            state.x = clamp(player.x/Q-104, MAX_X);
+            state.y = clamp(player.feet/Q-137, MAX_Y);
+            update(state.x, state.y);
+            king_enable_microprogram();
+        }
         if (camera) pan(&state, MAX_X, MAX_Y);
         else simulate(&player, &state);
         held = state.held;
