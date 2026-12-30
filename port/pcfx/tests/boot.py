@@ -60,6 +60,13 @@ for bank in ("level", "graphics"):
     assert ram[start:start + len(data)] == data, bank
 
 assert ram[addresses['_gCurrentLevel']] == level
+# The actor directory remains in RAM after the act overwrites the transfer area.
+sector, length = map(int, re.findall(r"{ (\d+), (\d+) }", Path("build/actors.h").read_text())[index])
+actor = Path("build/actors.bin").read_bytes()[sector*2048:sector*2048+length]
+frames, pieces, palettes, _ = unpack_from("<4I", actor)
+desc = 16 + frames*12 + pieces*4 + palettes*32
+start = addresses["_screen_bank"] + 8192
+assert ram[start:start+desc] == actor[:desc]
 assert word('_gTilemapsRef') == addresses['_gTilemaps']
 assert word('_gRefCollision') == word('_level_start')
 assert unpack_from('<I', ram, addresses['_gCollisionTable']+4*level)[0] == word('_level_start')
@@ -86,7 +93,7 @@ for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
 if replay:
     # Relative tick, held, pressed, released, camera x/y, pause.
     expected = [
-        (-4, 4, 4, 0, 0, 545, 0),
+        (-5, 4, 4, 0, 0, 545, 0),
         (-2, 0, 0, 4, 0, 545, 0),
         (0, 16, 16, 0, 4, 545, 0),
         (4, 17, 1, 0, 40, 545, 0),
@@ -97,7 +104,7 @@ if replay:
         (44, 0, 0, 128, 576, 561, 0),
     ]
     assert word('_pad_count') == len(expected), word('_pad_count')
-    start = word('_pad_trace') + 4
+    start = word('_pad_trace') + 5
     for i, wanted in enumerate(expected):
         tick, *state = unpack_from('<7I', ram, addresses['_pad_trace'] + 28 * i)
         actual = (tick - start, *state)
@@ -141,3 +148,13 @@ if mode in ('jump', 'play'):
     timer = screen.crop((98, 0, 156, 16)).getcolors(928)
     assert sum(n for n, rgb in timer if min(rgb) > 225) > 30
     assert sum(n for n, rgb in timer if max(rgb) < 40) > 60
+
+if cycling and index == 2:
+    # Hammer Tank enters from the right. Verify warm-colored pixels from
+    # both the hammer and the chassis against the cool sky on VDC1.
+    from PIL import Image
+
+    screen = Image.open(f'build/{mode}.png').convert('RGB')
+    for box in ((190, 32, 250, 90), (230, 92, 256, 154)):
+        colors = screen.crop(box).getcolors(4096)
+        assert sum(n for n, (r, g, b) in colors if r > 155 and g < 130 and b < 100) > 50

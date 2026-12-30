@@ -24,8 +24,9 @@ This cycles through 23 resident maps, including boss arenas. Run
 
 The disc boots directly into Leaf Forest Act 1. GameStageStart creates the
 original SA2 player, camera, ring, entity, intro and game stage tasks. The
-intro temporarily locks control. The VDC currently draws only a limited set
-of player poses, rings and the stage HUD. Enemies and hazards can affect play while invisible.
+intro temporarily locks control. VDC0 draws player poses, rings and the
+stage HUD. VDC1 draws stage objects, enemies and boss parts. Missing frames,
+affine transforms and sprite limits can still leave hazards invisible.
 KING draws two terrain planes and two repeating scenery planes with uniform
 scrolling. Sprite priority is fixed. Full sprite and HUD output, menus,
 campaign progression, sound and persistence remain unfinished.
@@ -117,11 +118,10 @@ The original entity and ring managers copy their mutable markers from
 the resident tables into the game's fixed heap. Boss ring respawns
 restore the ring table without CD access. Task storage uses the original
 task heap. Host tests exercise allocation, mutation, restoration and
-coalescing. The disc loop does not yet run the full task scheduler.
+coalescing.
 
 Run `make game-link` to retain AgbMain and produce build/game.map for
-integration work. This diagnostic link still fails on missing platform,
-audio, multiplayer and object graphics dependencies.
+integration work. The normal disc build also retains AgbMain.
 
 ## Object archive and silent audio
 
@@ -131,8 +131,15 @@ index, byte offset into objects.bin and pattern size), then four 16-bit
 values (animation ID, width, height and reserved zero). Each object
 record contains 16 Tetsu colors and 16×16 VDC pieces in raster order.
 Animation groups start on sector boundaries. The resident actor subset
-is extracted from these records at build time. The complete archive
-still needs dynamic scene selection and animation-command integration.
+is extracted from these records at build time. Each of the 23 records in actors.bin
+contains a sorted tile-key directory, piece positions, Tetsu palettes and
+deduplicated patterns. The packer reads each enemy stream and includes
+zone-specific interactables or the boss animation range. The loader uses
+the act window as temporary storage before loading terrain. Patterns stay
+in VDC1 and the draw list and palettes occupy the screen buffer above
+offset 8192. Same-act restarts retain both banks. Visible objects share the
+sprite palettes left after VDC0's fixed allocations. Frame selection follows
+extended OAM. Rotation and scaling still need native variants.
 
 The silent build generates only the 507 sound ID mappings and their
 player numbers. It retains song identity comparisons and reports

@@ -5,7 +5,7 @@ DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
-APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin
+APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections --undefined=_AgbMain
@@ -18,6 +18,9 @@ build/acts.h build/level.bin &: tools/acts.py resident.ld tools/terrain.py tools
 	python3 $< $(CORE) $(LD)
 build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
 	python3 $< $(CORE) $(LD)
+build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
+	python3 tools/actors.py
+build/main.o: build/actors.h src/objects.h
 build/main.o: build/acts.h src/entities.h build/screens.h
 build/main.o: CFLAGS += -I../../include/constants/sa2
 build/main.o: CFLAGS += -DPCFX_DISC
@@ -33,7 +36,7 @@ build/leaf.h build/player.bin &: tools/pack.py build/objects.idx build/objects.b
 	python3 $< $(LEAF) build/leaf.h
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
-check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
+check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	cd ../.. && cc $(HOST_FLAGS) -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include port/pcfx/tests/backup.c port/pcfx/src/backup.c src/game/sa2/save.c src/malloc_ewram.c -Wl,--gc-sections -o $(HOST_DIR)/check-backup
 	build/check-backup
 	cd ../.. && cc $(HOST_FLAGS) -iquote build/pcfx/sa2 port/pcfx/tests/audio.c src/lib/m4a/m4a.c -Wl,--gc-sections -o $(HOST_DIR)/check-audio
@@ -53,6 +56,7 @@ check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	python3 tests/terrain.py
 	python3 tests/screens.py
 	python3 tests/objects.py
+	python3 tests/actors.py
 
 .PHONY: boot-check
 boot-check: cd

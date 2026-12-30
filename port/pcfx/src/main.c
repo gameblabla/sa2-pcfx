@@ -110,9 +110,16 @@ extern u8 level_start[], graphics_start[], graphics_end[];
 void bind_act(unsigned index);
 
 #include "stage_bank.h"
+#include "objects.h"
 
 int PcfxPrepareStage(unsigned level)
 {
+    unsigned index = level - level/4;
+    if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
+    if (resident_act != (int)index) {
+        resident_act = -1;
+        if (!load_objects(index)) { errors |= 0x400; return 0; }
+    }
     if (!ensure_act(level)) {
         errors |= 0x200;
         return 0;
@@ -151,6 +158,7 @@ static int load_clouds(void)
 {
     if (!load_screen(TM_STAGE_1_BG_0_COPY) || read32(screen_bank) != 32
         || read32(screen_bank+4) != 30 || read32(screen_bank+8) != 4) return 0;
+    if (screens[TM_STAGE_1_BG_0_COPY].bytes > 8192) return 0;
     cloud_bytes = read32(screen_bank+12);
     cloud_map = (const u16 *)(screen_bank+544);
     cloud_tiles = cloud_map+32*30;
@@ -179,8 +187,9 @@ int main(void)
     unsigned bytes = player_sectors[0] * 2048u;
     if (!load_bank(BINARY_LBA_PLAYER_BIN, level_start, level_start + bytes)) return 1;
     vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
+    vdc_vram_stream(VDC0);
     for (unsigned i = 0; i < bytes / 2; i++)
-        vdc_vram_write(VDC0, ((const u16 *)level_start)[i]);
+        vdc_vram_put(VDC0, ((const u16 *)level_start)[i]);
     PcfxStartAct(0);
     if (errors) return 1;
     contrlr_pad_init(0);
@@ -217,6 +226,7 @@ int main(void)
         int x = state.x, y = state.y;
         update(x,y);
         draw(&player, &state, camera);
+        draw_objects(&player, camera);
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);
         king_set_scroll(KING_BG0,x>>6,y>>9);

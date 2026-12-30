@@ -1,0 +1,72 @@
+"""Pack the active entity and boss frames for the second VDC."""
+from pathlib import Path
+from struct import iter_unpack, pack, unpack_from
+import re
+
+# Same order as gSpriteInits_Enemies, including each enemy's projectiles.
+ENEMIES = [(478,), (479,480,481), (482,), (483,484), (485,486,487),
+           (488,489,490,491), (494,), (493,), (497,498), (495,496),
+           (492,), (503,), (504,), (499,), (514,), (513,), (500,),
+           (512,), (501,502), (507,508), (509,510), (511,), (505,506)]
+ZONES = [range(547,561), range(561,570), range(570,581), range(581,584),
+         range(584,595), range(595,612), range(612,619)]
+BOSSES = [628,641,649,661,669,687,694,701,708,724]
+
+
+def animations(index, name):
+    if index >= 21 or index % 3 == 2:
+        boss = index//3 if index < 21 else index-14
+        return set(range(BOSSES[boss], BOSSES[boss+1])) | {619}
+    selected = set(ZONES[index//3]) | set(range(530,547)) | {613,619,724,725,727}
+    path = Path('../../data/sa2/maps') / name.replace('_act_', '/act_') / 'entities/enemies.bin'
+    data = path.read_bytes()
+    w, h = unpack_from('<II', data, 4)
+    for offset in unpack_from(f'<{w*h}I', data, 12):
+        if not offset:
+            continue
+        i = offset + 4
+        while data[i] != 255:
+            selected.update(ENEMIES[data[i+2]])
+            i += 7
+    return selected
+
+
+def make_bank(selected, records, archive):
+    pieces, frames, palettes, patterns = [], [], {}, {}
+    for key, off, size, anim, w, h, _ in records:
+        if anim not in selected:
+            continue
+        palette = archive[off:off+32]
+        pal = palettes.setdefault(palette, len(palettes))
+        start = len(pieces)
+        for i in range(size//128):
+            pos = off+32+i*128
+            piece = archive[pos:pos+128]
+            if any(piece):
+                row, col = divmod(i, (w+15)//16)
+                pieces.append(pack('<HBB', patterns.setdefault(piece, len(patterns)), col*16, row*16))
+        frames.append(pack('<IHBBBBH', key, start, len(pieces)-start, pal, w, h, 0))
+    header = pack('<4I', len(frames), len(pieces), len(palettes), len(patterns))
+    desc = header + b''.join(frames+pieces) + b''.join(palettes)
+    bank = desc + b''.join(patterns)
+    return bank + bytes(-len(bank)%2048), (len(desc), len(palettes), len(patterns))
+
+
+def build():
+    archive = Path('build/objects.bin').read_bytes()
+    records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
+    names = re.findall(r'/\* (zone_\w+) \*/', Path('build/acts.h').read_text())
+    assert len(names) == 24
+    banks, directory = bytearray(), []
+    for index, name in enumerate(names[:-1]):
+        bank, sizes = make_bank(animations(index, name), records, archive)
+        assert sizes[0] <= 40960 and sizes[1] <= 32 and sizes[2] <= 1020, name
+        directory.append(f'    {{ {len(banks)//2048}, {len(bank)} }},')
+        banks.extend(bank)
+    Path('build/actors.bin').write_bytes(banks)
+    Path('build/actors.h').write_text('static const struct { unsigned sector, bytes; } actors[] = {\n'
+                                    + '\n'.join(directory) + '\n};\n')
+
+
+if __name__ == '__main__':
+    build()
