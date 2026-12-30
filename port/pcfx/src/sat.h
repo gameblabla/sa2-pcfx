@@ -3,6 +3,8 @@
 // Keep the previous SATs intact while the engine runs tasks and loads backgrounds.
 static u16 sprite_sat[2][64][4];
 static unsigned sprite_count[2];
+// Entries past this one can still move in front of the player on VDC0.
+static unsigned sprite_front;
 static u8 sprite_lines[2][HEIGHT];
 
 // Emulator checks can count what a field failed to show, by cause.
@@ -43,6 +45,7 @@ static void sprite_begin(void)
 {
     memset(sprite_lines, 0, sizeof sprite_lines);
     sprite_count[0] = sprite_count[1] = 0;
+    sprite_front = 0;
 }
 
 // Supports all 6 valid HuC6270 sprite shapes: 16x16, 32x16, 16x32, 32x32, 16x64, 32x64.
@@ -64,6 +67,18 @@ static int sprite_queue(int chip, int x, int y, unsigned pattern, unsigned attr)
     out[2] = pattern * 2;
     out[3] = attr;
     return 1;
+}
+
+// Move the newest VDC0 entry ahead of the player, behind the HUD.
+static void sprite_raise(void)
+{
+    unsigned last = sprite_count[VDC0] - 1;
+    u16 entry[4];
+    memcpy(entry, sprite_sat[VDC0][last], sizeof entry);
+    // The V810 libc memmove only copies upward, which smears this overlap.
+    for (unsigned i = last; i > sprite_front; i--)
+        memcpy(sprite_sat[VDC0][i], sprite_sat[VDC0][i - 1], sizeof entry);
+    memcpy(sprite_sat[VDC0][sprite_front++], entry, sizeof entry);
 }
 
 // Copy native patterns only when VDC1 runs out of entries or line fetches.

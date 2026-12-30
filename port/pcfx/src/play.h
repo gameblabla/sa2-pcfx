@@ -25,5 +25,7 @@ void PcfxReadStage(StageView *view);
 void PcfxStartAct(unsigned level);
 void PcfxStartSelectedAct(void);
 void PcfxStartCutscene(unsigned group);
+int PcfxDemoRunning(void);
+void PcfxStartScene(unsigned scene);
 unsigned PcfxSelectedCharacter(void);
 void PcfxReadBlend(unsigned *control, unsigned *alpha, unsigned *brightness);

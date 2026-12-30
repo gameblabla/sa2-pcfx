@@ -16,15 +16,17 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
   around frame 3795 for camera checks and 3808 for gameplay. The camera test covers nine transitions including wrap,
   pause and reversal. The play test checks a jump, landing and ring count.
 
-Move with Left and Right, jump with I, pause with RUN and restart with III.
-SELECT toggles camera inspection. In that mode pan with the D-pad and
-hold I for fast scrolling.
-While paused, press Down or Up to inspect the next or previous act.
+Move with Left and Right and jump with I. RUN opens the game's pause menu,
+whose QUIT returns to the title. SELECT opens the camera inspector, which Hold I for fast scrolling.
+freezes the stage. There, pan with the D-pad, restart the act with III, and
+press RUN and then Down or Up to inspect the next or previous act; RUN starts
+it. SELECT closes the inspector.
 This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
 Test discs take `EXTRA_CFLAGS`. `-DPCFX_TEST_LEVEL=n` boots into level ID n,
-`-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, and `-DPCFX_TEST_STATS` counts
+`-DPCFX_TEST_SCENE` opens the scene picked by the buttons held at field 300
+(see `PcfxStartScene`), `-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, and `-DPCFX_TEST_STATS` counts
 dropped sprites by cause in `sprite_drops`. Remove build/main.o when the flags
 change.
 
@@ -72,8 +74,8 @@ the hardware test loop owns startup. The linker checks the graphics boundary
 against the sector-aligned act window.
 
 Leaf Forest uses the original foreground and background grids for both KING
-scrolling and collision. The disc runs EngineMainLoop once per iteration. RUN and SELECT
-suspend task dispatch while input and VBlank processing continue. The native
+scrolling and collision. The disc runs EngineMainLoop once per iteration. The SELECT inspector
+suspends task dispatch while input and VBlank processing continue. The native
 renderer reads gPlayer, gCamera and the ring manager’s mutable stream after
 the engine tick. Restart and manual stage selection reinitialize the task
 and allocation heaps before binding the selected act.

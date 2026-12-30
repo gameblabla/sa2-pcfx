@@ -46,6 +46,9 @@
 #if PLATFORM_PCFX
 #include "platform/pcfx/tiles.h"
 extern void PcfxStartStory(void);
+extern void PcfxStartDemo(void);
+// Outside the title loop this only asks main() to come back to it.
+extern int PcfxTitleRequest(unsigned entry);
 extern void PcfxTitleSprite(unsigned, unsigned, int, int, unsigned);
 extern void PcfxTitleBackground(unsigned tilemapId);
 static unsigned wavePhase;
@@ -324,6 +327,10 @@ void CreateTitleScreen(void)
     s16 denom;
 #endif
 
+#if PLATFORM_PCFX
+    if (PcfxTitleRequest(0))
+        return;
+#endif
     t = TaskCreate(Task_IntroStartSegaLogoAnim, sizeof(TitleScreen), 0x1000, 0, NULL);
     titleScreen = TASK_DATA(t);
 
@@ -1042,11 +1049,7 @@ static void Task_PressStartMenuMain(void)
     titleScreen->startScreenTimer++;
     if (titleScreen->startScreenTimer == FRAME_TIME_SECONDS(15)) {
         // Start the demo after 15 seconds on this screen
-#if PLATFORM_PCFX
-        titleScreen->startScreenTimer = 0;
-#else
         gCurTask->main = Task_StartTitleScreenDemo;
-#endif
     }
 }
 
@@ -1828,6 +1831,10 @@ static void LoadTinyChaoGarden(void)
 void CreateTitleScreenAndSkipIntro(void)
 {
     Task *t;
+#if PLATFORM_PCFX
+    if (PcfxTitleRequest(1))
+        return;
+#endif
     REG_SIOCNT |= SIO_INTR_ENABLE;
 
     t = TaskCreate(Task_ShowPressStartMenu, sizeof(TitleScreen), 0x1000, 0, 0);
@@ -1837,6 +1844,10 @@ void CreateTitleScreenAndSkipIntro(void)
 void CreateTitleScreenAtPlayModeMenu(void)
 {
     Task *t;
+#if PLATFORM_PCFX
+    if (PcfxTitleRequest(2))
+        return;
+#endif
     REG_SIOCNT |= SIO_INTR_ENABLE;
 
     t = TaskCreate(Task_JumpToPlayModeMenu, sizeof(TitleScreen), 0x1000, 0, 0);
@@ -1846,6 +1857,10 @@ void CreateTitleScreenAtPlayModeMenu(void)
 void CreateTitleScreenAtSinglePlayerMenu(void)
 {
     Task *t;
+#if PLATFORM_PCFX
+    if (PcfxTitleRequest(3))
+        return;
+#endif
     REG_SIOCNT |= SIO_INTR_ENABLE;
 
     t = TaskCreate(Task_JumpToSinglePlayerMenu, sizeof(TitleScreen), 0x1000, 0, 0);
@@ -1943,8 +1958,25 @@ static void Task_IntroWaitUntilTitleScreenFanfare(void)
     ShowGameLogo(titleScreen);
 }
 
+#if PLATFORM_PCFX
+// main() leaves the title first, so the stage replaces its art safely.
 static void Task_StartTitleScreenDemo(void)
 {
+    PcfxStartDemo();
+    TaskDestroy(gCurTask);
+}
+
+void PcfxRunDemo(void)
+#else
+static void Task_StartTitleScreenDemo(void)
+#endif
+{
+#if PLATFORM_PCFX
+    TasksDestroyAll();
+    PAUSE_BACKGROUNDS_QUEUE();
+    gBgSpritesCount = 0;
+    PAUSE_GRAPHICS_QUEUE();
+#endif
     gInputRecorder.mode = RECORDER_PLAYBACK;
 
     gInputPlaybackData = gDemoRecordings[0];
@@ -1959,7 +1991,9 @@ static void Task_StartTitleScreenDemo(void)
     ApplyGameStageSettings();
     GameStageStart();
 
+#if !PLATFORM_PCFX
     TaskDestroy(gCurTask);
+#endif
 }
 
 static void ShowGameLogo(TitleScreen *_)

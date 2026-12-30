@@ -48,6 +48,23 @@ const u16 *act_grid(int layer) { return table(12+4*layer); }
 static void put(unsigned a, unsigned v) {}
 #include "occlusion.h"
 
+static void check_raise(void)
+{
+    sprite_begin();
+    for (unsigned i = 0; i < 5; i++) {
+        for (int j = 0; j < 4; j++) sprite_sat[VDC0][i][j] = i*4 + j;
+        sprite_count[VDC0]++;
+        if (i == 0) sprite_front = 1; // One HUD entry, then the player.
+    }
+    sprite_raise();
+    static const u16 order[] = { 0, 4, 1, 2, 3 };
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 4; j++) assert(sprite_sat[VDC0][i][j] == order[i]*4 + j);
+    assert(sprite_front == 2 && sprite_count[VDC0] == 5);
+    sprite_begin();
+    assert(!sprite_front);
+}
+
 static void check_occlusion(void)
 {
     assert(ensure_act(0));
@@ -86,6 +103,7 @@ static void check_occlusion(void)
 
 int main(void)
 {
+    check_raise();
     check_occlusion();
     sprite_begin();
     for (int chip = 0; chip < 2; chip++) {

@@ -200,6 +200,9 @@ def build():
             selected = animations(index, name) | animations(index + 1, names[index + 1])
             label_keys = {labels[0], labels[1]}
             selected.update((1129, 1130))  # 3, 2, 1 countdown and START
+            if index == 0:
+                # The title demo plays here: DEMO PLAY and PRESS START.
+                selected.update((1044, *range(1106, 1112)))
         else:
             variant = index - 19 if index >= 21 else (4 + index // 3)
             selected = animations(index, name)

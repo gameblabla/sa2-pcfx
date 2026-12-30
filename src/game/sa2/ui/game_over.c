@@ -140,6 +140,10 @@ static void InitOverScreen(LostLifeCause lostLifeCause)
     gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
 
     memset(gBgPalette, 0, sizeof(gBgPalette));
+#if PLATFORM_PCFX
+    extern void PcfxStageBlackout(void);
+    PcfxStageBlackout();
+#endif
     gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
 
     if (lostLifeCause & OVER_CAUSE_ZERO_LIVES) {

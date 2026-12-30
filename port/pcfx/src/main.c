@@ -14,16 +14,23 @@ static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes, panel_bytes;
 static const u16 *panel;
 unsigned PcfxIntroFrame;
-static int stage_brightness;
+static int stage_brightness, stage_blackout, fade_ready;
 static StageView player;
 static int camera, paused, in_title;
 
+static int stage_active(void);
 int PcfxStageSuspended(unsigned keys)
 {
-    if (in_title) return 0;
-    if (keys & KEY_START) paused ^= 1;
-    if (keys & KEY_SELECT) camera ^= 1;
-    return camera || paused || (keys & KEY_START);
+    if (!stage_active() || PcfxDemoRunning()) return 0;
+    // SELECT opens the camera inspector. RUN belongs to the game outside it.
+    // Picking another act there leaves it frozen until RUN.
+    int frozen = camera || paused;
+    if (keys & KEY_SELECT) {
+        camera = !frozen;
+        paused = 0;
+    }
+    if (frozen && (keys & KEY_START)) paused ^= 1;
+    return frozen || camera;
 }
 static unsigned terrain_bytes, scenery_bytes;
 static const u16 *colors, *sky, *scenery;
@@ -194,6 +201,8 @@ static void begin_screen_load(void)
 {
     pending_title_valid = 0;
     effects_timer_stop();
+    // Turning the layers off during the picture would cut it in half.
+    game_screen_wait_frame();
     screen_generation++;
     menu_pending = 1;
     king_disable_microprogram();
@@ -215,6 +224,9 @@ int PcfxPrepareStage(unsigned level)
     PcfxSpecialStageExit();
     begin_screen_load();
     PcfxIntroFrame = 200;
+    stage_blackout = 0;
+    stage_fade = 0;
+    fade_ready = 0;
     vdc_set_vram_write(VDC0, 0xff00);
     vdc_vram_stream(VDC0);
     for (int i = 0; i < 256; i++) vdc_vram_put(VDC0, 0);
@@ -237,13 +249,13 @@ int PcfxPrepareStage(unsigned level)
     // Its KING program skips BG2 and its sprite palettes replace both VDCs'.
     install_stage_fetch();
     for (unsigned i = 16; i < sizeof actor_colors / 2; i++)
-        tetsu_set_palette(256 + i, actor_colors[i]);
+        set_sprite_color(i, actor_colors[i]);
     for (unsigned i = 0; i < 16; i++)
-        tetsu_set_palette(256 + i, player_colors[ch * 16 + i]);
+        set_sprite_color(i, player_colors[ch * 16 + i]);
     for (unsigned i = 0; i < 16; i++)
-        tetsu_set_palette(256 + BOOST_PALETTE * 16 + i, player_boost_colors[ch * 16 + i]);
+        set_sprite_color(BOOST_PALETTE * 16 + i, player_boost_colors[ch * 16 + i]);
     for (unsigned i = 0; i < 16; i++)
-        tetsu_set_palette(256 + PLAYER_FX_PALETTE * 16 + i, player_fx_colors[ch * 16 + i]);
+        set_sprite_color(PLAYER_FX_PALETTE * 16 + i, player_fx_colors[ch * 16 + i]);
     terrain_frame = 0;
     cached_pose = cached_comp = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
@@ -313,8 +325,10 @@ extern unsigned PcfxInitGameState(void);
 extern void LoadCompletedSaveGame(void);
 extern void run_game_frame(unsigned *, unsigned *, unsigned *);
 extern int take_reset_request(void);
+extern void PcfxRunDemo(void);
+extern void PcfxStopTasks(void);
 
-void wait_pcfx_field(void) { game_screen_wait_frame(); }
+void wait_pcfx_field(void);
 unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 
 #include "title.h"
@@ -322,6 +336,33 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 #include "coursesel.h"
 #include "menus.h"
 #include "cutscene.h"
+
+static int stage_active(void);
+static void stage_screen_fade(void);
+void wait_pcfx_field(void)
+{
+    if (stage_active())
+        stage_screen_fade();
+    else if (cutscene_active)
+        cutscene_fade();
+    else if (in_title && pending_title_valid && pending_title_fade_valid)
+        fade_prepare(pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY);
+    game_screen_wait_frame();
+}
+
+static int stage_active(void)
+{
+    return !in_title && !title_request && !cutscene_active && !coursesel_active && !charsel_active
+        && !special_active;
+}
+
+static void start_from_title(void)
+{
+    int demo = start_game == START_DEMO;
+    start_game = START_NONE;
+    if (demo) PcfxRunDemo();
+    else PcfxStartSelectedAct();
+}
 
 // The intro controller can jump straight to 200 on skip. Restore the
 // complete stage palette and cloud addresses even when the fade is skipped.
@@ -351,6 +392,35 @@ static void stage_background(unsigned frame)
     stage_brightness = brightness;
 }
 
+// Game Over clears the background colors.
+void PcfxStageBlackout(void) { stage_blackout = 1; }
+
+// Whole-screen fades of a running stage: deaths, results and act changes.
+static void stage_screen_fade(void)
+{
+    static unsigned shown;
+    unsigned control, alpha, y;
+    PcfxReadBlend(&control, &alpha, &y);
+    unsigned effect = (control >> 6) & 3;
+    y &= 31;
+    unsigned key = 0;
+    if (PcfxIntroFrame >= 200 && effect >= 2 && (control & 0x3f) == 0x3f && y)
+        key = (y > 16 ? 16 : y) | (effect == 2 ? 32 : 0);
+    key |= stage_blackout ? 64 : 0;
+    if (stage_brightness != 16) {
+        // The intro owns the palette and restores it.
+        shown = 0;
+        stage_fade = 0;
+        return;
+    }
+    if (key == shown) return;
+    shown = key;
+    stage_fade = key & 63;
+    for (unsigned i = 0; i < 256; i++) fade_pal[i] = stage_faded(stage_blackout ? 0x0088 : colors[i]);
+    for (unsigned i = 0; i < 256; i++) fade_pal[256 + i] = stage_faded(sprite_pal[i]);
+    fade_ready = 512;
+}
+
 int main(void)
 {
     Controls state = {0};
@@ -371,19 +441,42 @@ int main(void)
     // Emulator checks boot straight into one level ID.
     PcfxStartAct(PCFX_TEST_LEVEL);
 #else
-    if (!title_menu(&state)) { errors |= 0x800; return 1; }
+    if (!title_menu(&state, 0)) { errors |= 0x800; return 1; }
     /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE
      * selected in the title / character select flow. */
-    PcfxStartSelectedAct();
+    start_from_title();
 #endif
     if (errors) return 1;
     for (;;) {
 #ifdef PCFX_TEST_CUTSCENE
         if (fields == 300) PcfxStartCutscene(PCFX_TEST_CUTSCENE);
 #endif
+#ifdef PCFX_TEST_SCENE
+        // The buttons held at this point pick the scene.
+        if (fields == 300) {
+            PcfxStartScene(pcfx_keys());
+            camera = paused = 0;
+            PcfxIntroFrame = 200;
+        }
+#endif
         // Menu branches can continue before the gameplay renderer runs.
         audio_pump();
         fields++;
+        if (title_request) {
+            // Quit, game over, a finished demo or the credits.
+            int entry = title_request - 1;
+            title_request = 0;
+            camera = paused = 0;
+            PcfxStopTasks();
+            PcfxCutsceneExit();
+            PcfxSpecialStageExit();
+            begin_screen_load();
+            resident_act = -1;
+            if (!title_menu(&state, entry)) { errors |= 0x800; return 1; }
+            start_from_title();
+            if (errors) return 1;
+            continue;
+        }
         if (coursesel_active) {
             effects_timer_stop();
             unsigned generation = screen_generation;
@@ -399,8 +492,6 @@ int main(void)
         }
         if (cutscene_active) {
             run_game_frame(&state.held, &state.pressed, &state.released);
-            // The scene may have just opened Course Select with its own palette.
-            if (cutscene_active) cutscene_fade();
             continue;
         }
         if (charsel_active) {
@@ -417,11 +508,11 @@ int main(void)
             continue;
         }
         run_game_frame(&state.held, &state.pressed, &state.released);
-        if (coursesel_active || charsel_active || cutscene_active) continue;
+        if (coursesel_active || charsel_active || cutscene_active || title_request) continue;
         state.paused = paused;
         int reset = take_reset_request();
         int swap = paused && (state.pressed & (KEY_UP | KEY_DOWN));
-        if (reset || swap || (state.pressed & KEY_L)) {
+        if (reset || swap || (camera && (state.pressed & KEY_L))) {
             int step = swap ? ((state.pressed & KEY_DOWN) ? 1 : -1) : 0;
             unsigned next = reset ? 0 : (resident_act + step + PLAYABLE_ACTS) % PLAYABLE_ACTS;
             king_disable_microprogram();

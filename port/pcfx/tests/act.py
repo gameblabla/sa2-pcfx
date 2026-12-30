@@ -10,7 +10,8 @@ steps = min(index, 23-index)
 button = 'DOWN' if index <= 11 else 'UP'
 commands = Path('tests/story.txt').read_text().splitlines()
 if steps:
-    commands.extend(['2850 START', '2860 NONE'])
+    # RUN and the D-pad only pick acts inside the camera inspector.
+    commands.extend(['2820 SELECT', '2830 NONE', '2850 START', '2860 NONE'])
     for i in range(steps):
         t = 2880 + 240*i
         commands.extend([f'{t} {button}', f'{t+35} NONE'])

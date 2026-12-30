@@ -10,12 +10,39 @@ enum {
     PLAYER_FX_PALETTE = BOOST_PALETTE + 1
 };
 
+// Sprite colors before any fade. Stage fades blend from these.
+static u16 sprite_pal[256];
+static unsigned stage_fade; // Weight 0 to 16, bit 5 for white
+
+static u16 blend_yuv(u16 a, u16 b, unsigned t)
+{
+    /* Blend YUV color a toward b with weight t in [0, 16]. */
+    if (t == 0) return a;
+    if (t >= 16) return b;
+    unsigned it = 16u - t;
+    unsigned y = (((a >> 8) & 255u) * it + ((b >> 8) & 255u) * t + 8u) >> 4;
+    unsigned u = (((a >> 4) & 15u) * it + ((b >> 4) & 15u) * t + 8u) >> 4;
+    unsigned v = ((a & 15u) * it + (b & 15u) * t + 8u) >> 4;
+    return (u16)((y << 8) | (u << 4) | v);
+}
+
+static u16 stage_faded(u16 color)
+{
+    return blend_yuv(color, (stage_fade & 32) ? 0xfd88 : 0x0088, stage_fade & 31);
+}
+
+static void set_sprite_color(unsigned i, u16 color)
+{
+    sprite_pal[i] = color;
+    tetsu_set_palette(256 + i, stage_faded(color));
+}
+
 static void init_actors(void)
 {
     vdc_init_5MHz(VDC0);
     vdc_init_5MHz(VDC1);
     tetsu_set_vdc_palette(0,256);
-    for (unsigned i=0; i<sizeof actor_colors/2; i++) tetsu_set_palette(256+i,actor_colors[i]);
+    for (unsigned i=0; i<sizeof actor_colors/2; i++) set_sprite_color(i,actor_colors[i]);
     vdc_set_vram_write(VDC0,0);
     for (unsigned i=0; i<sizeof actor_tiles/2; i++)
         vdc_vram_write(VDC0,actor_tiles[i]);
@@ -338,6 +365,7 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
         if (p->rot_scale) frame = pose_frame(frame, p->rotation, &hw_fx, &hw_fy);
         if (p->frame_h) prepare_pose(frame);
         draw_hud(p);
+        sprite_front = sprite_count[VDC0];
         n = sprite_count[VDC0];
         for (int i=player_frames[2*frame+1]; p->frame_h && i<player_frames[2*frame+3] && n<64; i+=2) {
             unsigned xy = player_pieces[i+1];

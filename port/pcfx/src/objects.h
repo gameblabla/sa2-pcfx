@@ -141,7 +141,7 @@ static int bind_object_palette(unsigned pal)
     if (!found_empty && best_age == 0)
         return -1;
     for (int j = 0; j < 16; j++)
-        tetsu_set_palette(256 + (FIXED_PALETTES + victim) * 16 + j, object_colors[pal * 16 + j]);
+        set_sprite_color((FIXED_PALETTES + victim) * 16 + j, object_colors[pal * 16 + j]);
     active_palettes[victim] = (u8)pal;
     pal_gen[victim] = cache_gen;
     return (int)(FIXED_PALETTES + victim);
@@ -176,8 +176,14 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
     if (flash_mask && boss_flash_pal_loaded != boss_idx) {
         boss_flash_pal_loaded = boss_idx;
         for (int j = 0; j < 16; j++)
-            tetsu_set_palette(256 + BOOST_PALETTE * 16 + j, boss_hit_palettes[boss_idx][j]);
+            set_sprite_color(BOOST_PALETTE * 16 + j, boss_hit_palettes[boss_idx][j]);
     }
+
+    // The GBA sorts by priority, then by display order. VDC1 always wins, but
+    // what spills to VDC0 has to pass the player when it belongs in front.
+    int player = 0;
+    while (player < 128 && ((entry[6*player+2] & 3) == 2 || (entry[6*player+4] & 1023))) player++;
+    unsigned player_prio = player < 128 ? terrain_priority(entry + 6*player) : 0;
 
     // Phase 1: resolve all visible sprites, palettes, and pattern uploads.
     for (int i=0; !camera && i<128; i++, entry+=6) {
@@ -214,7 +220,13 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             unsigned attr = (unsigned)hw_pal | terrain_priority(entry) | shape_attr
                 | (((flip & 1) << 11) ^ (p->pattern & 0x800)) | ((flip & 2) << 14);
             if (!sprite_queue(VDC1, sx, sy, pattern, attr) && avail)
+            {
+                unsigned before = sprite_count[VDC0], prio = terrain_priority(entry);
                 spill_object(sx, sy, pattern, attr);
+                if (sprite_count[VDC0] != before && player < 128
+                    && (prio < player_prio || (prio == player_prio && i < player)))
+                    sprite_raise();
+            }
         }
     }
     unsigned clip_base = spill_base + spill_used;

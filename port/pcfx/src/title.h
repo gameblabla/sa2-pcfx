@@ -6,11 +6,15 @@
 
 extern void CreateTitleScreen(void);
 extern void CreateTitleScreenAndSkipIntro(void);
+extern void CreateTitleScreenAtPlayModeMenu(void);
+extern void CreateTitleScreenAtSinglePlayerMenu(void);
 extern unsigned PcfxTitleLogo(void);
 extern void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *phase, unsigned *bg1ScrollY, unsigned *bg0ScrollY,
                               unsigned *bldCnt, unsigned *bldAlpha, unsigned *bldY);
 
+enum { START_NONE, START_STORY, START_DEMO };
 static int start_game;
+static int title_request; // Title entry point plus one, asked for by a stage or a scene.
 static int title_mode_logo8;
 static int title_bg1_id = -1, title_bg3_id = -1;
 static int title_bg_mode = -1;
@@ -30,19 +34,18 @@ static unsigned pending_title_bg3_sy, pending_title_bg1_sy;
 static unsigned pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY;
 static int pending_title_fade_valid;
 
-static u16 blend_yuv(u16 a, u16 b, unsigned t)
+// Blending the palette takes longer than vertical blank. Work it out during the
+// picture and only write the result in the blank.
+static u16 fade_pal[512]; // fade_ready counts the colors to write.
+
+static void fade_commit(void)
 {
-    /* Blend YUV color a toward b with weight t in [0, 16]. */
-    if (t == 0) return a;
-    if (t >= 16) return b;
-    unsigned it = 16u - t;
-    unsigned y = (((a >> 8) & 255u) * it + ((b >> 8) & 255u) * t + 8u) >> 4;
-    unsigned u = (((a >> 4) & 15u) * it + ((b >> 4) & 15u) * t + 8u) >> 4;
-    unsigned v = ((a & 15u) * it + (b & 15u) * t + 8u) >> 4;
-    return (u16)((y << 8) | (u << 4) | v);
+    if (!fade_ready) return;
+    tetsu_set_palette_n(0, fade_pal, (unsigned)fade_ready);
+    fade_ready = 0;
 }
 
-static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
+static void fade_prepare(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
 {
     unsigned eff = (bldCnt >> 6) & 3u;
     int key;
@@ -63,31 +66,32 @@ static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
     }
     if (key == title_last_fade) return;
     title_last_fade = key;
+    fade_ready = 256;
 
     if (key == 0) {
-        for (int i = 0; i < 256; i++) tetsu_set_palette(i, title_base_pal[i]);
+        for (int i = 0; i < 256; i++) fade_pal[i] = title_base_pal[i];
         return;
     }
     unsigned mode = (unsigned)key >> 16;
     unsigned amt = (unsigned)key & 31u;
     if (mode == 2u) {
         /* Lighten (white flash on lens flare transition). */
-        for (int i = 0; i < 256; i++) tetsu_set_palette(i, blend_yuv(title_base_pal[i], 0xfd88u, amt));
+        for (int i = 0; i < 256; i++) fade_pal[i] = blend_yuv(title_base_pal[i], 0xfd88u, amt);
     } else if (mode == 3u) {
         /* Darken. */
-        for (int i = 0; i < 256; i++) tetsu_set_palette(i, blend_yuv(title_base_pal[i], 0x0288u, amt));
+        for (int i = 0; i < 256; i++) fade_pal[i] = blend_yuv(title_base_pal[i], 0x0288u, amt);
     } else if (mode == 1u) {
         // Restore the sky after the preceding flash before fading in the logo.
-        for (int i = 0; i < 80; i++) tetsu_set_palette(i, title_base_pal[i]);
+        for (int i = 0; i < 80; i++) fade_pal[i] = title_base_pal[i];
         // The middle of the sky behind the title uses bank 2, color 1.
         for (int i = 80; i < 256; i++)
-            tetsu_set_palette(i, blend_yuv(title_base_pal[33], title_base_pal[i], amt));
+            fade_pal[i] = blend_yuv(title_base_pal[33], title_base_pal[i], amt);
     }
 }
 
 /* Defined in charsel.h / coursesel.h (included right after title.h). */
 static u16 menu_backdrop;
-static int charsel_active, coursesel_active, menu_active;
+static int charsel_active, coursesel_active, menu_active, cutscene_active;
 static void charsel_begin_frame(void);
 static void charsel_end_frame(void);
 static void coursesel_begin_frame(void);
@@ -95,7 +99,15 @@ static void coursesel_end_frame(void);
 static void menus_begin_frame(void);
 static void menus_end_frame(void);
 
-void PcfxStartStory(void) { start_game = 1; }
+void PcfxStartStory(void) { start_game = START_STORY; }
+void PcfxStartDemo(void) { start_game = START_DEMO; }
+
+int PcfxTitleRequest(unsigned entry)
+{
+    if (in_title) return 0;
+    title_request = (int)entry + 1;
+    return 1;
+}
 
 static void draw_title_frame(unsigned anim, unsigned variant, int x, int y, unsigned pal_or_dim, int is_title_label)
 {
@@ -250,6 +262,7 @@ static void title_write_microprogram_key(int mode_key)
 
 void PcfxVBlankCommit(void)
 {
+    if (!in_title) fade_commit();
     if (!in_title || !pending_title_valid || charsel_active || coursesel_active || menu_active)
         return;
     pending_title_valid = 0;
@@ -262,7 +275,7 @@ void PcfxVBlankCommit(void)
     king_set_scroll(KING_BG1, 0, pending_title_bg1_sy);
     if (pending_title_fade_valid) {
         pending_title_fade_valid = 0;
-        title_apply_fade(pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY);
+        fade_commit();
     }
 }
 
@@ -338,7 +351,7 @@ void PcfxReenterTitle(void)
     title_load_screen(PcfxTitleLogo(), 1, 1);
 }
 
-static int title_menu(Controls *state)
+static int title_menu(Controls *state, int entry)
 {
     title_bg1_id = title_bg3_id = title_bg_mode = -1;
     title_last_fade = -1;
@@ -346,7 +359,7 @@ static int title_menu(Controls *state)
     start_game = 0;
     king_disable_microprogram();
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
-    if (!load_title_sprites(1)) return 0;
+    if (!load_title_sprites(!entry)) return 0;
 
     // Allow Tetsu to mix the VDC credits and flare over the KING scene.
     int banks[16];
@@ -354,7 +367,14 @@ static int title_menu(Controls *state)
     tetsu_set_cellophane_sprites(banks);
     title_mode_logo8 = 0;
     in_title = 1;
-    CreateTitleScreen();
+    if (entry) {
+        title_load_screen(TM_TITLE_SCREEN_BG, 0, 0);
+        title_load_screen(PcfxTitleLogo(), 1, 1);
+    }
+    if (entry == 0) CreateTitleScreen();
+    else if (entry == 1) CreateTitleScreenAndSkipIntro();
+    else if (entry == 2) CreateTitleScreenAtPlayModeMenu();
+    else CreateTitleScreenAtSinglePlayerMenu();
     /* Ensure the initial intro frames are visible immediately. */
     while (!start_game) {
         audio_pump();
@@ -440,7 +460,10 @@ static int title_menu(Controls *state)
         pending_title_valid = 1;
         // On the very first frame (before title_bg_mode is initialized), commit now
         // so the initial microprogram is live before the next frame's active display.
-        if (title_bg_mode < 0) PcfxVBlankCommit();
+        if (title_bg_mode < 0) {
+            fade_prepare(bldCnt, bldAlpha, bldY);
+            PcfxVBlankCommit();
+        }
         // Switch the water page before the two slow SAT transfers.
         sprite_commit_sat(VDC1);
         sprite_commit_sat(VDC0);

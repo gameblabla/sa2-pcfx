@@ -72,11 +72,25 @@ void PcfxStartSelectedAct(void)
 {
     TasksDestroyAll();
     PcfxBossFlashMask = 0;
-    gNumLives = 3;
+    // A new game sets the lives. Course Select keeps them between zones.
+    if (!gNumLives) gNumLives = 3;
     struct ButtonConfig *buttons = &LOADED_SAVE->buttonConfig;
     SetPlayerControls(buttons->jump, buttons->attack, buttons->trick);
     GameStageStart();
 }
+
+void PcfxStopTasks(void)
+{
+    TasksDestroyAll();
+    PAUSE_BACKGROUNDS_QUEUE();
+    gBgSpritesCount = 0;
+    PAUSE_GRAPHICS_QUEUE();
+    gFlags &= ~(FLAGS_PAUSE_GAME | FLAGS_EXECUTE_HBLANK_COPY);
+    gStageFlags = 0;
+    PcfxBossFlashMask = 0;
+}
+
+int PcfxDemoRunning(void) { return !!(gStageFlags & STAGE_FLAG__DEMO_RUNNING); }
 
 void PcfxStartAct(unsigned level)
 {
@@ -97,6 +111,40 @@ void PcfxStartCutscene(unsigned group)
     gBgSpritesCount = 0;
     PAUSE_GRAPHICS_QUEUE();
     CreateCharacterUnlockCutScene(group);
+}
+
+// Emulator checks jump to screens that normally need a finished stage.
+void PcfxStartScene(unsigned scene)
+{
+    extern void CreateSpecialStage(s16, s16);
+    extern void CreateFinalEndingFallCutScene(void);
+    extern void CreateFinalEndingLandingCutScene(void);
+    extern void CreateExtraEndingFallCutScene(void);
+    extern void CreateCreditsCutScene(u8, u8, u8);
+    extern void CreateCreditsEndCutScene(u8);
+    extern void CreateMissingChaosEmaraldsCutScene(void);
+    extern void CreateGameOverScreen(u32);
+    extern void CreateTitleScreenAndSkipIntro(void);
+    extern u16 CreateStageResults(u32, u16, u8);
+    if ((scene & 15) == 9) { // Results over the running stage
+        CreateStageResults(gCourseTime, 50, 3);
+        return;
+    }
+    TasksDestroyAll();
+    PAUSE_BACKGROUNDS_QUEUE();
+    gBgSpritesCount = 0;
+    PAUSE_GRAPHICS_QUEUE();
+    switch (scene & 15) {
+        case 0: gCurrentLevel = (scene >> 4) * 4; CreateSpecialStage(-1, -1); break;
+        case 1: CreateFinalEndingFallCutScene(); break;
+        case 2: CreateFinalEndingLandingCutScene(); break;
+        case 3: CreateExtraEndingFallCutScene(); break;
+        case 4: CreateCreditsCutScene(scene >> 4, 0, 0); break;
+        case 5: CreateCreditsEndCutScene(scene >> 4); break;
+        case 6: CreateMissingChaosEmaraldsCutScene(); break;
+        case 7: CreateGameOverScreen(1); break;
+        case 8: CreateTitleScreenAndSkipIntro(); break;
+    }
 }
 
 void PcfxReadBlend(unsigned *control, unsigned *alpha, unsigned *brightness)

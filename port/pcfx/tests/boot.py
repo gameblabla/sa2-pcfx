@@ -36,7 +36,7 @@ if cycling:
     assert word('_gFrameCount') >= elapsed - 1
     assert word('_gNumTasks') > 2
 else:
-    elapsed = word('_fields') - (unpack_from('<I', ram, addresses['_pad_trace'] + 56)[0] + 1 if level else 0)
+    elapsed = word('_fields') - (unpack_from('<I', ram, addresses['_pad_trace'] + 4*28)[0] + 1 if level else 0)
     # fields increments before EngineMainLoop waits for the next field.
     assert abs(word('_gFrameCount') - elapsed) <= 1
     assert word('_gNumTasks') > 10

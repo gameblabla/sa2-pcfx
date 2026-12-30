@@ -6,7 +6,6 @@
  * stored in build/screens.bin (TM_STORYFRAME_* and dialogue banners).
  */
 
-static int cutscene_active;
 static int cutscene_bg_ids[3] = { -1, -1, -1 };
 
 // KING planes for GBA BG0 (unlock caption), BG1 (dialogue) and BG2 (slide).
@@ -65,7 +64,7 @@ static void cutscene_fade(void)
 {
     unsigned control, alpha, brightness;
     PcfxReadBlend(&control, &alpha, &brightness);
-    title_apply_fade(control, alpha, brightness);
+    fade_prepare(control, alpha, brightness);
 }
 
 void PcfxCutsceneEnter(void)
@@ -119,6 +118,7 @@ void PcfxCutsceneBg(unsigned bg_id, unsigned tilemap_id)
     game_screen_wait_frame();
     title_last_fade = -1;
     cutscene_fade();
+    fade_commit();
     king_enable_microprogram();
     menu_pending = 0;
 }
@@ -126,5 +126,6 @@ void PcfxCutsceneBg(unsigned bg_id, unsigned tilemap_id)
 void PcfxCutsceneExit(void)
 {
     cutscene_active = 0;
+    fade_ready = 0;
     cutscene_bg_ids[0] = cutscene_bg_ids[1] = cutscene_bg_ids[2] = -1;
 }
