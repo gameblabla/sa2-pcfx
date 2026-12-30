@@ -58,8 +58,15 @@ def build():
     names = re.findall(r'/\* (zone_\w+) \*/', Path('build/acts.h').read_text())
     assert len(names) == 24
     banks, directory = bytearray(), []
+    # SA2_ANIM_STAGE has one frame per variant in manifest order.
+    labels = [r[0] for r in records if r[3] == 1123]
+    assert len(labels) == 11
     for index, name in enumerate(names[:-1]):
-        bank, sizes = make_bank(animations(index, name), records, archive)
+        # Act 1/2, final/extra, then the seven boss zone names.
+        variant = index-19 if index >= 21 else (4+index//3 if index%3 == 2 else index%3)
+        selected = animations(index, name) | set(range(1120, 1125))
+        active = (r for r in records if r[3] != 1123 or r[0] == labels[variant])
+        bank, sizes = make_bank(selected, active, archive)
         assert sizes[0] <= 40960 and sizes[1] <= 32 and sizes[2] <= 1020, name
         directory.append(f'    {{ {len(banks)//2048}, {len(bank)} }},')
         banks.extend(bank)

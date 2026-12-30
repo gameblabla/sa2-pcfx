@@ -9,7 +9,8 @@ directory = re.findall(r'{ (\d+), (\d+) }', Path('build/actors.h').read_text())
 banks = Path('build/actors.bin').read_bytes()
 assert len(directory) == 23
 end = total = 0
-for sector, length in directory:
+labels = [r[0] for r in records.values() if r[3] == 1123]
+for index, (sector, length) in enumerate(directory):
     start = int(sector) * 2048
     assert start == end and int(length)%2048 == 0
     end = start + int(length)
@@ -20,6 +21,10 @@ for sector, length in directory:
     tiles = palette_base + palettes*32
     assert tiles <= 40960 and tiles+128*patterns <= len(bank)
     assert 0 < patterns <= 1020 and 0 < palettes <= 32
+    present = {r[0] for r in iter_unpack('<IHBBBBH', bank[16:piece_base])}
+    expected = [0,1,4,0,1,5,0,1,6,0,1,7,0,1,8,0,1,9,0,1,10,2,3]
+    assert present.intersection(labels) == {labels[expected[index]]}
+    assert all(key in present for key, r in records.items() if r[3] in (1120,1121,1122,1124))
     prev = -1
     for key, first, count, pal, w, h, reserved in iter_unpack('<IHBBBBH', bank[16:piece_base]):
         _, off, size, anim, width, height, _ = records[key]

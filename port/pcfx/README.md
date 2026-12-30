@@ -136,7 +136,11 @@ Animation groups start on sector boundaries. The resident actor subset
 is extracted from these records at build time. Each of the 23 records in actors.bin
 contains a sorted tile-key directory, piece positions, Tetsu palettes and
 deduplicated patterns. The packer reads each enemy stream and includes
-zone-specific interactables or the boss animation range. The loader uses
+zone-specific interactables or the boss animation range. Each bank also
+contains the results headlines, character names, bonus labels, white bar
+and corresponding act or zone name. The largest uses 1012 of the 1020
+VDC1 patterns available before the SATB. End-of-act playback still needs
+an in-game check. The loader uses
 the act window as temporary storage before loading terrain. Patterns stay
 in VDC1 and the draw list and palettes occupy the screen buffer above
 offset 8192. Same-act restarts retain both banks. Visible objects share the
