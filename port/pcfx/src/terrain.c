@@ -84,6 +84,11 @@ void PcfxStartAct(unsigned level)
     GameStageStart();
 }
 
+unsigned PcfxSelectedCharacter(void)
+{
+    return (unsigned)gSelectedCharacter < NUM_CHARACTERS ? (unsigned)gSelectedCharacter : 0u;
+}
+
 void PcfxReadStage(StageView *view)
 {
     view->x = I(gPlayer.qWorldX);
@@ -121,8 +126,10 @@ void PcfxReadStage(StageView *view)
     if (dims && dims != (void *)-1) {
         view->frame_h = dims->height;
         if (view->rot_scale && view->rotation) {
-            // Quantize to 16 angles (22.5 deg steps) and match TransformSprite pivot placement.
-            int qrot = (((view->rotation + 8) >> 4) & 15) << 6;
+            // Match exact offline rotation count: 8 angles for Cream/Tails, 16 for Sonic/Knuckles/Amy.
+            int is_8 = (gSelectedCharacter == CHARACTER_CREAM || gSelectedCharacter == CHARACTER_TAILS);
+            int qrot = is_8 ? ((((view->rotation + 16) >> 5) & 7) << 7)
+                            : ((((view->rotation + 8) >> 4) & 15) << 6);
             int ca = COS_24_8(qrot);
             int sa = SIN_24_8(qrot);
             int r4 = view->flip_x ? (dims->width - dims->offsetX) : dims->offsetX;
@@ -151,6 +158,8 @@ void PcfxReadStage(StageView *view)
     view->bg3_x = gBgScrollRegs[3][0];
     view->bg3_y = gBgScrollRegs[3][1];
     view->level = gCurrentLevel;
+    view->character = gSelectedCharacter;
+    view->obj_prio = (int)((flags & SPRITE_FLAG_MASK_PRIORITY) >> SPRITE_FLAG_SHIFT_PRIORITY);
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;
     view->oam = OAM;

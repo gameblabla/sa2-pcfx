@@ -9,7 +9,7 @@
 #include "tilemaps.h"
 
 static u8 screen_bank[24*1024] __attribute__((aligned(4)));
-static u8 player_dir[36*1024] __attribute__((aligned(4)));
+static u8 player_dir[40*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes;
 static StageView player;
@@ -114,11 +114,56 @@ void bind_act(unsigned index);
 #include "stage_bank.h"
 #include "objects.h"
 
+static int load_bank(unsigned lba, u8 *start, u8 *end);
+
+static int load_player(unsigned ch)
+{
+    if (ch >= 5) ch = 0;
+    select_player_layout(ch);
+    unsigned sector = BINARY_LBA_PLAYER_BIN + active_layout[0];
+    unsigned total_sectors = active_layout[1];
+    unsigned dir_sectors = active_layout[2];
+    unsigned total_frames = active_layout[3];
+    unsigned fixed = active_layout[4];
+    u8 *directory = player_dir;
+    if (!load_bank(sector, directory, directory + dir_sectors * 2048)) return 0;
+    player_frames = (const u16 *)directory;
+    player_pieces = player_frames + 2 * (total_frames + 1);
+    unsigned piece_count = player_frames[2 * total_frames + 1];
+    player_rot_dir = player_pieces + piece_count;
+    sector += dir_sectors;
+    unsigned bytes = fixed * 128;
+    if (!load_bank(sector, level_start, level_start + bytes)) return 0;
+    vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
+    vdc_vram_stream(VDC0);
+    for (unsigned i = 0; i < bytes / 2; i++)
+        vdc_vram_put(VDC0, ((const u16 *)level_start)[i]);
+    sector += bytes / 2048;
+    // KING increments within a 128K-word half-page.
+    unsigned remaining = total_sectors - (sector - (BINARY_LBA_PLAYER_BIN + active_layout[0]));
+    for (unsigned half = 0; remaining; half++) {
+        unsigned count = remaining > 128 ? 128 : remaining;
+        if (!load_bank(sector, level_start, level_start + count * 2048)) return 0;
+        upload(0x80000000u + half * 0x20000, (const u16 *)level_start, count * 2048);
+        sector += count;
+        remaining -= count;
+    }
+    for (unsigned i = 0; i < 16; i++)
+        tetsu_set_palette(256 + i, player_colors[ch * 16 + i]);
+    loaded_character = (int)ch;
+    return 1;
+}
+
 int PcfxPrepareStage(unsigned level)
 {
     unsigned index = level - level/4;
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
+    unsigned ch = PcfxSelectedCharacter();
     king_disable_microprogram();
+    if (loaded_character != (int)ch) {
+        resident_act = -1;
+        if (!load_player(ch)) { errors |= 0x400; return 0; }
+    }
     if (resident_act != (int)index) {
         resident_act = -1;
         if (!load_objects(index)) { errors |= 0x400; return 0; }
@@ -202,30 +247,7 @@ int main(void)
         return 1;
     }
     display();
-    unsigned sector = BINARY_LBA_PLAYER_BIN;
-    u8 *directory = player_dir;
-    if (!load_bank(sector, directory, directory + player_layout[0]*2048)) return 1;
-    player_frames = (const u16 *)directory;
-    player_pieces = player_frames + 2*(player_layout[1]+1);
-    unsigned piece_count = player_frames[2*player_layout[1]+1];
-    player_rot_dir = player_pieces + piece_count;
-    sector += player_layout[0];
-    unsigned bytes = player_layout[2]*128;
-    if (!load_bank(sector, level_start, level_start + bytes)) return 1;
-    vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
-    vdc_vram_stream(VDC0);
-    for (unsigned i = 0; i < bytes / 2; i++)
-        vdc_vram_put(VDC0, ((const u16 *)level_start)[i]);
-    sector += bytes/2048;
-    // KING increments within a 128K-word half-page.
-    unsigned remaining = player_sectors[0] - (sector - BINARY_LBA_PLAYER_BIN);
-    for (unsigned half=0; remaining; half++) {
-        unsigned count = remaining > 128 ? 128 : remaining;
-        if (!load_bank(sector, level_start, level_start + count*2048)) return 1;
-        upload(0x80000000u + half*0x20000, (const u16 *)level_start, count*2048);
-        sector += count;
-        remaining -= count;
-    }
+    if (!load_player(0)) return 1;
     contrlr_pad_init(0);
     if (!title_menu(&state)) { errors |= 0x800; return 1; }
     /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE

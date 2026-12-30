@@ -162,6 +162,100 @@ def encode_vdc_pieces(buf, w, h):
     return result
 
 
+CHARACTERS = [
+    # (name, anim_lo, anim_hi, rot_anims, rot_steps, comp_range)
+    ('sonic',    0,   91,  (9, 55, 75),       7, None),
+    ('cream',    91,  182, (100, 146, 166),   3, (455, 471)),
+    ('tails',    182, 273, (191, 237, 257),   3, None),
+    ('knuckles', 273, 364, (282, 328, 348),   7, None),
+    ('amy',      364, 455, (373, 419, 439),   7, None),
+]
+
+
+def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats):
+    dictionary = {}
+    pieces, frames = [], []
+    rot_sources = []
+    char_recs = [r for r in records if anim_lo <= r[3] < anim_hi]
+    key_base = char_recs[0][0]
+    for key, offset, size, anim, w, h, _ in char_recs:
+        rel_key = key - key_base
+        assert 0 <= rel_key < 65534, (key, key_base)
+        frames.extend((rel_key, len(pieces)))
+        for i in range(size // 128):
+            start = offset + 32 + i * 128
+            piece = archive[start:start + 128]
+            if not any(piece):
+                continue
+            row, col = divmod(i, (w + 15) // 16)
+            dx, dy = col * 16 - w // 2, row * 16 - h
+            pieces.extend((dict_add_piece(dictionary, piece), (dx + 128) | ((dy + 128) << 8)))
+        if anim in rot_anims:
+            rot_sources.append((rel_key, offset, size, w, h))
+    base_count = len(frames) // 2
+    rot_dir = []
+    deg_step = 180.0 / (rot_steps + 1)
+    for rel_key, offset, size, w, h in rot_sources:
+        buf = decode_vdc_frame(archive, offset, size, w, h)
+        row_entries = [rel_key]
+        for step in range(1, rot_steps + 1):
+            frame_idx = len(frames) // 2
+            row_entries.append(frame_idx)
+            frames.extend((65534, len(pieces)))
+            rotated = rotate_nearest(buf, w, h, step * deg_step)
+            for bx, by, chunk in encode_vdc_pieces(rotated, w, h):
+                dx, dy = bx - w // 2, by - h
+                pieces.extend((dict_add_piece(dictionary, chunk), (dx + 128) | ((dy + 128) << 8)))
+        rot_dir.extend(row_entries)
+    comp_first = len(frames) // 2
+    comp_count = 0
+    comp_key_base = 0
+    comp_slots = 0
+    if comp_range is not None:
+        comp_recs = [r for r in records if comp_range[0] <= r[3] < comp_range[1]]
+        comp_key_base = comp_recs[0][0]
+        for key, offset, size, anim, w, h, _ in comp_recs:
+            rel_key = key - comp_key_base
+            assert 0 <= rel_key < 65534
+            start_p = len(pieces)
+            frames.extend((rel_key, start_p))
+            for i in range(size // 128):
+                start = offset + 32 + i * 128
+                piece = archive[start:start + 128]
+                if not any(piece):
+                    continue
+                row, col = divmod(i, (w + 15) // 16)
+                dx, dy = col * 16 - w // 2, row * 16 - h
+                pieces.extend((dict_add_piece(dictionary, piece), (dx + 128) | ((dy + 128) << 8)))
+            comp_slots = max(comp_slots, (len(pieces) - start_p) // 2)
+        comp_count = len(comp_recs)
+    frames.extend((65535, len(pieces)))
+    bank = b''.join(dictionary)
+    bank += bytes(-len(bank) % 2048)
+    body_end = comp_first * 2 + 2
+    slots = max((b - a) // 2 for a, b in zip(frames[1:body_end:2], frames[3:body_end:2]))
+    assert hud_pats + fixed + 2 * slots + 2 * comp_slots <= 1020, (hud_pats, fixed, slots, comp_slots)
+    assert 0 < len(bank) - fixed * 128 <= 512 * 1024, (anim_lo, len(bank) - fixed * 128)
+    directory = encode(f'<{len(frames) + len(pieces) + len(rot_dir)}H', *frames, *pieces, *rot_dir)
+    directory += bytes(-len(directory) % 2048)
+    assert len(directory) <= 40 * 1024, (anim_lo, len(directory))
+    total_frames = len(frames) // 2 - 1
+    meta = [
+        len(directory) // 2048,
+        total_frames,
+        fixed,
+        slots,
+        base_count,
+        len(rot_sources),
+        rot_steps,
+        key_base,
+        comp_key_base,
+        comp_first,
+        comp_count,
+    ]
+    return directory + bank, meta, comp_slots
+
+
 def sprites(data):
     # Build the active set from the same native records as the disc archive.
     archive = Path('build/objects.bin').read_bytes()
@@ -190,61 +284,45 @@ def sprites(data):
         assert w <= 64 and h <= 32 and size == ((w+15)//16)*((h+15)//16)*128
         hud.extend((key & 65535, key >> 16, len(patterns)//64, banks[palette], (w+15)//16, size//128))
         patterns.extend(v for v, in iter_unpack('<H', archive[offset+32:offset+32+size]))
+    # Reserve fixed sprite palette 8 for Cream's companion Cheese (anim 455).
+    cheese_pal_idx = len(palettes) // 16
+    cheese_rec = [r for r in records if r[3] == 455][0]
+    palettes.extend(v for v, in iter_unpack('<H', archive[cheese_rec[1]:cheese_rec[1]+32]))
     assert len(palettes) <= 256 and len(patterns)+0x2000 <= 0xff00
     data['hud_frames'] = hud
     data['actor_tiles'], data['actor_colors'] = patterns, palettes
-    # Load a sector-aligned dictionary through the vacant act window at boot.
-    # Includes base Sonic poses plus 16-angle offline rotated variants (7 stored
-    # steps of 22.5 deg + hardware H/V flip symmetry) for WALK/GRIND/ICE_SLIDE.
-    # No player pattern uploads from CD or runtime rotation happen during play.
-    dictionary = {}
-    pieces, frames = [], []
-    rot_sources = []
-    for key, offset, size, anim, w, h, _ in records:
-        if anim >= 91:
-            break
-        assert key < 65535
-        frames.extend((key, len(pieces)))
-        for i in range(size//128):
-            start = offset+32+i*128
-            piece = archive[start:start+128]
-            if not any(piece):
-                continue
-            row, col = divmod(i, (w+15)//16)
-            dx, dy = col*16-w//2, row*16-h
-            pieces.extend((dict_add_piece(dictionary, piece), (dx+128) | ((dy+128)<<8)))
-        if anim in (9, 55, 75):
-            rot_sources.append((key, offset, size, w, h))
-    base_count = len(frames) // 2
-    rot_dir = []
-    ROT_STEPS = 7  # angles 22.5, 45, ..., 157.5; H/V flip covers full 360 deg (16 angles)
-    for key, offset, size, w, h in rot_sources:
-        buf = decode_vdc_frame(archive, offset, size, w, h)
-        row_entries = [key]
-        for step in range(1, ROT_STEPS + 1):
-            frame_idx = len(frames) // 2
-            row_entries.append(frame_idx)
-            frames.extend((65534, len(pieces)))
-            rotated = rotate_nearest(buf, w, h, step * 22.5)
-            for bx, by, chunk in encode_vdc_pieces(rotated, w, h):
-                dx, dy = bx - w // 2, by - h
-                pieces.extend((dict_add_piece(dictionary, chunk), (dx+128) | ((dy+128)<<8)))
-        rot_dir.extend(row_entries)
-    frames.extend((65535, len(pieces)))
-    bank = b''.join(dictionary)
-    bank += bytes(-len(bank)%2048)
-    fixed = 944
-    slots = max((b-a)//2 for a, b in zip(frames[1::2], frames[3::2]))
-    assert len(patterns)//64 + fixed + 2*slots <= 1020, (len(patterns)//64, fixed, slots)
-    assert 0 < len(bank)-fixed*128 <= 512*1024, len(bank)-fixed*128
-    directory = encode(f'<{len(frames)+len(pieces)+len(rot_dir)}H', *frames, *pieces, *rot_dir)
-    directory += bytes(-len(directory)%2048)
-    assert len(directory) <= 36*1024, len(directory)
-    total_frames = len(frames)//2 - 1
-    data['player_layout'] = [len(directory)//2048, total_frames, fixed, slots, base_count, len(rot_sources), ROT_STEPS]
-    bank = directory + bank
-    data['player_sectors'] = [len(bank)//2048]
-    Path('build/player.bin').write_bytes(bank)
+    # Store each playable character's primary 16-color Tetsu palette.
+    player_colors = []
+    for _, anim_lo, *_ in CHARACTERS:
+        first_rec = [r for r in records if r[3] == anim_lo][0]
+        player_colors.extend(v for v, in iter_unpack('<H', archive[first_rec[1]:first_rec[1]+32]))
+    data['player_colors'] = player_colors
+    # Pack all 5 playable characters sector-aligned into build/player.bin.
+    # Each bank loads into VDC0 (fixed) + KRAM Page 1 (overflow) on character change.
+    fixed = 928
+    assert (fixed * 128) % 2048 == 0
+    hud_pats = len(patterns) // 64
+    all_banks = bytearray()
+    player_table = []
+    sonic_layout = None
+    sonic_sectors = None
+    for name, anim_lo, anim_hi, rot_anims, rot_steps, comp_range in CHARACTERS:
+        blob, meta, comp_slots = pack_character(
+            records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats
+        )
+        start_sector = len(all_banks) // 2048
+        total_sectors = len(blob) // 2048
+        all_banks.extend(blob)
+        player_table.extend([start_sector, total_sectors] + meta)
+        if name == 'sonic':
+            sonic_layout = meta[:7]
+            sonic_sectors = [total_sectors]
+        print(f'player {name}: {total_sectors} sectors, {meta[1]} frames, slots={meta[3]}, rot_steps={rot_steps}, comp={meta[10]} (comp_slots={comp_slots})')
+    data['player_layout'] = sonic_layout
+    data['player_sectors'] = sonic_sectors
+    data['player_table'] = player_table
+    data['cheese_palette'] = [cheese_pal_idx]
+    Path('build/player.bin').write_bytes(all_banks)
 
 
 def pack(root, output):
@@ -266,7 +344,8 @@ def pack(root, output):
         for name, values in data.items():
             if name in ('terrain', 'terrain_lookup'):
                 print('#ifndef PCFX_DISC', file=stream)
-            print(f'static const unsigned short {name}[] __attribute__((section(".act_graphics"))) = {{', file=stream)
+            elem_type = 'unsigned int' if name == 'player_table' else 'unsigned short'
+            print(f'static const {elem_type} {name}[] __attribute__((section(".act_graphics"))) = {{', file=stream)
             for i in range(0, len(values), 16):
                 print(','.join(map(str, values[i:i+16])) + ',', file=stream)
             print('};', file=stream)

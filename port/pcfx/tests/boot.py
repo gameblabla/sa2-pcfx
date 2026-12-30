@@ -80,7 +80,9 @@ size = int(layout.split(",")[0])*2048
 assert ram[start:start+size] == Path("build/player.bin").read_bytes()[:size]
 if mode == "swap":
     fixed = int(layout.split(",")[2]) * 128
-    patterns = Path("build/player.bin").read_bytes()[size:]
+    sectors_txt = Path("build/leaf.h").read_text().split(" player_sectors[]")[1].split("{")[1]
+    sonic_bytes = int(sectors_txt.split(",")[0]) * 2048
+    patterns = Path("build/player.bin").read_bytes()[size:sonic_bytes]
     state = Path("build/swap.state").read_bytes()
     assert actor[desc:desc+128*fixed_objects] in state, "VDC1 fixed patterns overwritten"
     assert patterns[:fixed] in state, "VDC0 player patterns overwritten"
