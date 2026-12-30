@@ -118,6 +118,7 @@ int PcfxPrepareStage(unsigned level)
 {
     unsigned index = level - level/4;
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
+    king_disable_microprogram();
     if (resident_act != (int)index) {
         resident_act = -1;
         if (!load_objects(index)) { errors |= 0x400; return 0; }
@@ -127,20 +128,24 @@ int PcfxPrepareStage(unsigned level)
         return 0;
     }
     terrain_frame = 0;
+    cached_pose = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
     upload(0x2a000, scenery, scenery_bytes);
     for (unsigned i = 0; i < 256; i++) tetsu_set_palette(i, colors[i]);
     for (unsigned i = 0; i < 4096; i++) put(0x21000+i, sky[i]);
-    // Only Leaf Forest uses the extra cloud plane; re-upload it in case
+    // All Leaf Forest acts share the extra cloud plane; re-upload it in case
     // Character Select reused KING BG0 before entering the stage.
-    if (level == 0) {
+    if (level / 4 == 0) {
         upload(0x22000, cloud_tiles, cloud_bytes);
         for (int i = 0; i < 4096; i++)
             put(0x20000 + i, cloud_map[(i / 64 % 30) * 32 + (i & 31)]);
     }
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
-    king_set_bg_mode(level == 0 ? mode : 0, mode, mode, mode);
+    king_set_bg_mode(level / 4 == 0 ? mode : 0, mode, mode, mode);
+    king_set_bg_prio(2, 4, 3, 1, 0);
+    tetsu_set_priorities(6, 4, 2, 5, 3, 1, 7);
     invalidate_world();
+    king_enable_microprogram();
     return 1;
 }
 
@@ -222,10 +227,9 @@ int main(void)
     }
     contrlr_pad_init(0);
     if (!title_menu(&state)) { errors |= 0x800; return 1; }
-    EngineInit();
-    PcfxInitGameState();
-    PcfxStartAct(0);
-    king_enable_microprogram();
+    /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE
+     * selected in the title / character select flow. */
+    PcfxStartSelectedAct();
     if (errors) return 1;
     for (;;) {
         run_game_frame(&state.held, &state.pressed, &state.released);
@@ -265,8 +269,13 @@ int main(void)
         draw_objects(&player, camera);
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);
-        king_set_scroll(KING_BG0,x>>6,y>>9);
-        king_set_scroll(KING_BG3,(x>>4)&511,0);
+        if (player.level / 4 == 0) {
+            king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
+            king_set_scroll(KING_BG3, player.bg3_x & 511, player.bg3_y & 511);
+        } else {
+            king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
+            king_set_scroll(KING_BG3, (x>>4)&511, player.bg3_y & 511);
+        }
         fields++;
     }
 }

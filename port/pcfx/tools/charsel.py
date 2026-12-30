@@ -24,7 +24,7 @@ for anim in CORE_ANIMS:
         grid = [[archive[off+32+(r*cw+c)*128:off+32+(r*cw+c+1)*128] for c in range(cw)] for r in range(ch)]
         used = [[False]*cw for _ in range(ch)]
         items = []
-        if anim in (736, 737, 738, 739):
+        if (anim in (736, 737, 738, 739)):
             for r in range(ch - 1):
                 for c in range(cw - 1):
                     if used[r][c] or used[r][c+1] or used[r+1][c] or used[r+1][c+1]:
@@ -33,6 +33,7 @@ for anim in CORE_ANIMS:
                     if sum(any(x) for x in cs) >= 4:
                         items.append(('Q', cs, c * 16, r * 16))
                         used[r][c] = used[r][c+1] = used[r+1][c] = used[r+1][c+1] = True
+        if anim in (736, 737, 738, 739, 741, 747):
             for r in range(ch):
                 for c in range(cw - 1):
                     if used[r][c] or used[r][c+1]:
@@ -75,10 +76,15 @@ for _, _, _, _, _, items in frame_raw:
             pats.append(data)
 
 core_pat_count = len(pats)
-assert core_pat_count + 18 <= 1020, f'charsel core patterns overflow: {core_pat_count}'
+assert core_pat_count + 20 <= 1020, f'charsel core patterns overflow: {core_pat_count}'
 
-# 2. Pack all 6 localized SELECT A CHARACTER banners to stream into [banner_slot, banner_slot+18).
+# 2. Pack all 6 localized SELECT A CHARACTER banners to stream into [banner_slot, banner_slot+20).
+#    Each row of 9 tiles is padded to 10 (even) so CGX 32x16 pairs stay 2-tile aligned on HuC6270.
+if len(pats) % 2:
+    pats.append(bytes(128))
+core_pat_count = len(pats)
 banner_slot = core_pat_count
+assert banner_slot + 20 <= 1020, f'charsel banner overflow: {banner_slot}'
 banner_pats = bytearray()
 banner_frames = []
 for anim in BANNER_ANIMS:
@@ -87,10 +93,22 @@ for anim in BANNER_ANIMS:
     _, off, size, num, w, h, _ = recs[0]
     pal = pal_id(off)
     cw, ch = (w + 15) // 16, (h + 15) // 16
-    assert size // 128 == 18
+    assert size // 128 == 18 and cw == 9 and ch == 2
     banner_offset = len(banner_pats)
-    banner_pats += archive[off+32:off+32+size]
-    items = [('B', banner_slot + i, (i % cw) * 16, (i // cw) * 16) for i in range(18)]
+    raw_banner = archive[off+32:off+32+size]
+    banner_pats += raw_banner[:9*128] + bytes(128) + raw_banner[9*128:] + bytes(128)
+    items = []
+    for r in range(ch):
+        c = 0
+        while c < cw:
+            slot = banner_slot + r * 10 + c
+            if c + 1 < cw:
+                assert slot % 2 == 0
+                items.append(('BP', slot, c * 16, r * 16))
+                c += 2
+            else:
+                items.append(('B', slot, c * 16, r * 16))
+                c += 1
     banner_frames.append((anim, 0, w, h, pal, items, banner_offset))
 
 # 3. Serialize frames and pieces.
@@ -110,8 +128,8 @@ for anim, var, w, h, pal, items in frame_raw:
 
 for anim, var, w, h, pal, items, _ in banner_frames:
     first = len(pieces_out)
-    for _, pat, x, y in items:
-        pieces_out.append((pat, x, y, 0))
+    for kind, pat, x, y in items:
+        pieces_out.append((pat, x, y, 1 if kind == 'BP' else 0))
     frames_out.append((anim, var, w, h, first, len(pieces_out) - first, pal))
 
 assert len(palettes) <= 15, f'charsel palettes overflow: {len(palettes)}'
@@ -141,6 +159,6 @@ Path('build/charsel.h').write_text(
     f'#define CHARSEL_PAT_BYTES {len(core_pat_bytes)}\n'
     f'#define CHARSEL_BANNER_OFFSET {banner_off_in_blob}\n'
     f'#define CHARSEL_BANNER_SLOT {banner_slot}\n'
-    f'#define CHARSEL_BANNER_STRIDE {18 * 128}\n'
+    f'#define CHARSEL_BANNER_STRIDE {20 * 128}\n'
 )
-print(f'charsel: {len(frames_out)} frames, {len(pieces_out)} pieces, {core_pat_count}+18={core_pat_count+18} VDC1 patterns')
+print(f'charsel: {len(frames_out)} frames, {len(pieces_out)} pieces, {core_pat_count}+20={core_pat_count+20} VDC1 patterns')

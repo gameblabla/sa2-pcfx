@@ -8,14 +8,73 @@ extern void CreateTitleScreen(void);
 extern void CreateTitleScreenAndSkipIntro(void);
 extern unsigned PcfxTitleLogo(void);
 extern void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY,
-                              unsigned *bldAlpha, unsigned *bldY);
+                              unsigned *bldCnt, unsigned *bldAlpha, unsigned *bldY);
 
 static unsigned label_count;
 static int start_game;
 static int title_mode_logo8;
 static int title_bg1_id = -1, title_bg3_id = -1;
 static int title_bg_mode = -1;
+static u16 title_base_pal[256];
+static int title_last_fade = -1;
+static u16 title_logo_target = 0x57d6; /* solid water blue fallback */
 static const struct { u16 pat; u8 x, y; } *title_pieces;
+
+static u16 blend_yuv(u16 a, u16 b, unsigned t)
+{
+    /* Blend YUV color a toward b with weight t in [0, 16]. */
+    if (t == 0) return a;
+    if (t >= 16) return b;
+    unsigned it = 16u - t;
+    unsigned y = (((a >> 8) & 255u) * it + ((b >> 8) & 255u) * t + 8u) >> 4;
+    unsigned u = (((a >> 4) & 15u) * it + ((b >> 4) & 15u) * t + 8u) >> 4;
+    unsigned v = ((a & 15u) * it + (b & 15u) * t + 8u) >> 4;
+    return (u16)((y << 8) | (u << 4) | v);
+}
+
+static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
+{
+    unsigned eff = (bldCnt >> 6) & 3u;
+    int key;
+    if (eff == 2u && (bldY & 31u)) {
+        unsigned y = bldY & 31u;
+        if (y > 16u) y = 16u;
+        key = (int)(0x20000u | y);
+    } else if (eff == 3u && (bldY & 31u)) {
+        unsigned y = bldY & 31u;
+        if (y > 16u) y = 16u;
+        key = (int)(0x30000u | y);
+    } else if (eff == 1u && (title_bg1_id == TM_INTRO_PRESENTED_BY_SEGA ||
+                              title_bg1_id == TM_INTRO_CREATED_BY_SONIC_TEAM)) {
+        unsigned eva = bldAlpha & 31u;
+        if (eva > 16u) eva = 16u;
+        key = (int)(0x10000u | eva);
+    } else {
+        key = 0;
+    }
+    if (key == title_last_fade) return;
+    title_last_fade = key;
+
+    if (key == 0) {
+        for (int i = 0; i < 256; i++) tetsu_set_palette(i, title_base_pal[i]);
+        return;
+    }
+    unsigned mode = (unsigned)key >> 16;
+    unsigned amt = (unsigned)key & 31u;
+    if (mode == 2u) {
+        /* Lighten (white flash on lens flare transition). */
+        for (int i = 0; i < 256; i++) tetsu_set_palette(i, blend_yuv(title_base_pal[i], 0xfd88u, amt));
+    } else if (mode == 3u) {
+        /* Darken. */
+        for (int i = 0; i < 256; i++) tetsu_set_palette(i, blend_yuv(title_base_pal[i], 0x0288u, amt));
+    } else if (mode == 1u) {
+        /* Alpha-fade SEGA / Sonic Team logo against the water backdrop. */
+        int base = (title_bg1_id == TM_INTRO_PRESENTED_BY_SEGA) ? 192 : 208;
+        unsigned fade_out = 16u - amt;
+        for (int i = base; i < base + 16; i++)
+            tetsu_set_palette(i, blend_yuv(title_base_pal[i], title_logo_target, fade_out));
+    }
+}
 
 /* Defined in charsel.h (included right after title.h). */
 static int charsel_active;
@@ -40,7 +99,8 @@ static void draw_title_frame(unsigned anim, unsigned variant, int x, int y, unsi
             x -= f->w / 2;
             y -= f->h / 2;
         }
-        unsigned pal = f->pal + (is_title_label && anim != 830 && variant && !pal_or_dim ? 8 : 0);
+        int is_menu_item = (anim == 868 || (anim >= 874 && anim <= 878));
+        unsigned pal = f->pal + (is_title_label && is_menu_item && variant && !pal_or_dim ? 8 : 0);
         for (unsigned j = 0; j < f->count && label_count < 64; j++) {
             const __typeof__(*title_pieces) *p = title_pieces + f->first + j;
             int sx = x + p->x, sy = y + p->y;
@@ -80,9 +140,9 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
     king_disable_microprogram();
     if (slot_bg1) {
         if (id == TM_INTRO_PRESENTED_BY_SEGA) {
-            for (int i = 192; i < 208; i++) tetsu_set_palette(i, palette[i]);
+            for (int i = 192; i < 208; i++) title_base_pal[i] = palette[i];
         } else if (id == TM_INTRO_CREATED_BY_SONIC_TEAM) {
-            for (int i = 208; i < 224; i++) tetsu_set_palette(i, palette[i]);
+            for (int i = 208; i < 224; i++) title_base_pal[i] = palette[i];
         }
         upload(0x2000, cg, size);
         int ox = is_logo ? 3 : (w <= 32 ? (32 - (int)w) / 2 : 0);
@@ -97,19 +157,27 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
         }
         title_bg1_id = (int)id;
         title_mode_logo8 = (depth == 8);
+        title_last_fade = -1;
     } else {
-        for (int i = 0; i < 256; i++) tetsu_set_palette(i, palette[i]);
-        /* For intro water, keep index 0 transparent only on BG1; water sits on BG3. */
+        for (int i = 0; i < 256; i++) {
+            title_base_pal[i] = palette[i];
+            tetsu_set_palette(i, palette[i]);
+        }
+        if (id == TM_INTRO_WATER) title_logo_target = palette[1];
+        /* For intro water, keep index 0 transparent only on BG1; water sits on BG3.
+         * Replace row 31 (white wrap seam) with row 16 (solid deep water blue). */
         upload(0x2a000, cg, size);
         for (int y = 0; y < 64; y++) {
             for (int x = 0; x < 64; x++) {
                 int sx = x & 31;
                 int sy = (h == 64) ? y : (y & 31);
+                if (id == TM_INTRO_WATER && sy >= 29) sy = 16;
                 unsigned tile = (sx < (int)w && sy < (int)h) ? map[sy * w + sx] : 0;
                 put(0x21000 + y * 64 + x, tile);
             }
         }
         title_bg3_id = (int)id;
+        title_last_fade = -1;
     }
     return 1;
 }
@@ -194,15 +262,19 @@ void PcfxReenterTitle(void)
 {
     charsel_active = 0;
     title_bg1_id = title_bg3_id = title_bg_mode = -1;
+    title_last_fade = -1;
+    tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     load_title_sprites();
 }
 
 static int title_menu(Controls *state)
 {
     title_bg1_id = title_bg3_id = title_bg_mode = -1;
+    title_last_fade = -1;
     charsel_active = 0;
     start_game = 0;
     king_disable_microprogram();
+    tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     if (!load_title_sprites()) return 0;
 
     in_title = 1;
@@ -229,10 +301,11 @@ static int title_menu(Controls *state)
         vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
         vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
 
-        unsigned dispCnt, bg1ScrollX, bg1ScrollY, bldAlpha, bldY;
-        PcfxReadTitleRegs(&dispCnt, &bg1ScrollX, &bg1ScrollY, &bldAlpha, &bldY);
-        (void)bldAlpha; (void)bldY;
+        unsigned dispCnt, bg1ScrollX, bg1ScrollY, bldCnt, bldAlpha, bldY;
+        PcfxReadTitleRegs(&dispCnt, &bg1ScrollX, &bg1ScrollY, &bldCnt, &bldAlpha, &bldY);
+        (void)bg1ScrollX;
         title_apply_microprogram(dispCnt);
+        title_apply_fade(bldCnt, bldAlpha, bldY);
 
         int bg1_on = (title_bg1_id >= 0) && (dispCnt & ((title_mode_logo8 ? 0x0400u : 0x0100u)));
         int bg3_on = (title_bg3_id >= 0) && (dispCnt & ((title_bg3_id == TM_INTRO_WATER) ? 0x0400u : 0x0200u));
@@ -240,10 +313,11 @@ static int title_menu(Controls *state)
         int bg3_mode = bg3_on ? (KING_BGMODE_BAT | (title_bg3_id == TM_INTRO_WATER ? KING_BGMODE_256_PAL : KING_BGMODE_16_PAL)) : 0;
         king_set_bg_mode(0, bg1_mode, 0, bg3_mode);
         if (title_bg3_id == TM_TITLE_SCREEN_BG) {
-            /* Clamp vertical scroll within the 512px map so the horizon never wraps above the sky. */
+            /* TM_TITLE_SCREEN_BG is exactly 256px wide (32 tiles); use x=0 so the
+             * GBA 240px centering offset (8px) never wraps the right seam on PC-FX. */
             unsigned sy = bg1ScrollY & 511;
             if (sy > 272) sy = 272;
-            king_set_scroll(KING_BG3, bg1ScrollX & 511, sy);
+            king_set_scroll(KING_BG3, 0, sy);
         } else if (title_bg3_id == TM_INTRO_WATER) {
             king_set_scroll(KING_BG3, (fields * 2) & 511, 0);
         }
@@ -262,6 +336,7 @@ static int title_menu(Controls *state)
         KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_BG3_BAT_0
     };
     king_write_microprogram(terrain_fetch, 0, 16);
+    tetsu_set_priorities(6, 4, 2, 5, 3, 1, 7);
     for (unsigned i = 0; i < sizeof actor_colors / 2; i++) tetsu_set_palette(256 + i, actor_colors[i]);
     return 1;
 }

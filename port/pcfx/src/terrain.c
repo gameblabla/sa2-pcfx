@@ -64,6 +64,17 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 #include "game/sa2/save.h"
 #include "game/sa2/stage/player_controls.h"
 
+#include "task.h"
+
+void PcfxStartSelectedAct(void)
+{
+    TasksDestroyAll();
+    gNumLives = 3;
+    struct ButtonConfig *buttons = &LOADED_SAVE->buttonConfig;
+    SetPlayerControls(buttons->jump, buttons->attack, buttons->trick);
+    GameStageStart();
+}
+
 void PcfxStartAct(unsigned level)
 {
     gCurrentLevel = level;
@@ -136,6 +147,11 @@ void PcfxReadStage(StageView *view)
     view->count = gRingCount;
     view->camera_x = gCamera.x;
     view->camera_y = gCamera.y;
+    view->bg0_x = gBgScrollRegs[0][0];
+    view->bg0_y = gBgScrollRegs[0][1];
+    view->bg3_x = gBgScrollRegs[3][0];
+    view->bg3_y = gBgScrollRegs[3][1];
+    view->level = gCurrentLevel;
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;
     view->oam = OAM;

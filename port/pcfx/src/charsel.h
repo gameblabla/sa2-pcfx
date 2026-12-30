@@ -21,7 +21,7 @@ static const CharSelPiece *cs_pieces;
 static unsigned cs_frame_count;
 static unsigned cs_sprite_count;
 
-/* Center the 240x160 GBA character select layout on PC-FX 256x240. */
+/* Center wheel at x=0 (no 8px white gap) and keep sprites aligned inside 256x240. */
 enum { CS_OFF_X = 8, CS_OFF_Y = 40 };
 
 static int charsel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int set_pal)
@@ -43,21 +43,20 @@ static int charsel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int
         for (int i = 64; i < 80; i++) tetsu_set_palette(i, palette[i]);
     }
     upload(cg_addr, cg, size);
-    int ox = (w == 30) ? 1 : 0;
+    int ox = 0;
     int oy = (h == 20) ? 5 : 0;
     for (int y = 0; y < 64; y++) {
         for (int x = 0; x < 64; x++) {
             unsigned tile;
             if (w == 30 && h == 20) {
-                /* Extend top/bottom bands cleanly: black left, white bar middle, transparent (0x4) right. */
+                /* Extend top/bottom cleanly from row 0/19: black left (cols 0..5),
+                 * transparent right (cols 6..29) so CS_BG0/CS_BG1 continue seamlessly. */
                 int sx = x - ox;
                 int sy = y - oy;
                 if (sy >= 0 && sy < 20) {
                     tile = (sx >= 0 && sx < 30) ? map[sy * 30 + sx] : 0x0004u;
                 } else {
-                    if (sx < 8) tile = 0x0000u;
-                    else if (sx < 18) tile = 0x0017u;
-                    else tile = 0x0004u;
+                    tile = (sx >= 0 && sx < 6) ? 0x0000u : 0x0004u;
                 }
             } else {
                 tile = map[(y & (h - 1)) * w + (x & (w - 1))];
@@ -89,6 +88,7 @@ static void charsel_enter(int language)
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     king_set_bg_mode(mode, mode, 0, mode);
     king_set_bg_prio(2, 4, 3, 1, 0);
+    tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     king_set_scroll(KING_BG1, 0, 0);
     king_enable_microprogram();
 
@@ -145,10 +145,13 @@ void PcfxCharSelectSprite(unsigned anim, unsigned variant, int x, int y,
         int ay = rot_scale ? 0 : (has_dim ? (fy ? (h_dim - oy) : oy) : (f->h / 2));
         int base_x = x + CS_OFF_X - ax;
         int base_y = y + CS_OFF_Y - ay;
-        /* Keep the right-aligned SELECT A CHARACTER pill inside the 256px screen width. */
-        if (anim == 740 || (anim >= 743 && anim <= 748)) {
+        /* Keep the right-aligned SELECT A CHARACTER banner (740,743-746,748; NOT 747 subtext!)
+         * inside 256x240 and in the upper band so it never shares scanlines with Sonic's
+         * head and the up arrow (avoids HuC6270 16-sprite-unit/line limit). */
+        if (anim == 740 || (anim >= 743 && anim <= 746) || anim == 748) {
             int max_x = WIDTH - (int)f->w - 2;
             if (base_x > max_x) base_x = max_x;
+            base_y = 14;
         }
         /* Locked characters use palette slot 15 (dark silhouette). */
         unsigned pal = (frameFlags & 0x40000u) ? 15u : f->pal;
@@ -162,6 +165,7 @@ void PcfxCharSelectSprite(unsigned anim, unsigned variant, int x, int y,
             int sy = base_y + py;
             if (sx <= -pw || sx >= WIDTH || sy <= -ph || sy >= HEIGHT) continue;
             unsigned attr = pal | (fx << 11) | (fy << 15)
+                          | 0x0080u
                           | ((p->cg & 1) ? 0x0100u : 0u)
                           | ((p->cg & 2) ? 0x1000u : 0u);
             vdc_vram_put(VDC1, (u16)(sy + 64));

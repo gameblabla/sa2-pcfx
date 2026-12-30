@@ -51,11 +51,13 @@ unsigned PcfxTitleLogo(void)
 {
     return LOADED_SAVE->language < 2 ? TM_SA2_LOGO_JP : TM_SA2_LOGO_EN;
 }
-void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY, unsigned *bldAlpha, unsigned *bldY)
+void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY,
+                       unsigned *bldCnt, unsigned *bldAlpha, unsigned *bldY)
 {
     *dispCnt = gDispCnt;
     *bg1ScrollX = gBgScrollRegs[1][0];
     *bg1ScrollY = gBgScrollRegs[1][1];
+    *bldCnt = gBldRegs.bldCnt;
     *bldAlpha = gBldRegs.bldAlpha;
     *bldY = gBldRegs.bldY;
 }

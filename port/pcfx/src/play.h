@@ -8,7 +8,10 @@ typedef struct {
     const unsigned *keys;
     int flip_x, flip_y, anchor_x, anchor_y;
     int rot_scale, rotation, frame_h;
+    int bg0_x, bg0_y, bg3_x, bg3_y;
+    int level;
 } StageView;
 
 void PcfxReadStage(StageView *view);
 void PcfxStartAct(unsigned level);
+void PcfxStartSelectedAct(void);
