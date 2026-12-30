@@ -6,7 +6,8 @@
 #include "world.h"
 #include "actors.h"
 static Player player;
-static unsigned terrain_bytes;
+static unsigned terrain_bytes, scenery_bytes;
+static const u16 *colors, *sky, *scenery;
 
 volatile unsigned fields, errors, held, pressed;
 volatile struct { unsigned tick; Controls state; } pad_trace[32];
@@ -54,11 +55,11 @@ static void display(void)
     tetsu_set_king_palette(0,0,0,0);
     for (int i=0; i<256; i++) tetsu_set_palette(i, colors[i]);
     upload(cg[1], terrain_lookup + 4096, terrain_bytes);
-    upload(cg[3], scenery, sizeof scenery);
+    upload(cg[3], scenery, scenery_bytes);
     upload(cg[0], cloud_tiles, sizeof cloud_tiles);
     for (int i=0; i<4096; i++) {
         put(bat[0]+i, cloud_map[(i/64%30)*32+(i&31)]);
-        put(bat[3]+i, sky[(i/64%30)*32+(i&31)]);
+        put(bat[3]+i, sky[i]);
     }
     for (int i=0; i<4; i++) {
         king_set_bg_size(layers[i],KING_BGSIZE_512,KING_BGSIZE_512,0,0);
@@ -102,6 +103,14 @@ int load_act(unsigned index)
     terrain_bytes = read32(level_start+36);
     if (offset > bytes || (offset & 2047) || !terrain_bytes || terrain_bytes > 4096*32
         || (terrain_bytes & 31) || bytes-offset < 8192+terrain_bytes) return 0;
+    unsigned scene = offset + 8192 + terrain_bytes;
+    if (bytes-scene < 4+512+8192) return 0;
+    scenery_bytes = read32(level_start+scene);
+    if (!scenery_bytes || scenery_bytes > 2048*32 || (scenery_bytes & 31)
+        || scenery_bytes > bytes-scene-4-512-8192) return 0;
+    colors = (const u16 *)(level_start+scene+4);
+    sky = colors+256;
+    scenery = sky+4096;
     terrain_lookup = (const unsigned short *)(level_start+offset);
     return 1;
 }

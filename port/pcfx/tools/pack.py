@@ -72,7 +72,7 @@ def sprites(data):
 
 
 def pack(root, output):
-    fg, bg = root/'fg', root/'bg'
+    fg = root/'fg'
     data = {}
     meta = words(fg/'metatiles.tilemap2')
     sprites(data)
@@ -85,13 +85,6 @@ def pack(root, output):
     data['terrain_lookup'] = lookup
     clouds = root.parents[3]/"tilemaps/stage_1_bg_0_copy"
     data["cloud_map"], data["cloud_tiles"] = convert(clouds/"tiles.png", words(clouds/"tilemap.tilemap2"), 2048)
-    sky = words(bg/'tilemap.tilemap2')
-    assert len(sky) == 960
-    data['sky'], data['scenery'] = convert(bg/'tiles.png', sky, 2048)
-    banks = {d >> 12 for d in sky}
-    assert banks.isdisjoint(d >> 12 for d in meta)
-    palettes = [(p/'palette.pal').read_text().splitlines()[3:] for p in (fg, bg)]
-    data['colors'] = [color(palettes[i//16 in banks][i]) for i in range(256)]
     for name in ('front', 'back'):
         grid = words(fg/f'map_{name}.bin')
         assert len(grid) == 206*32 and max(grid)*144+144 <= len(meta)

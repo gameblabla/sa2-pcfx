@@ -2,6 +2,7 @@
 from pathlib import Path
 from struct import pack, unpack_from
 from terrain import terrain_bank
+from scenery import scenery_bank
 import subprocess
 import sys
 
@@ -34,7 +35,7 @@ for zone in range(1, 9):
         assert len(data) % 2048 == 0 and len(data) <= LIMIT - BASE
         for name, ptr in zip(roots, unpack_from('<8I', data)):
             assert (BASE + 40 <= ptr < BASE + len(data)) if name else ptr == 0
-        collision, front, back, _ = unpack_from('<4I', data)
+        collision, front, back, background = unpack_from('<4I', data)
         streams = []
         for kind in ('interactables', 'enemies', 'itemboxes', 'rings'):
             raw = (entities / f'{kind}.bin').read_bytes()
@@ -65,6 +66,7 @@ for zone in range(1, 9):
             descriptors = unpack_from(f'<{(max_meta+1)*144}H', data, meta-BASE)
             bank = terrain_bank(data[tiles-BASE:tiles-BASE+size], descriptors)
             data = data[:32] + pack('<II', BASE+len(data), len(bank)-8192) + data[40:] + bank
+            data += scenery_bank(data, BASE, background, entities.parent, descriptors)
             data += bytes(-len(data) % 2048)
         assert len(data) <= LIMIT-BASE, stem
         index.append(f'    {{ {len(archive)//2048}, {len(data)} }}, /* {stem} */')

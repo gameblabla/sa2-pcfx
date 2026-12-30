@@ -68,13 +68,19 @@ Two more words at offsets 32 and 36 give the KING lookup address and
 pattern byte count. The 4096-entry lookup maps tile and flip bits to
 KING characters. Patterns follow the lookup. Both terrain planes use
 the original collision metatiles, grid dimensions and palette indices.
-The largest record is 321536 bytes within the 491520-byte act allocation.
+The largest record is 339968 bytes within the 491520-byte act allocation.
 
 The 23 populated records have static foreground patterns. The unused
 final map declares 8704 tile bytes but defines four, so its two extra
 words are zero and the loader rejects it. The host checks reconstruct
 every referenced pattern and compare it with the original PNG.
 
-The separate graphics bank still contains Leaf Forest scenery, palette
-and actor graphics. Animated terrain, other stage palettes and scenery,
-enemy and item spawning and game-driven act transitions remain unfinished.
+After the terrain patterns, a 32-bit byte count for BG3 patterns
+precedes 256 Tetsu colors, 4096 KING BAT words and the BG3 patterns.
+The packer checks shared palette banks for conflicts. XX has no base
+background and uses a transparent tile. The host checks compare the BAT
+and pattern data with an independent conversion of the source PNGs.
+
+The separate graphics bank contains Leaf Forest clouds and actor graphics.
+Animated terrain, stage-specific scrolling, enemy and item spawning and
+game-driven act transitions remain unfinished.

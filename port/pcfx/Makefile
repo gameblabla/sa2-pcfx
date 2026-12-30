@@ -14,7 +14,7 @@ boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
 build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
-build/acts.h build/level.bin &: tools/acts.py tools/terrain.py $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
+build/acts.h build/level.bin &: tools/acts.py tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
 	python3 $< $(CORE) $(LD)
 build/main.o: build/acts.h src/entities.h
 build/main.o: CFLAGS += -DPCFX_DISC
