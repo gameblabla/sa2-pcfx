@@ -88,7 +88,20 @@ static bool16 StringEquals(u16 *string1, u16 *string2, s16 length);
 #define PACKED_R_BUTTON 4
 
 #define SECTOR_CHECKSUM_OFFSET offsetof(struct SaveSectorData, checksum)
+#if PLATFORM_PCFX
+#define NUM_SAVE_SECTORS 2
+static s16 sVerifiedSlot = -1;
+extern int PcfxReadSave(unsigned slot, void *dest, unsigned size);
+extern int PcfxWriteSave(unsigned slot, const void *src, unsigned size);
+extern int PcfxEraseSave(unsigned slot);
+static void ReadBackup(u16 sector, void *data, unsigned size)
+{
+    if (!PcfxReadSave(sector, data, size)) memset(data, 0xff, size);
+}
+#else
 #define NUM_SAVE_SECTORS       10
+#define ReadBackup(sector, data, size) ReadFlash(sector, 0, data, size)
+#endif
 
 // If the sector's security field is not this value then the sector is either invalid or
 // empty.
@@ -295,13 +308,22 @@ static s16 TryWriteSaveGame(void)
         gameState->id = Random32();
     }
 
+#if PLATFORM_PCFX
+    PackSaveSectorData(save, gameState);
+#else
     // Keep a copy of the last game state
     memcpy(lastWrittenGameState, gameState, sizeof(SaveGame));
     PackSaveSectorData(save, lastWrittenGameState);
+#endif
 
     // Only write if we actually have game flash
     if (!(gFlags & FLAGS_NO_FLASH_MEMORY)) {
+#if PLATFORM_PCFX
+        // A corrupt file may have the newest header. Preserve the good copy.
+        sectorToWrite = sVerifiedSlot < 0 ? FindOldestSaveGameSector() : 1 - sVerifiedSlot;
+#else
         sectorToWrite = FindOldestSaveGameSector();
+#endif
 
         // Couldn't find an oldest sector
         if (sectorToWrite == -1) {
@@ -311,6 +333,9 @@ static s16 TryWriteSaveGame(void)
         flashError = WriteToSaveSector(save, sectorToWrite);
 
         if (!flashError) {
+#if PLATFORM_PCFX
+            memcpy(lastWrittenGameState, gameState, sizeof(SaveGame));
+#endif
             return TRUE;
         }
     }
@@ -460,7 +485,7 @@ static s16 FindOldestSaveGameSector(void)
     s16 bestSector = 0xffff;
 
     for (i = 0; i < NUM_SAVE_SECTORS; i++) {
-        ReadFlash(i, 0, &sectors[i], sizeof(struct SaveSectorHeader));
+        ReadBackup(i, &sectors[i], sizeof(struct SaveSectorHeader));
 
         if (sectors[i].security != SECTOR_SECURITY_NUM) {
             // If this sector is empty, use it
@@ -499,6 +524,11 @@ static s16 FindOldestSaveGameSector(void)
 
 static u16 WriteToSaveSector(struct SaveSectorData *data, s16 sectorNum)
 {
+#if PLATFORM_PCFX
+    if (PcfxWriteSave(sectorNum, data, sizeof(*data))) return 1;
+    sVerifiedSlot = sectorNum;
+    return 0;
+#else
     u32 preIE;
     u32 preIME;
     u32 preDISPSTAT;
@@ -532,6 +562,7 @@ static u16 WriteToSaveSector(struct SaveSectorData *data, s16 sectorNum)
     gFlags &= ~FLAGS_8000;
 
     return result;
+#endif
 }
 
 static bool16 TryLoadLatestSaveGame(void)
@@ -558,12 +589,14 @@ static bool16 TryLoadLatestSaveGame(void)
             successfulRead = ReadSaveSectorAndVerifyChecksum(save, sectorNum);
             if (!successfulRead) {
                 i++;
+#if !PLATFORM_PCFX
                 EraseSaveSector(sectorNum);
+#endif
                 // If we reach the first sector
                 // loop back around so we get a
                 // chence to try them all
                 if (sectorNum == 0) {
-                    sectorNum = 9;
+                    sectorNum = NUM_SAVE_SECTORS - 1;
                 } else {
                     sectorNum--;
                 };
@@ -572,9 +605,12 @@ static bool16 TryLoadLatestSaveGame(void)
                 // to we can continue with the copied save data
                 break;
             }
-        } while (i < 10);
+        } while (i < NUM_SAVE_SECTORS);
 
         if (successfulRead) {
+#if PLATFORM_PCFX
+            sVerifiedSlot = sectorNum;
+#endif
             UnpackSaveSectorData(gameState, save);
             memcpy(lastSavedData, gameState, sizeof(SaveGame));
             return TRUE;
@@ -597,7 +633,7 @@ static s16 FindNewestSaveGameSector(void)
     s16 bestSector = 0;
 
     for (i = 0; i < NUM_SAVE_SECTORS; i++) {
-        ReadFlash(i, 0, &sectors[i], sizeof(struct SaveSectorHeader));
+        ReadBackup(i, &sectors[i], sizeof(struct SaveSectorHeader));
         // If the value we just read was this
         if (sectors[i].security == SECTOR_SECURITY_NUM) {
             if (sectors[i].version > maxVersion) {
@@ -801,6 +837,9 @@ static s16 CreateAndTryWriteNewSaveGame(void)
 
 static u16 EraseSaveSector(s16 sectorNum)
 {
+#if PLATFORM_PCFX
+    return PcfxEraseSave(sectorNum);
+#else
     u32 preIE;
     u32 preIME;
     u32 preDISPSTAT;
@@ -834,6 +873,7 @@ static u16 EraseSaveSector(s16 sectorNum)
     gFlags &= ~FLAGS_8000;
 
     return result;
+#endif
 }
 
 static void GenerateCompletedSaveGame(SaveGame *gameState)
@@ -871,6 +911,9 @@ static void GenerateCompletedSaveGame(SaveGame *gameState)
 
 void SaveInit(void)
 {
+#if PLATFORM_PCFX
+    sVerifiedSlot = -1;
+#endif
     gLoadedSaveGame = EwramMalloc(sizeof(SaveGame));
     gLastWrittenSaveGame = EwramMalloc(sizeof(SaveGame));
     gSaveSectorDataBuffer = EwramMalloc(sizeof(struct SaveSectorData));
@@ -894,7 +937,7 @@ bool16 SaveGameExists(void)
     };
 
     for (i = 0; i < NUM_SAVE_SECTORS; i++) {
-        ReadFlash(i, 0, &sectors[i], sizeof(struct SaveSectorHeader));
+        ReadBackup(i, &sectors[i], sizeof(struct SaveSectorHeader));
 
         if (sectors[i].security == SECTOR_SECURITY_NUM) {
             return TRUE;
@@ -952,7 +995,10 @@ static bool16 ReadSaveSectorAndVerifyChecksum(struct SaveSectorData *save, s16 s
     u32 sum;
     u32 *expected;
 
-    ReadFlash(sectorNum, 0, save, sizeof(struct SaveSectorData));
+    ReadBackup(sectorNum, save, sizeof(struct SaveSectorData));
+#if PLATFORM_PCFX
+    if (save->header.security != SECTOR_SECURITY_NUM) return FALSE;
+#endif
     expected = &save->checksum;
 
     sum = CalcChecksum(save);

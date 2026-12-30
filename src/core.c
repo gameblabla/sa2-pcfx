@@ -491,12 +491,14 @@ void EngineInit(void)
 #if COLLECT_RINGS_ROM
     gFlags |= FLAGS_NO_FLASH_MEMORY;
 #else
+#if !PLATFORM_PCFX
     errorIdentifying = IdentifyFlash();
     if (errorIdentifying) {
         gFlags |= FLAGS_NO_FLASH_MEMORY;
     } else {
         SetFlashTimerIntr(1, &gIntrTable[5]);
     }
+#endif
 #endif
 
     // Setup interrupt vector

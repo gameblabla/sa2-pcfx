@@ -1,0 +1,71 @@
+#include <assert.h>
+#include <string.h>
+#include "global.h"
+#include "game/sa2/save.h"
+#include "malloc_ewram.h"
+
+u32 gFlags;
+u16 Random(void) { return 123; }
+
+static unsigned char files[2][4096];
+static unsigned lengths[2], writes;
+static int fail;
+
+static int slot(const char *path)
+{
+    assert(!strcmp(path, "/SRAM/SA2/SAVE0.DAT") || !strcmp(path, "/SRAM/SA2/SAVE1.DAT"));
+    return strstr(path, "SAVE1") != NULL;
+}
+
+int filesys_init(void *scratch, unsigned size) { return !scratch || size < 1024 ? -1 : 0; }
+int filesys_mkdir(const char *path) { return strcmp(path, "/SRAM/SA2") ? -1 : 0; }
+int filesys_load_file(const char *path, void *dest, unsigned size, unsigned *got)
+{
+    int i = slot(path);
+    if (!lengths[i]) return -15;
+    *got = size < lengths[i] ? size : lengths[i];
+    memcpy(dest, files[i], *got);
+    return 0;
+}
+int filesys_save_file(const char *path, const void *src, unsigned size)
+{
+    int i = slot(path);
+    writes++;
+    if (fail) return -1;
+    assert(size <= sizeof files[i]);
+    lengths[i] = size;
+    memcpy(files[i], src, size);
+    return 0;
+}
+int filesys_remove(const char *path) { lengths[slot(path)] = 0; return 0; }
+
+static void boot(void)
+{
+    EwramInitHeap();
+    SaveInit();
+}
+
+int main(void)
+{
+    boot();
+    assert(!SaveGameExists());
+    assert(NewSaveGame());
+    gLoadedSaveGame->score = 125;
+    assert(WriteSaveGame());
+    gLoadedSaveGame->score = 500;
+    fail = 1;
+    assert(!WriteSaveGame());
+    fail = 0;
+    assert(WriteSaveGame() && writes == 4);
+    boot();
+    assert(SaveGameExists() && LoadSaveGame() && gLoadedSaveGame->score == 500);
+    files[0][24] ^= 1;
+    boot();
+    assert(LoadSaveGame() && gLoadedSaveGame->score == 125);
+    assert(lengths[0] && lengths[1]);
+    gLoadedSaveGame->score = 750;
+    assert(WriteSaveGame());
+    lengths[0] /= 2;
+    boot();
+    assert(LoadSaveGame() && gLoadedSaveGame->score == 125);
+}

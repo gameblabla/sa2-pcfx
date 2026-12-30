@@ -124,3 +124,8 @@ still needs dynamic scene selection and animation-command integration.
 The silent build generates only the 507 sound ID mappings and their
 player numbers. It retains song identity comparisons and reports
 immediate completion to avoid blocking results screens.
+
+PC-FX save code uses two BIOS-managed files in /SRAM/SA2 with the
+game's original version and checksum. It never formats storage. Host
+tests simulate short reads, a damaged record and a failed write. The
+current boot loop does not yet invoke the profile screens or save code.

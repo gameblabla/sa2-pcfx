@@ -1,6 +1,6 @@
 NAME := sa2fx
 CORE := ../../build/pcfx/sa2/core.o
-OBJECTS := build/main.o $(CORE)
+OBJECTS := build/main.o build/backup.o $(CORE)
 DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
@@ -34,6 +34,8 @@ build/leaf.h: tools/pack.py build/objects.idx build/objects.bin $(wildcard $(LEA
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
 check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
+	cd ../.. && cc $(HOST_FLAGS) -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include port/pcfx/tests/backup.c port/pcfx/src/backup.c src/game/sa2/save.c src/malloc_ewram.c -Wl,--gc-sections -o $(HOST_DIR)/check-backup
+	build/check-backup
 	cd ../.. && cc $(HOST_FLAGS) -iquote build/pcfx/sa2 port/pcfx/tests/audio.c src/lib/m4a/m4a.c -Wl,--gc-sections -o $(HOST_DIR)/check-audio
 	build/check-audio
 	cd ../.. && cc $(HOST_FLAGS) -O2 port/pcfx/tests/tasks.c src/task.c -Wl,--gc-sections -o $(HOST_DIR)/check-tasks
