@@ -93,11 +93,13 @@ static void draw(const StageView *p, const Controls *c, int camera)
         for (int i=player_frames[2*frame+1]; i<player_frames[2*frame+3] && n<64; i+=2) {
             unsigned xy = player_pieces[i+1];
             int dx = (int)(xy & 255)-128, dy = (int)(xy >> 8)-128;
-            if (p->left) dx = -dx-16;
+            if (p->flip_x) dx = -dx-16;
+            dy += 17;
+            if (p->flip_y) dy = -dy-16;
             unsigned pattern = player_pieces[i];
             if (pattern >= player_layout[2])
                 pattern = player_layout[2] + pose_slot*player_layout[3] + (i-player_frames[2*frame+1])/2;
-            sprite(p->x-c->x+dx,p->y+17-c->y+dy, sizeof actor_tiles/128+pattern,p->left<<11);
+            sprite(p->x-c->x+dx,p->y-c->y+dy, sizeof actor_tiles/128+pattern,(p->flip_x<<11) | (p->flip_y<<15));
             n++;
         }
     }

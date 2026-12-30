@@ -53,6 +53,7 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 
 #ifdef PCFX_DISC
 #include "core.h"
+#include "sprite.h"
 #include "game/shared/stage/player.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/stage.h"
@@ -79,6 +80,16 @@ void PcfxReadStage(StageView *view)
     view->vy = gPlayer.qSpeedAirY;
     view->grounded = !(gPlayer.moveState & MOVESTATE_IN_AIR);
     view->left = !!(gPlayer.moveState & MOVESTATE_FACING_LEFT);
+    // Source poses face left. Affine movement clears the ordinary flip flags.
+    const PlayerSpriteInfo *body = gPlayer.spriteInfoBody;
+    unsigned flags = body ? body->s.frameFlags : SPRITE_FLAG_MASK_ROT_SCALE_ENABLE;
+    if (flags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE) {
+        view->flip_x = !view->left;
+        view->flip_y = !!GRAVITY_IS_INVERTED;
+    } else {
+        view->flip_x = !!(flags & SPRITE_FLAG_MASK_X_FLIP);
+        view->flip_y = !!(flags & SPRITE_FLAG_MASK_Y_FLIP);
+    }
     view->ticks = gStageTime;
     view->count = gRingCount;
     view->camera_x = gCamera.x;
