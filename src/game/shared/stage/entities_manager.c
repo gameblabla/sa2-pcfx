@@ -2,6 +2,9 @@
 #include "task.h"
 
 #include "malloc_ewram.h"
+#if PLATFORM_PCFX
+#include "platform/pcfx/act.h"
+#endif
 #include "malloc_vram.h"
 
 #include "lib/m4a/m4a.h"
@@ -836,6 +839,11 @@ void CreateStageEntitiesManager(void)
     em = TASK_DATA(t);
 
     if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
+#if PLATFORM_PCFX
+        em->interactables = PcfxCreateStream(ACT_INTERACTABLES);
+        em->items = PcfxCreateStream(ACT_ITEMS);
+        em->enemies = PcfxCreateStream(ACT_ENEMIES);
+#else
         decompBuf = EwramMalloc(gSpritePosData_interactables[gCurrentLevel]->size);
         RLUnCompWram(gSpritePosData_interactables[gCurrentLevel], decompBuf);
         em->interactables = decompBuf;
@@ -847,6 +855,7 @@ void CreateStageEntitiesManager(void)
         decompBuf = EwramMalloc(gSpritePosData_enemies[gCurrentLevel]->size);
         RLUnCompWram(gSpritePosData_enemies[gCurrentLevel], decompBuf);
         em->enemies = decompBuf;
+#endif
 
 #if (GAME == GAME_SA2)
         em->levelTask = NULL;

@@ -2,6 +2,9 @@
 #include "global.h"
 #include "core.h"
 #include "malloc_ewram.h"
+#if PLATFORM_PCFX
+#include "platform/pcfx/act.h"
+#endif
 #include "rect.h"
 
 #include "game/shared/stage/camera.h"
@@ -137,11 +140,15 @@ void CreateStageRingsManager(void)
     if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
         t = TaskCreate(Task_RingsMgrMain, sizeof(RingsManager), 0x2000, 0, TaskDestructor_RingsMgr);
 
+#if PLATFORM_PCFX
+        ewramBuffer = PcfxCreateStream(ACT_RINGS);
+#else
         compressedRingPosData = gSpritePosData_rings[gCurrentLevel];
         dataSize = (*(u32 *)compressedRingPosData) >> 8;
         ewramBuffer = EwramMalloc(dataSize);
 
         RLUnCompWram(gSpritePosData_rings[gCurrentLevel], ewramBuffer);
+#endif
     } else
 #endif
     {
@@ -236,7 +243,11 @@ void Task_RingsMgrMain(void)
 #ifndef COLLECT_RINGS_ROM
         if (IS_BOSS_STAGE(gCurrentLevel)) {
             if (gBossRingsShallRespawn && gBossRingsRespawnCount > 0) {
+#if PLATFORM_PCFX
+                PcfxRestoreStream(ACT_RINGS, rings);
+#else
                 RLUnCompWram(gSpritePosData_rings[gCurrentLevel], rings);
+#endif
                 gBossRingsShallRespawn = FALSE;
                 gBossRingsRespawnCount--;
             }

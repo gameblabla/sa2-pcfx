@@ -32,13 +32,15 @@ build/leaf.h: tools/pack.py $(foreach anim,0000 0004 0009 0726,$(wildcard ../../
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
 check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
+	cd ../.. && cc $(HOST_FLAGS) -O2 port/pcfx/tests/tasks.c src/task.c -Wl,--gc-sections -o $(HOST_DIR)/check-tasks
+	build/check-tasks
 	cd ../.. && cc $(HOST_FLAGS) -DL_CpuSet=1 -DL_CpuFastSet=1 -DL_ArcTan2=1 -DL_Sqrt=1 port/pcfx/tests/syscalls.c libagbsyscall/libagbsyscall.c -o $(HOST_DIR)/check-syscalls
 	build/check-syscalls
 	cc -std=c11 -Wall -Werror -Ibuild -Isrc tests/world.c build/map.o -Wl,--gc-sections -o build/check
 	build/check
 	cc -std=c11 -Wall -Werror -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/pad.c -o build/pad
 	build/pad
-	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/spawn.o build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
+	cc -std=c11 -Wall -Werror -Ibuild -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/play.c build/ewram.o build/spawn.o build/map.o build/terrain.o build/collision.o -Wl,--gc-sections -o build/check-play
 	build/check-play
 	python3 tests/terrain.py
 	python3 tests/screens.py
@@ -63,6 +65,7 @@ HOST_TERRAIN := src/game/shared/stage/terrain_collision.c
 HOST_DIR := port/pcfx/build
 .PHONY: host-terrain
 host-terrain: $(CORE)
+	cd ../.. && cc $(HOST_FLAGS) -c src/malloc_ewram.c -o $(HOST_DIR)/ewram.o
 	cd ../.. && cc $(HOST_FLAGS) -E $(HOST_MAP) -o $(HOST_DIR)/map.i
 	cd ../.. && tools/preproc/preproc $(HOST_DIR)/map.i sdl "" > $(HOST_DIR)/map.c
 	cd ../.. && cc $(HOST_FLAGS) -c $(HOST_DIR)/map.c -o $(HOST_DIR)/map.o

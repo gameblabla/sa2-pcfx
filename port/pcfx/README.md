@@ -99,3 +99,13 @@ The PC-FX game uses writable tilemap and collision pointer tables.
 Loading an act retires the old map pointers and binds the three new
 tilemap entries at the original four-slot level ID. The full table
 gDiscTilemaps is a build-time input only. Restarts use gSpawnPositions.
+
+The original entity and ring managers copy their mutable markers from
+the resident tables into the game's fixed heap. Boss ring respawns
+restore the ring table without CD access. Task storage uses the original
+task heap. Host tests exercise allocation, mutation, restoration and
+coalescing. The disc loop does not yet run the full task scheduler.
+
+Run `make game-link` to retain AgbMain and produce build/game.map for
+integration work. This diagnostic link still fails on missing platform,
+audio, multiplayer and object graphics dependencies.

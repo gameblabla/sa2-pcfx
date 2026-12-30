@@ -249,7 +249,7 @@ void TasksExec(void)
 //       (Might be because of missing DMAs?)
 void *IwramMalloc(u16 req)
 {
-#if PORTABLE
+#if PORTABLE && !PLATFORM_PCFX
     if (req == 0) {
         return NULL;
     }
@@ -260,6 +260,9 @@ void *IwramMalloc(u16 req)
 #else
     struct IwramNode *cur, *next;
     u16 size = req;
+#if PLATFORM_PCFX
+    if (req > sizeof(gIwramHeap) - offsetof(struct IwramNode, space)) return NULL;
+#endif
 
     // Align size to be a multiple of word-size.
     size = (size + (sizeof(uintptr_t) - 1)) / sizeof(uintptr_t);
@@ -291,6 +294,9 @@ void *IwramMalloc(u16 req)
             }
             cur->state = -size;
 
+#if PLATFORM_PCFX
+            memset(cur->space, 0, req);
+#endif
             // Return the space now allocated to the node
             return cur->space;
         }
@@ -304,7 +310,7 @@ void *IwramMalloc(u16 req)
 
 void IwramFree(void *p)
 {
-#if PORTABLE
+#if PORTABLE && !PLATFORM_PCFX
     if (p) {
 #if ENABLE_TASK_LOGGING
         printf("IwramFree: %p\n", p);
@@ -313,7 +319,10 @@ void IwramFree(void *p)
     }
 #else
     struct IwramNode *node = p, *fast;
-#ifndef NON_MATCHING
+#if PLATFORM_PCFX
+    if (!p) return;
+#endif
+#if !defined(NON_MATCHING) && !PLATFORM_PCFX
     register struct IwramNode *slow asm("r1");
 #else
     struct IwramNode *slow;

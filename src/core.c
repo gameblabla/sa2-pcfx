@@ -145,6 +145,9 @@ u8 gOamFirstPausedIndex ALIGNED(4) = 0;
 u8 gBackgroundsCopyQueueCursor ALIGNED(4) = 0;
 HBlankIntrFunc gHBlankIntrs[4] ALIGNED(16) = {};
 
+#if PLATFORM_PCFX
+ALIGNED(8)
+#endif
 u8 gIwramHeap[TASK_HEAP_SIZE] = {};
 
 Sprite *gBgSprites[] ALIGNED(16) = {};

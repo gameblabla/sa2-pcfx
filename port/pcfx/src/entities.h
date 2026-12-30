@@ -1,9 +1,13 @@
 #pragma once
 #include "acts.h"
+#include "../../../include/platform/pcfx/act.h"
+#include <string.h>
+
+void *EwramMalloc(unsigned int size);
 
 // Keep the act immutable across retries.
 enum { MAX_RINGS = 800, MAX_SWITCHES = 200 };
-static const unsigned char *streams[4];
+static const unsigned char *streams[ACT_STREAM_COUNT];
 static unsigned short rings[MAX_RINGS*2], triggers[MAX_SWITCHES*5];
 static int ring_count, switch_count;
 
@@ -16,7 +20,7 @@ static int read_entities(const unsigned char *image, unsigned bytes)
 {
     ring_count = switch_count = 0;
     if (bytes < 32) return 0;
-    for (unsigned kind=0; kind<4; ++kind) {
+    for (unsigned kind=0; kind<ACT_STREAM_COUNT; ++kind) {
         unsigned offset = read32(image+16+4*kind) - ACT_BASE;
         if ((offset & 3) || offset < 40 || offset > bytes-12) return 0;
         const unsigned char *data = image+offset;
@@ -55,4 +59,16 @@ static int read_entities(const unsigned char *image, unsigned bytes)
         }
     }
     return 1;
+}
+
+void PcfxRestoreStream(enum ActStream kind, void *dest)
+{
+    memcpy(dest, streams[kind], read32(streams[kind]) >> 8);
+}
+
+void *PcfxCreateStream(enum ActStream kind)
+{
+    void *dest = EwramMalloc(read32(streams[kind]) >> 8);
+    if (dest) PcfxRestoreStream(kind, dest);
+    return dest;
 }

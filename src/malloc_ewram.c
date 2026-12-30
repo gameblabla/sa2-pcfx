@@ -1,4 +1,4 @@
-#if PORTABLE
+#if PORTABLE && !PLATFORM_PCFX
 #include <stdlib.h>
 #endif
 #include "global.h"
@@ -6,6 +6,11 @@
 #include "malloc_ewram.h"
 
 #define EWRAM_HEAP_SIZE 0x20080
+#if PLATFORM_PCFX
+void *ewram_end;
+void *iwram_end;
+ALIGNED(8)
+#endif
 EWRAM_DATA u8 gEwramHeap[EWRAM_HEAP_SIZE] = { 0 };
 
 /* At the very beginning, there's only one node. */
@@ -20,7 +25,7 @@ void EwramInitHeap(void)
 //       (Maybe because of DMAs?)
 void *EwramMalloc(u32 req)
 {
-#if PORTABLE
+#if PORTABLE && !PLATFORM_PCFX
     if (req == 0) {
         return NULL;
     }
@@ -30,6 +35,10 @@ void *EwramMalloc(u32 req)
     struct EwramNode *node;
     s32 requestedSpace = req;
 
+#if PLATFORM_PCFX
+    if (!req || req > sizeof(gEwramHeap) - sizeof(struct EwramNode)) return NULL;
+    req = (req + sizeof(void *) - 1) & ~(sizeof(void *) - 1);
+#endif
     requestedSpace = (req + 3) / 4; // round up and get word count
     if (requestedSpace != 0) {
         requestedSpace = requestedSpace * 4 + sizeof(struct EwramNode);
@@ -77,7 +86,7 @@ void *EwramMalloc(u32 req)
 
 void EwramFree(void *p)
 {
-#if PORTABLE
+#if PORTABLE && !PLATFORM_PCFX
     if (p != NULL) {
         free(p);
     }
