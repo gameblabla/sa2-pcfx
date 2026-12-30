@@ -133,4 +133,5 @@ immediate completion to avoid blocking results screens.
 PC-FX save code uses two BIOS-managed files in /SRAM/SA2 with the
 game's original version and checksum. It never formats storage. Host
 tests simulate short reads, a damaged record and a failed write. The
-current boot loop does not yet invoke the profile screens or save code.
+boot loop initializes the game state and reads any existing profile.
+Profile screens and gameplay save writes remain untested.

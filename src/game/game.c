@@ -52,7 +52,11 @@ void CreateEmptySaveGame(void);
 #endif
 
 #ifndef COLLECT_RINGS_ROM
+#if PLATFORM_PCFX
+bool32 PcfxInitGameState(void)
+#else
 void GameInit(void)
+#endif
 {
     u32 i;
     bool32 hasProfile = FALSE;
@@ -123,6 +127,15 @@ void GameInit(void)
     }
 #endif
 
+#if PLATFORM_PCFX
+    return hasProfile;
+}
+
+void GameInit(void)
+{
+    u32 i;
+    bool32 hasProfile = PcfxInitGameState();
+#endif
     // This flag is only set in EngineInit
     if (gFlags & FLAGS_200) {
         ShowSinglePakResults();

@@ -147,6 +147,7 @@ static int load_clouds(void)
 }
 
 extern void EngineInit(void);
+extern unsigned PcfxInitGameState(void);
 extern void run_game_frame(unsigned *, unsigned *, unsigned *);
 extern int take_reset_request(void);
 
@@ -157,6 +158,7 @@ int main(void)
 {
     Controls state = {0};
     EngineInit();
+    PcfxInitGameState();
     if (!ensure_act(0) || !load_clouds()
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
@@ -196,6 +198,7 @@ int main(void)
         update(x,y);
         if (take_reset_request()) {
             EngineInit();
+            PcfxInitGameState();
             restart(&player);
             state.paused = camera = 0;
             continue;
