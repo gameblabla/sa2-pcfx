@@ -32,6 +32,8 @@ build/leaf.h: tools/pack.py $(foreach anim,0000 0004 0009 0726,$(wildcard ../../
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
 .PHONY: check
 check: build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
+	cd ../.. && cc $(HOST_FLAGS) -DL_CpuSet=1 -DL_CpuFastSet=1 -DL_ArcTan2=1 -DL_Sqrt=1 port/pcfx/tests/syscalls.c libagbsyscall/libagbsyscall.c -o $(HOST_DIR)/check-syscalls
+	build/check-syscalls
 	cc -std=c11 -Wall -Werror -Ibuild -Isrc tests/world.c build/map.o -Wl,--gc-sections -o build/check
 	build/check
 	cc -std=c11 -Wall -Werror -Isrc -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include tests/pad.c -o build/pad
@@ -67,3 +69,9 @@ host-terrain: $(CORE)
 	cd ../.. && cc $(HOST_FLAGS) -c $(HOST_TERRAIN) -o $(HOST_DIR)/collision.o
 	cd ../.. && cc $(HOST_FLAGS) -c port/pcfx/src/terrain.c -o $(HOST_DIR)/terrain.o
 	cd ../.. && cc $(HOST_FLAGS) -c src/game/sa2/stage/spawn_positions.c -o $(HOST_DIR)/spawn.o
+
+# Retain the entire game entry point so unresolved services and RAM
+# collisions are visible even while the boot disc exercises a smaller path.
+.PHONY: game-link
+game-link: $(OBJECTS) $(LDSCRIPT) resident.ld
+	$(LD) $(LDFLAGS) -u _AgbMain --error-limit=0 $(OBJECTS) $(LIBS) -o build/game.elf -Map build/game.map

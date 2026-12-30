@@ -22,3 +22,4 @@ $(C_OBJS): port/pcfx/core.mk
 	@$(FXCC) $(FXFLAGS) -E $(SOURCE) -o $(@:.o=.i)
 	@$(PREPROC) $(@:.o=.i) sdl "" > $(@:.o=.c)
 	@$(FXCC) -Os -ffunction-sections -fdata-sections -std=gnu99 -c $(@:.o=.c) -o $@
+include port/pcfx/special.mk

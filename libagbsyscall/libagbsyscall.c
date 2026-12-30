@@ -243,7 +243,24 @@ void SoftResetExram(u32 resetFlags)
 #endif
 
 #if L_Sqrt
+#if PLATFORM_PCFX
+// Restoring integer square root avoids software floating point on V810.
+u16 Sqrt(u32 num)
+{
+    u32 root = 0;
+    for (u32 bit = 1u << 30; bit; bit >>= 2) {
+        u32 trial = root + bit;
+        root >>= 1;
+        if (num >= trial) {
+            num -= trial;
+            root += bit;
+        }
+    }
+    return root;
+}
+#else
 u16 Sqrt(u32 num) { return (u16)sqrt((double)num); }
+#endif
 #endif
 
 #if L_ArcTan || L_ArcTan2
