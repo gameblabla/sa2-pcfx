@@ -50,25 +50,29 @@ def color(line):
 
 
 def sprites(data):
-    patterns, palettes = [], []
+    # Build the active set from the same native records as the disc archive.
+    archive = Path('build/objects.bin').read_bytes()
+    records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
+    patterns, palettes, pieces, starts = [], [], [], []
     for anim, count in [(0, 1), (9, 8), (4, 4), (726, 4)]:
-        for frame in range(count):
-            path = Path('../../graphics/sa2/obj_tiles/4bpp') / f'anim_{anim:04}/f{frame:03}.png'
-            image = Image.open(path)
-            assert image.mode == 'P'
+        frames = [r for r in records if r[3] == anim][:count]
+        assert len(frames) == count
+        for frame, (_, offset, size, _, w, h, _) in enumerate(frames):
+            starts.append(len(patterns)//64)
             if frame == 0 and anim in (0, 726):
-                rgb = image.getpalette()
-                palettes.extend(color(' '.join(map(str, rgb[i:i+3]))) for i in range(0, 48, 3))
-            w, h = (16, 16) if anim == 726 else (32, 48)
-            left = (image.width - w)//2
-            image = image.crop((left, image.height-h, left+w, image.height))
-            for y in range(0, h, 16):
-                for x in range(0, w, 16):
-                    for plane in range(4):
-                        for row in range(16):
-                            patterns.append(sum(((image.getpixel((x+i, y+row)) >> plane) & 1)
-                                                << (15-i) for i in range(16)))
+                palettes.extend(v for v, in iter_unpack('<H', archive[offset:offset+32]))
+            cols = (w+15)//16
+            for i in range(size//128):
+                start = offset+32+i*128
+                piece = archive[start:start+128]
+                if not any(piece):
+                    continue
+                pieces.extend((i%cols*16-w//2+128, i//cols*16-h+128))
+                patterns.extend(v for v, in iter_unpack('<H', piece))
+    starts.append(len(patterns)//64)
+    assert starts[-1]*64+0x2000 <= 0xff00
     data['actor_tiles'], data['actor_colors'] = patterns, palettes
+    data['piece_xy'], data['frame_start'] = pieces, starts
 
 
 def pack(root, output):

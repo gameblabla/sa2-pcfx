@@ -29,9 +29,10 @@ static void draw(const Player *p, const Controls *c, int camera)
     vdc_set_vram_write(VDC0,0xff00);
     if (!camera) {
         int frame = !p->grounded ? 9+(p->ticks/3)%4 : p->vx ? 1+(p->ticks/4)%8 : 0;
-        for (int i=0; i<6; i++) {
-            int dx = ((i&1)^p->left)*16-16;
-            sprite(p->x/Q-c->x+dx,p->feet/Q-c->y-48+i/2*16,frame*6+i,p->left<<11);
+        for (int i=frame_start[frame]; i<frame_start[frame+1]; i++) {
+            int dx = piece_xy[2*i]-128, dy = piece_xy[2*i+1]-128;
+            if (p->left) dx = -dx-16;
+            sprite(p->x/Q-c->x+dx,p->feet/Q-c->y+dy,i,p->left<<11);
             n++;
         }
     }
@@ -39,7 +40,7 @@ static void draw(const Player *p, const Controls *c, int camera)
         int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-8;
         if (x>=WIDTH) continue;
         if (!p->taken[i] && x>-16 && y>-16 && y<HEIGHT) {
-            sprite(x,y,78+p->ticks/6%4,1);
+            sprite(x,y,frame_start[13+p->ticks/6%4],1);
             n++;
         }
     }

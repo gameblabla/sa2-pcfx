@@ -109,3 +109,18 @@ coalescing. The disc loop does not yet run the full task scheduler.
 Run `make game-link` to retain AgbMain and produce build/game.map for
 integration work. This diagnostic link still fails on missing platform,
 audio, multiplayer and object graphics dependencies.
+
+## Object archive and silent audio
+
+The European object manifest selects 7431 PNG frames. objects.idx uses
+20-byte little-endian records with three 32-bit values (original tile
+index, byte offset into objects.bin and pattern size), then four 16-bit
+values (animation ID, width, height and reserved zero). Each object
+record contains 16 Tetsu colors and 16×16 VDC pieces in raster order.
+Animation groups start on sector boundaries. The resident actor subset
+is extracted from these records at build time. The complete archive
+still needs dynamic scene selection and animation-command integration.
+
+The silent build generates only the 507 sound ID mappings and their
+player numbers. It retains song identity comparisons and reports
+immediate completion to avoid blocking results screens.
