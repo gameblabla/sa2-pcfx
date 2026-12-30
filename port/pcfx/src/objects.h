@@ -42,9 +42,9 @@ static int load_objects(unsigned index)
     if (eris_cd_read(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, bytes) != bytes) return 0;
     unsigned frames = read32(level_start), pieces = read32(level_start+4);
     unsigned palettes = read32(level_start+8), patterns = read32(level_start+12);
-    if (frames > 2048 || pieces > 8192 || palettes > 40 || patterns > OBJECT_LIMIT) return 0;
+    if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
     unsigned desc = 16 + frames*sizeof(ObjectFrame) + pieces*sizeof(ObjectPiece) + palettes*32;
-    if (desc > 24576 || desc + patterns*128 > bytes) return 0;
+    if (desc > 16384 || desc + patterns*128 > bytes) return 0;
     u8 *dir = screen_bank+8192;
     memcpy(dir, level_start, desc);
     frame_count = frames;
@@ -65,8 +65,12 @@ static int load_objects(unsigned index)
     vdc_vram_stream(VDC1);
     const u16 *tiles = (const u16 *)(level_start+desc);
     fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
-    if (patterns > fixed_count)
-        memcpy(overflow_tiles,tiles+fixed_count*64,(patterns-fixed_count)*128);
+    if (patterns > fixed_count) {
+        king_set_kram_write(KRAM_VDC1_OVERFLOW_ADDR, 1);
+        const u16 *ov = tiles + fixed_count * 64;
+        unsigned words = (patterns - fixed_count) * 64;
+        for (unsigned i = 0; i < words; i++) king_kram_write(ov[i]);
+    }
     for (unsigned i=0; i<fixed_count*64; i++) vdc_vram_put(VDC1,tiles[i]);
     return 1;
 }

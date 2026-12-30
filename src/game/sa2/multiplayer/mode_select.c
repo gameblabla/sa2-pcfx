@@ -25,6 +25,23 @@
 #include "constants/sa2/text.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+extern void PcfxMenuEnter(unsigned id);
+extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
+                           unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
+extern void PcfxReenterTitle(void);
+static inline void PcfxMpDisplaySprite(Sprite *s)
+{
+    const SpriteOffset *d = s->dimensions;
+    int has_dim = d && d != (const void *)-1;
+    PcfxMenuSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
+                   has_dim ? d->offsetX : 0, has_dim ? d->offsetY : 0,
+                   has_dim ? d->width : 0, has_dim ? d->height : 0, has_dim);
+}
+#undef DisplaySprite
+#define DisplaySprite(s) PcfxMpDisplaySprite(s)
+#endif
+
 #define PAK_MODE_MULTI  0
 #define PAK_MODE_SINGLE 1
 
@@ -215,6 +232,9 @@ void CreateMultiplayerModeSelectScreen(void)
     background->flags = BACKGROUND_FLAGS_BG_ID(1);
     DrawBackground(background);
     m4aSongNumStart(MUS_VS_SELECT_PAK_MODE);
+#if PLATFORM_PCFX
+    PcfxMenuEnter(1);
+#endif
 }
 
 static void Task_EnterAnimPart1(void)
@@ -275,7 +295,11 @@ static void Task_EnterAnimPart2(void)
     } else {
         unk80->x = (DISPLAY_WIDTH / 3);
     }
+#if PLATFORM_PCFX
+    unk80->y = 60;
+#else
     unk80->y = (DISPLAY_HEIGHT * (3. / 8.));
+#endif
 
     unk80 = &modeScreen->unkE0;
 
@@ -383,6 +407,9 @@ static void Task_FadeOutAndExitToTitleScreen(void)
     struct MultiplayerModeSelectScreen *modeScreen = TASK_DATA(gCurTask);
     if (UpdateScreenFade(&modeScreen->fade) == SCREEN_FADE_COMPLETE) {
         gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
+#if PLATFORM_PCFX
+        PcfxReenterTitle();
+#endif
         CreateTitleScreenAtPlayModeMenu();
         TaskDestroy(gCurTask);
         return;

@@ -77,11 +77,13 @@ static void title_apply_fade(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
 }
 
 /* Defined in charsel.h / coursesel.h (included right after title.h). */
-static int charsel_active, coursesel_active;
+static int charsel_active, coursesel_active, menu_active;
 static void charsel_begin_frame(void);
 static void charsel_end_frame(void);
 static void coursesel_begin_frame(void);
 static void coursesel_end_frame(void);
+static void menus_begin_frame(void);
+static void menus_end_frame(void);
 
 void PcfxStartStory(void) { start_game = 1; }
 
@@ -263,6 +265,8 @@ static int load_title_sprites(void)
 void PcfxReenterTitle(void)
 {
     charsel_active = 0;
+    coursesel_active = 0;
+    menu_active = 0;
     title_bg1_id = title_bg3_id = title_bg_mode = -1;
     title_last_fade = -1;
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
@@ -283,6 +287,12 @@ static int title_menu(Controls *state)
     CreateTitleScreen();
     /* Ensure the initial intro frames are visible immediately. */
     while (!start_game) {
+        if (menu_active) {
+            menus_begin_frame();
+            run_game_frame(&state->held, &state->pressed, &state->released);
+            menus_end_frame();
+            continue;
+        }
         if (coursesel_active) {
             coursesel_begin_frame();
             run_game_frame(&state->held, &state->pressed, &state->released);
@@ -299,8 +309,8 @@ static int title_menu(Controls *state)
         vdc_vram_stream(VDC1);
         label_count = 0;
         run_game_frame(&state->held, &state->pressed, &state->released);
-        if (charsel_active) {
-            /* Character select started this frame; its first frame will run next tick. */
+        if (charsel_active || coursesel_active || menu_active) {
+            /* Sub-screen started this frame; skip title fade/mode overwrite. */
             while (label_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
             continue;
         }
@@ -335,6 +345,7 @@ static int title_menu(Controls *state)
     in_title = 0;
     charsel_active = 0;
     coursesel_active = 0;
+    menu_active = 0;
     king_disable_microprogram();
     static u16 terrain_fetch[] = {
         KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1,

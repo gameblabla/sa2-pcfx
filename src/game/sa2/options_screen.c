@@ -22,6 +22,23 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/text.h"
 
+#if PLATFORM_PCFX
+extern void PcfxMenuEnter(unsigned id);
+extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
+                           unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
+extern void PcfxReenterTitle(void);
+static inline void PcfxOptDisplaySprite(Sprite *s)
+{
+    const SpriteOffset *d = s->dimensions;
+    int has_dim = d && d != (const void *)-1;
+    PcfxMenuSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
+                   has_dim ? d->offsetX : 0, has_dim ? d->offsetY : 0,
+                   has_dim ? d->width : 0, has_dim ? d->height : 0, has_dim);
+}
+#undef DisplaySprite
+#define DisplaySprite(s) PcfxOptDisplaySprite(s)
+#endif
+
 #define NUM_PLAYER_DATA_MENU_ITEMS 4
 
 struct TimeRecordDisplay {
@@ -1180,6 +1197,9 @@ void CreateOptionsScreen(u16 p1)
     s16 i;
 
     m4aSongNumStart(MUS_OPTIONS);
+#if PLATFORM_PCFX
+    PcfxMenuEnter(2);
+#endif
 
     t = TaskCreate(Task_OptionsScreenShow, sizeof(OptionsScreen), 0x1000, TASK_x0004, OptionsScreenTaskDestroyHandler);
     optionsScreen = TASK_DATA(t);
@@ -1809,6 +1829,9 @@ static void Task_OptionsScreenWaitForSoundTestExit(void)
     fade->bldCnt = (BLDCNT_TGT1_ALL | BLDCNT_EFFECT_DARKEN);
 
     m4aSongNumStart(MUS_OPTIONS);
+#if PLATFORM_PCFX
+    PcfxMenuEnter(2);
+#endif
     gCurTask->main = Task_OptionsScreenFadeInFromSoundTest;
 }
 
@@ -1843,6 +1866,9 @@ static void Task_OptionsScreenWaitForDeleteScreenExit(void)
 
     if (optionsScreen->state == OPTIONS_SCREEN_STATE_ACTIVE) {
         m4aSongNumStart(MUS_OPTIONS);
+#if PLATFORM_PCFX
+    PcfxMenuEnter(2);
+#endif
     }
 
     optionsScreen->state = OPTIONS_SCREEN_STATE_ACTIVE;
@@ -5605,6 +5631,9 @@ static void Task_OptionsScreenFadeOutAndExit(void)
     PAUSE_BACKGROUNDS_QUEUE();
     gBgSpritesCount = 0;
     PAUSE_GRAPHICS_QUEUE();
+#if PLATFORM_PCFX
+    PcfxReenterTitle();
+#endif
     CreateTitleScreenAtSinglePlayerMenu();
 }
 

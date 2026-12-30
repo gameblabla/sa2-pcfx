@@ -1102,10 +1102,6 @@ static void Task_PlayModeMenuMain(void)
     }
 
     // Select option
-#if PLATFORM_PCFX
-    if ((gPressedKeys & A_BUTTON) && titleScreen->menuCursor != PlayModeMenuIndex(MENU_ITEM_SINGLE_PLAYER))
-        return;
-#endif
     if (gPressedKeys & A_BUTTON) {
         m4aSongNumStart(SE_SELECT);
 
@@ -1237,10 +1233,6 @@ static void Task_SinglePlayerMenuMain(void)
         return;
     }
 
-#if PLATFORM_PCFX
-    if ((gPressedKeys & A_BUTTON) && titleScreen->menuCursor != SinglePlayerMenuIndex(MENU_ITEM_GAME_START))
-        return;
-#endif
     if (gPressedKeys & A_BUTTON) {
         fade = &titleScreen->fade;
         fade->bldCnt = (BLDCNT_EFFECT_DARKEN | BLDCNT_TGT1_ALL | BLDCNT_TGT2_ALL);
@@ -1273,15 +1265,6 @@ static void Task_HandleTitleScreenExit(void)
         gCurrentLevel = LEVEL_INDEX(ZONE_1, ACT_1);
         gSelectedCharacter = CHARACTER_SONIC;
 
-#if PLATFORM_PCFX
-        gGameMode = GAME_MODE_SINGLE_PLAYER;
-        ApplyGameStageSettings();
-        if (LOADED_SAVE->unlockedCharacters & CHARACTER_BIT(CHARACTER_AMY)) {
-            CreateCharacterSelectionScreen(CHARACTER_SONIC, TRUE);
-        } else {
-            CreateCharacterSelectionScreen(CHARACTER_SONIC, FALSE);
-        }
-#else
         switch (titleScreen->menuCursor) {
             case SinglePlayerMenuIndex(MENU_ITEM_GAME_START):
                 gGameMode = GAME_MODE_SINGLE_PLAYER;
@@ -1314,6 +1297,9 @@ static void Task_HandleTitleScreenExit(void)
             case SPECIAL_MENU_INDEX_MULTI_PLAYER:
                 gGameMode = GAME_MODE_MULTI_PLAYER;
                 ApplyGameStageSettings();
+#if PLATFORM_PCFX
+                CreateMultiplayerModeSelectScreen();
+#else
                 if (LOADED_SAVE->playerName[0] != PLAYER_NAME_END_CHAR) {
                     CreateMultiplayerModeSelectScreen();
                 } else {
@@ -1321,9 +1307,9 @@ static void Task_HandleTitleScreenExit(void)
                     // show the profile creator screen
                     CreateNewProfileNameScreen(NEW_PROFILE_NAME_MULTIPLAYER);
                 }
+#endif
                 break;
         }
-#endif
         TaskDestroy(gCurTask);
     } else {
         ShowGameLogo(titleScreen);

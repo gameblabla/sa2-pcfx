@@ -8,7 +8,7 @@
 #include "screens.h"
 #include "tilemaps.h"
 
-static u8 screen_bank[32*1024] __attribute__((aligned(4)));
+static u8 screen_bank[24*1024] __attribute__((aligned(4)));
 static u8 player_dir[40*1024] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes;
@@ -244,6 +244,7 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 #include "title.h"
 #include "charsel.h"
 #include "coursesel.h"
+#include "menus.h"
 
 int main(void)
 {

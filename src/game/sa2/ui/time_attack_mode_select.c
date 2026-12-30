@@ -21,6 +21,23 @@
 #include "constants/sa2/text.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+extern void PcfxMenuEnter(unsigned id);
+extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
+                           unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
+extern void PcfxReenterTitle(void);
+static inline void PcfxTaDisplaySprite(Sprite *s)
+{
+    const SpriteOffset *d = s->dimensions;
+    int has_dim = d && d != (const void *)-1;
+    PcfxMenuSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
+                   has_dim ? d->offsetX : 0, has_dim ? d->offsetY : 0,
+                   has_dim ? d->width : 0, has_dim ? d->height : 0, has_dim);
+}
+#undef DisplaySprite
+#define DisplaySprite(s) PcfxTaDisplaySprite(s)
+#endif
+
 struct TimeAttackModeSelectionScreen {
     Background unk0;
     Background unk40;
@@ -230,6 +247,9 @@ void CreateTimeAttackModeSelectionScreen(void)
     DrawBackground(background);
 
     m4aSongNumStart(MUS_TIME_ATTACK_MENU);
+#if PLATFORM_PCFX
+    PcfxMenuEnter(0);
+#endif
 }
 
 void Task_IntroSweepAnim(void)
@@ -427,6 +447,9 @@ static void Task_FadeOutToTitleScreen(void)
 
     if (UpdateScreenFade(&modeScreen->fade) == SCREEN_FADE_COMPLETE) {
         gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
+#if PLATFORM_PCFX
+        PcfxReenterTitle();
+#endif
         CreateTitleScreenAtSinglePlayerMenu();
         TaskDestroy(gCurTask);
         return;

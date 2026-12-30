@@ -6,8 +6,8 @@ from scenery import scenery_bank
 import subprocess
 import sys
 
-BASE = 0x1a4000
-LIMIT = 0x1f8000
+BASE = 0x1a8000
+LIMIT = 0x1fc000
 core, linker = sys.argv[1:]
 archive = bytearray()
 index = []

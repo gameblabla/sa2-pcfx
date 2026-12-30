@@ -27,7 +27,8 @@
 #define KRAM_BG0_CG_WORDS       0x08000u
 #define KRAM_BG3_CG_ADDR        0x2A000u  /* Scenery CG: up to 2048 4bpp tiles */
 #define KRAM_BG3_CG_WORDS       0x08000u
-/* Free tail: 0x32000..0x3FFFF (57,344 words = 112 KiB) */
+#define KRAM_VDC1_OVERFLOW_ADDR 0x32000u  /* Free tail of Page 0: VDC1 overflow pool */
+#define KRAM_VDC1_OVERFLOW_WORDS 0x0E000u /* 57,344 words = 112 KiB (896 patterns) */
 
 _Static_assert(KRAM_BG1_BAT_ADDR + KRAM_BG1_BAT_WORDS <= KRAM_BG2_BAT_ADDR, "BG1/BG2 BAT overlap");
 _Static_assert(KRAM_BG2_BAT_ADDR + KRAM_BG2_BAT_WORDS <= KRAM_TERRAIN_CG_ADDR, "BG2 BAT/terrain CG overlap");
@@ -35,7 +36,8 @@ _Static_assert(KRAM_TERRAIN_CG_ADDR + KRAM_TERRAIN_CG_WORDS <= KRAM_BG0_BAT_ADDR
 _Static_assert(KRAM_BG0_BAT_ADDR + KRAM_BG0_BAT_WORDS <= KRAM_BG3_BAT_ADDR, "BG0/BG3 BAT overlap");
 _Static_assert(KRAM_BG3_BAT_ADDR + KRAM_BG3_BAT_WORDS <= KRAM_BG0_CG_ADDR, "BG3 BAT/BG0 CG overlap");
 _Static_assert(KRAM_BG0_CG_ADDR + KRAM_BG0_CG_WORDS <= KRAM_BG3_CG_ADDR, "BG0/BG3 CG overlap");
-_Static_assert(KRAM_BG3_CG_ADDR + KRAM_BG3_CG_WORDS <= KRAM_PAGE0_WORDS, "Page 0 overflow");
+_Static_assert(KRAM_BG3_CG_ADDR + KRAM_BG3_CG_WORDS <= KRAM_VDC1_OVERFLOW_ADDR, "BG3 CG/overflow overlap");
+_Static_assert(KRAM_VDC1_OVERFLOW_ADDR + KRAM_VDC1_OVERFLOW_WORDS <= KRAM_PAGE0_WORDS, "Page 0 overflow");
 
 /* --- KING KRAM Page 1 (Player + rotated sprite bank, 262,144 words = 512 KiB) --- */
 #define KRAM_PAGE1_BASE         0x80000000u
@@ -54,10 +56,11 @@ _Static_assert(KRAM_BG3_CG_ADDR + KRAM_BG3_CG_WORDS <= KRAM_PAGE0_WORDS, "Page 0
  * Larger banks pin the first FIXED_OBJECTS patterns in VDC1 and stream the
  * remainder from overflow_tiles[] into a generation-tagged LRU cache.
  */
-#define VDC1_OBJECT_LIMIT       1856u
+#define VDC1_OBJECT_LIMIT       1760u
 #define VDC1_CACHE_SLOTS        96u
 #define VDC1_FIXED_OBJECTS      (VDC_MAX_PATTERNS - VDC1_CACHE_SLOTS) /* 924 patterns */
 
+_Static_assert((VDC1_OBJECT_LIMIT - VDC1_FIXED_OBJECTS) * VDC_PATTERN_WORDS <= KRAM_VDC1_OVERFLOW_WORDS, "VDC1 overflow exceeds KRAM tail");
 _Static_assert(VDC1_FIXED_OBJECTS + VDC1_CACHE_SLOTS == VDC_MAX_PATTERNS, "VDC1 partition mismatch");
 _Static_assert(VDC_MAX_PATTERNS * VDC_PATTERN_WORDS <= VDC_SATB_ADDR, "VDC patterns overlap SATB");
 _Static_assert(VDC_SATB_ADDR + 64u * 4u == VDC_VRAM_WORDS, "SATB size mismatch");
