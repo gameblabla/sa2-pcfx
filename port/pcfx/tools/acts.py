@@ -17,7 +17,8 @@ for zone in range(1, 9):
         bg = f'zone_{zone}_act_1_bg'
         if zone == 8:
             stem = 'zone_final_act_' + ('xx', 'ta53', 'unused')[slot]
-            bg = stem + '_bg' if slot else None
+            # XX shares its background with the dummy act.
+            bg = stem + '_bg' if slot else 'zone_1_act_dummy_bg'
         entities = Path('../../data/sa2/maps') / stem.replace('_act_', '/act_') / 'entities'
         roots = [f'CollHeader_{stem}_fg', f'MapHeader_{stem}_fg0',
                  f'MapHeader_{stem}_fg1', bg]

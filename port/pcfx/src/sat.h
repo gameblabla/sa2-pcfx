@@ -70,7 +70,7 @@ static int sprite_queue(int chip, int x, int y, unsigned pattern, unsigned attr)
 // Uses a double-buffered dynamic arena above the live player and companion slots
 // so the preceding SAT can still finish scanning. Repeated pieces (e.g. boss
 // chain links, projectiles, explosions) reuse the exact same copy.
-enum { SPILL_SIZE = 8, SPILL_MAX = 32 };
+enum { SPILL_SIZE = 8, SPILL_MAX = 64 };
 static unsigned spill_base, spill_used, spill_limit = SPILL_SIZE;
 static unsigned spill_src[SPILL_MAX];
 

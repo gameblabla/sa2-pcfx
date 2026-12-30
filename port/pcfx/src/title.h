@@ -193,6 +193,8 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
             king_set_bg_size(KING_BG3, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
         } else {
             king_set_bg_size(KING_BG3, KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
+            // A frame queued before this load would move the plane back.
+            pending_title_water = 0;
             king_set_bat_cg_addr(KING_BG3, 0x21000 >> 10, 0x2a000 >> 10);
             upload(0x2a000, cg, size);
             king_set_kram_write(0x21000, 1);

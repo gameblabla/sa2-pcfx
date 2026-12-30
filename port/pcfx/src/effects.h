@@ -53,6 +53,28 @@ static void build_zone_bands(const StageView *p, int cam_x)
         return;
     }
 
+    if (p->level == 2) {
+        /* Leaf Forest boss: HBlankCB_801E434. */
+        push_band(0, (unsigned)p->bg3_x, (unsigned)p->bg3_y);
+        push_band(74, (unsigned)p->ticks >> 4, (unsigned)p->bg3_y);
+        return;
+    }
+
+    if (p->level == 18) {
+        /* Sky Canyon boss: HBlankCB_BgUpdateZone5ActBoss. */
+        push_band(0, (unsigned)p->bg3_x, (unsigned)p->bg3_y);
+        for (unsigned y = 106; y < 160u; y++)
+            push_band(y + 1, p->course_time >> (p->cloud_shifts[y] - 1u), (unsigned)p->bg3_y);
+        return;
+    }
+
+    if (p->level == 28) {
+        /* XX: the planet turns below the stars. HBlankCB_BgUpdateZoneFinalActXX. */
+        push_band(0, (unsigned)p->bg3_x, (unsigned)p->bg3_y);
+        push_band(89, (unsigned)p->ticks & 255u, (unsigned)p->bg3_y);
+        return;
+    }
+
     if (act >= 2u || zone >= 7u) {
         push_band(0, (unsigned)(p->bg3_x ? p->bg3_x : (cam_x >> 4)), (unsigned)p->bg3_y);
         return;

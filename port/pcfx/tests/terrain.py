@@ -47,16 +47,14 @@ for sector, length, name in records:
     scene = patterns + size
     length = unpack_from('<I', data, scene)[0]
     palette = (root / 'palette.pal').read_text().splitlines()[3:]
-    if name == 'zone_final_act_xx':
-        bat, pixels = [0]*4096, [0]*16
-    else:
-        bg = root.parent / 'bg' if name.endswith('ta53') else root.parents[2] / 'act_1/tilemaps/bg'
-        source = words(bg / 'tilemap.tilemap2')
-        entries, pixels = convert(bg / 'tiles.png', source, 2048)
-        bat = [entries[(i//64*32+i%32) % len(entries)] for i in range(4096)]
-        sky = (bg / 'palette.pal').read_text().splitlines()[3:]
-        for bank in {d >> 12 for d in source}:
-            palette[16*bank:16*bank+16] = sky[16*bank:16*bank+16]
+    # The final acts have their own background. Zones share the one of act 1.
+    bg = root.parent / 'bg' if name.startswith('zone_final') else root.parents[2] / 'act_1/tilemaps/bg'
+    source = words(bg / 'tilemap.tilemap2')
+    entries, pixels = convert(bg / 'tiles.png', source, 2048)
+    bat = [entries[(i//64*32+i%32) % len(entries)] for i in range(4096)]
+    sky = (bg / 'palette.pal').read_text().splitlines()[3:]
+    for bank in {d >> 12 for d in source}:
+        palette[16*bank:16*bank+16] = sky[16*bank:16*bank+16]
     assert unpack_from('<256H', data, scene+4) == tuple(map(color, palette)), name
     assert unpack_from('<4096H', data, scene+516) == tuple(bat), name
     assert length == len(pixels)*2, name

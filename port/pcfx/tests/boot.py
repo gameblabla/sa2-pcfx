@@ -111,25 +111,35 @@ for i, kind in enumerate(('interactables', 'enemies', 'itemboxes', 'rings')):
     assert ram[start:start + len(expected)] == expected, kind
 
 if replay:
-    # Relative tick, held, pressed, released, camera x/y, pause.
+    # Relative tick, held, pressed, released, camera x/y, pause. Sonic runs in to camera x 151.
     expected = [
-        (-5, 4, 4, 0, 0, 547, 0),
-        (-2, 0, 0, 4, 0, 547, 0),
-        (0, 16, 16, 0, 4, 547, 0),
-        (4, 17, 1, 0, 40, 547, 0),
-        (28, 24, 8, 1, 592, 547, 1),
-        (32, 32, 32, 24, 592, 547, 1),
-        (36, 40, 8, 0, 588, 547, 0),
-        (40, 128, 128, 40, 576, 551, 0),
-        (44, 0, 0, 128, 576, 563, 0),
+        (-5, 4, 4, 0, 151, 547, 0),
+        (-2, 0, 0, 4, 151, 547, 0),
+        (0, 16, 16, 0, 155, 547, 0),
+        (4, 17, 1, 0, 191, 547, 0),
+        (28, 24, 8, 1, 743, 547, 1),
+        (32, 32, 32, 24, 743, 547, 1),
+        (36, 40, 8, 0, 739, 547, 0),
+        (40, 128, 128, 40, 727, 551, 0),
+        (44, 0, 0, 128, 727, 563, 0),
     ]
     assert word('_pad_count') == len(expected), word('_pad_count')
-    start = word('_pad_trace') + 5
-    for i, wanted in enumerate(expected):
-        tick, *state = unpack_from('<7I', ram, addresses['_pad_trace'] + 28 * i)
-        actual = (tick - start, *state)
-        assert actual == wanted, (i, actual, wanted)
+    # Buttons and pause must match. A game tick lasts two or three fields, so
+    # inputs can drift by a few ticks, which moves the camera up to 12 pixels.
+    trace = [unpack_from('<7i', ram, addresses['_pad_trace'] + 28 * i) for i in range(len(expected))]
+    for i, (actual, wanted) in enumerate(zip(trace, expected)):
+        moved = [t[k] - first[k] for t, first in ((actual, trace[0]), (wanted, expected[0])) for k in (0, 4, 5)]
+        assert actual[1:4] + actual[6:] == wanted[1:4] + wanted[6:], (i, actual, wanted)
+        assert abs(moved[0] - moved[3]) <= 4, (i, actual, wanted)
+        assert abs(moved[1] - moved[4]) <= 12 and abs(moved[2] - moved[5]) <= 4, (i, actual, wanted)
     print('All nine controller transitions matched')
+
+if mode in ('test', 'act0'):
+    from PIL import Image
+
+    # Leaf Forest's far wall is green and blue. Tiles from another screen are not.
+    wall = Image.open(f'build/{mode}.png').convert('RGB').crop((0, 24, 256, 128))
+    assert sum(r > g + 20 and b > g + 20 for r, g, b in wall.get_flattened_data()) < 40
 
 if mode == 'play':
     assert word('_pad_count') == 4
@@ -170,11 +180,9 @@ if mode in ('jump', 'play'):
     assert sum(n for n, rgb in timer if max(rgb) < 40) > 60
 
 if cycling and index == 2:
-    # Hammer Tank enters from the right. Verify warm-colored pixels from
-    # both the hammer and the chassis against the cool sky on VDC1.
+    # Verify warm-colored pixels from the Hammer Tank against the cool sky.
     from PIL import Image
 
-    screen = Image.open(f'build/{mode}.png').convert('RGB')
-    for box in ((190, 32, 250, 90), (230, 92, 256, 154)):
-        colors = screen.crop(box).getcolors(4096)
-        assert sum(n for n, (r, g, b) in colors if r > 155 and g < 130 and b < 100) > 50
+    screen = Image.open(f'build/{mode}.png').convert('RGB').crop((40, 60, 256, 130))
+    colors = screen.getcolors(65536)
+    assert sum(n for n, (r, g, b) in colors if r > 155 and g < 130 and b < 100) > 200

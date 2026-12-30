@@ -17,7 +17,7 @@ BOSS_EXTRAS = {
     0: {129, 130, 135, 466, 467, 468},  # Cream + Cheese
     2: {222, 223},                      # Tails
     4: {315, 316},                      # Knuckles
-    8: {791},                           # TA53 extra cutscene capsule
+    8: {475, 476, 791},                 # Super Sonic and the TA53 capsule
 }
 
 # Stage intro letters, logo, wheel, icons and names, then the countdown.
@@ -207,6 +207,9 @@ def build():
         selected |= set(range(1120, 1125))
         selected.update(range(846, 855))
         selected.update((477, 730, 871, 872, 873))
+        if index == 22:
+            # Super Sonic flies here with no dust, shields or special rings.
+            selected -= set(range(846, 855)) | {730, 872, 873}
         # Game Over (731), Pause Menu (1066..1071), and Stage Intro UI (1112..1118).
         selected.add(731)
         selected.update(range(1066, 1072))

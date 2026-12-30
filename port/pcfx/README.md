@@ -10,9 +10,10 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
   Use `make check-act-22` for one archive index. This checks startup only.
 * `make cd && make disc-check` builds and validates build/sa2fx.cue.
   Keep both BIN files beside the CUE.
-* `make boot-check pad-check play-check` runs the headless emulator.
+* `make -j8 boot-check title-check pad-check play-check swap-check acts-check`
+  runs the headless emulator. Use one make command, since each builds the disc.
   Each test saves a screenshot and RAM dump under build. Input starts
-  around frame 2500 for camera checks and 3108 for gameplay. The camera test covers nine transitions including wrap,
+  around frame 3795 for camera checks and 3808 for gameplay. The camera test covers nine transitions including wrap,
   pause and reversal. The play test checks a jump, landing and ring count.
 
 Move with Left and Right, jump with I, pause with RUN and restart with III.
@@ -21,6 +22,15 @@ hold I for fast scrolling.
 While paused, press Down or Up to inspect the next or previous act.
 This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
+
+Test discs take `EXTRA_CFLAGS`. `-DPCFX_TEST_LEVEL=n` boots into level ID n,
+`-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, and `-DPCFX_TEST_STATS` counts
+dropped sprites by cause in `sprite_drops`. Remove build/main.o when the flags
+change.
+
+A KING raster interrupt repeats the BG3 scroll bands on every field and applies
+new scrolls in vertical blank with the sprite tables. It stops before any CD
+access, because the BIOS polls the same chip.
 
 The disc runs the opening tasks before the title. RUN skips the opening.
 The title preloads eleven 32 KiB water phases generated from the linked

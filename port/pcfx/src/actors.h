@@ -350,7 +350,9 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
             unsigned pfy = (raw >> 14) & 1u;
             if (pattern >= fixed)
                 pattern = fixed + pose_slot*slots + (i-player_frames[2*frame+1])/2;
-            if (!sprite_queue(VDC0, p->anchor_x + dx, p->anchor_y + dy, sizeof actor_tiles/128+pattern,(p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15)))
+            int px = p->anchor_x + dx, py = p->anchor_y + dy;
+            if (!sprite_queue(VDC0, px, py, sizeof actor_tiles/128+pattern,(p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15))
+                && px > -16 && px < WIDTH && py > -16 && py < HEIGHT)
                 DROP(DROP_PLAYER);
             n++;
         }

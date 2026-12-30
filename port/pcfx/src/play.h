@@ -14,6 +14,8 @@ typedef struct {
     int level, character;
     int obj_prio, zone7_bg, hblank_active;
     const unsigned short *hblank_offsets;
+    unsigned course_time;
+    const unsigned char *cloud_shifts; // First 160 lines
     unsigned boss_flash_mask;
     const unsigned short *matrices;
     const PcfxPlayerFrame *player_frames;

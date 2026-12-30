@@ -60,11 +60,22 @@ static void install_stage_fetch(void)
     king_write_microprogram(code,0,16);
 }
 
+static const unsigned layer_bat[] = {0x20000, 0, 4096, 0x21000};
+static const unsigned layer_cg[] = {0x22000, 0x2000, 0x2000, 0x2a000};
+
+// The title's water and the intro panel move planes to their own tiles.
+static void place_layers(void)
+{
+    static const king_bg layers[] = {KING_BG0, KING_BG1, KING_BG2, KING_BG3};
+    for (int i=0; i<4; i++) {
+        king_set_bg_size(layers[i],KING_BGSIZE_512,KING_BGSIZE_512,0,0);
+        king_set_bat_cg_addr(layers[i],layer_bat[i]>>10,layer_cg[i]>>10);
+        king_set_scroll(layers[i],0,0);
+    }
+}
+
 static void display(void)
 {
-    const king_bg layers[] = {KING_BG0, KING_BG1, KING_BG2, KING_BG3};
-    const unsigned bat[] = {0x20000, 0, 4096, 0x21000};
-    const unsigned cg[] = {0x22000, 0x2000, 0x2000, 0x2a000};
     king_init();
     king_set_kram_mode(1);
     king_set_kram_pages(1,0,0,1);
@@ -79,16 +90,12 @@ static void display(void)
     init_actors();
     tetsu_set_priorities(6,4,2,5,3,1,7);
     tetsu_set_king_palette(0,0,0,0);
-    upload(cg[0], cloud_tiles, cloud_bytes);
+    upload(layer_cg[0], cloud_tiles, cloud_bytes);
     for (int i=0; i<4096; i++) {
-        put(bat[0]+i, cloud_map[(i/64%30)*32+(i&31)]);
+        put(layer_bat[0]+i, cloud_map[(i/64%30)*32+(i&31)]);
 
     }
-    for (int i=0; i<4; i++) {
-        king_set_bg_size(layers[i],KING_BGSIZE_512,KING_BGSIZE_512,0,0);
-        king_set_bat_cg_addr(layers[i],bat[i]>>10,cg[i]>>10);
-        king_set_scroll(layers[i],0,0);
-    }
+    place_layers();
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     king_set_bg_mode(mode,mode,mode,mode);
     king_set_bg_prio(2,4,3,1,0);
@@ -190,6 +197,7 @@ static void begin_screen_load(void)
     screen_generation++;
     menu_pending = 1;
     king_disable_microprogram();
+    place_layers();
     vdc_setreg(VDC0, VDC_REG_CR, 0);
     vdc_setreg(VDC1, VDC_REG_CR, 0);
     tetsu_set_cellophane_control(0,0,0,0,0,0,0,0,0);
@@ -444,16 +452,22 @@ int main(void)
         stage_background(PcfxIntroFrame);
         unsigned player_end = sizeof actor_tiles / 128 + active_layout[4] + 2 * active_layout[5]
             + (active_layout[12] ? 8 : 0);
+        if (!stage_brightness || player.level == 29) {
+            // No pose is streamed during an intro or while Super Sonic flies.
+            // Lend its slots to the icon row or the final boss.
+            cached_pose = cached_comp = 65535;
+            player_end = sizeof actor_tiles / 128 + active_layout[4];
+            if (stage_brightness) {
+                // The arm needs more room. The next stage reloads these poses.
+                player_end -= 64;
+                loaded_character = -1;
+            }
+        }
         unsigned arena_room = (player_end < VDC_MAX_PATTERNS) ? (VDC_MAX_PATTERNS - player_end) / 2 : 0;
         unsigned arena_base = player_end + (fields & 1) * arena_room;
         if (!stage_brightness) {
             effects_timer_stop();
             sprite_begin();
-            // No pose is on screen yet. Lend its slots to the icon row.
-            cached_pose = cached_comp = 65535;
-            player_end = sizeof actor_tiles / 128 + active_layout[4];
-            arena_room = (VDC_MAX_PATTERNS - player_end) / 2;
-            arena_base = player_end + (fields & 1) * arena_room;
             draw_objects(&player, camera, x, y, arena_base, arena_room, 0);
             continue;
         }

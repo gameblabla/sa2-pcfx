@@ -168,6 +168,9 @@ void PcfxReadStage(StageView *view)
     // and swapping Primary <-> Secondary. Read the pre-VBlank flag and freshly-written buffer.
     view->hblank_active = !!(gFlagsPreVBlank & FLAGS_EXECUTE_HBLANK_COPY);
     view->hblank_offsets = (const u16 *)gBgOffsetsHBlankSecondary;
+    extern const u8 gUnknown_080D5B50[];
+    view->course_time = gCourseTime;
+    view->cloud_shifts = gUnknown_080D5B50;
     view->boss_flash_mask = PcfxBossFlashMask;
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;

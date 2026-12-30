@@ -51,12 +51,15 @@ for index, (sector, length) in enumerate(directory):
     wanted = names[28:29] if index == 21 else names[29:33] if index == 22 else (
         names[33:37] if index % 3 == 2 else names[index//3*4:index//3*4+4])
     assert set(wanted) == present.intersection(names), index
-    extras = {2: (129, 130, 135, 466, 467, 468), 8: (222, 223), 14: (315, 316), 22: (791,)}
+    extras = {2: (129, 130, 135, 466, 467, 468), 8: (222, 223), 14: (315, 316), 22: (475, 476, 791)}
     for anim in extras.get(index, ()):
         keys = {key for key, r in records.items() if r[3] == anim}
         assert keys and keys <= present, (index, anim)
     assert all(key in present for key, r in records.items() if r[3] in (1120,1121,1122,1124))
+    unused = {730, *range(846, 855), 872, 873} if index == 22 else set()  # Super Sonic has no dust or shields.
     for anim in (477, 730, 731, *range(846, 855), 871, 872, 873, *range(1066, 1072), 1112, 1113, 1114, 1115, 1118):
+        if anim in unused:
+            continue
         keys = {key for key, r in records.items() if r[3] == anim}
         assert keys and keys <= present, (index, anim)
     if index == 2:

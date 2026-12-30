@@ -82,13 +82,13 @@ boot-check: cd
 
 .PHONY: pad-check
 pad-check: cd build/pad.txt
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 2700 --commands build/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 4000 --commands build/pad.txt --screenshot build/pad.png --dump ram build/pad.ram build/sa2fx.cue
 	python3 tests/boot.py pad
 .PHONY: play-check
 play-check: cd build/play.txt
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3208 --commands build/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3920 --commands build/play.txt --screenshot build/jump.png --dump ram build/jump.ram build/sa2fx.cue
 	python3 tests/boot.py jump
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3558 --commands build/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 4258 --commands build/play.txt --screenshot build/play.png --dump ram build/play.ram build/sa2fx.cue
 	python3 tests/boot.py play
 
 HOST_FLAGS := -iquote include -DPORTABLE=1 -DPLATFORM_PCFX=1 -DGAME=GAME_SA2 -DEUROPE -ffunction-sections -fdata-sections
@@ -113,7 +113,7 @@ game-link: $(OBJECTS) $(LDSCRIPT) resident.ld
 
 .PHONY: swap-check
 swap-check: cd build/swap.txt
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3000 --commands build/swap.txt --screenshot build/swap.png --dump ram build/swap.ram --dump state build/swap.state build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3790 --commands build/swap.txt --screenshot build/swap.png --dump ram build/swap.ram --dump state build/swap.state build/sa2fx.cue
 	python3 tests/boot.py swap
 
 ACT_CHECKS := $(addprefix check-act-,0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22)

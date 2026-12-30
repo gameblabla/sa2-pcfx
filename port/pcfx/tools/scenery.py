@@ -25,7 +25,7 @@ def scenery_bank(data, base, bg, root, foreground):
         for i in range(4096):
             descriptor = entries[(i//64 % height)*width + i%width]
             bat[i] = (descriptor & 0xf000) | lookup[descriptor & 4095]
-        source = root if root.name == 'act_ta53' else root.parent / 'act_1'
+        source = root if root.parent.name == 'zone_final' else root.parent / 'act_1'
         sky = palette(source / 'tilemaps/bg')
         used = {d >> 12 for d in foreground}
         for bank in {d >> 12 for d in entries}:

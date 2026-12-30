@@ -52,6 +52,25 @@ int main(void)
     assert(fx_band_count == 16);
     assert(fx_bands[15].line == 225);
 
+    /* XX: the sky holds still and the planet scrolls from line 89. */
+    v.level = 28;
+    v.bg3_x = 0;
+    v.ticks = 300;
+    build_zone_bands(&v, 100);
+    assert(fx_band_count == 2);
+    assert(fx_bands[0].bx == 0 && fx_bands[1].line == 89 && fx_bands[1].bx == (300 & 255));
+
+    /* Sky Canyon boss: clouds speed up toward the bottom. */
+    static unsigned char shifts[160];
+    for (int i = 0; i < 160; i++) shifts[i] = i < 130 ? 6 : 2;
+    v.level = 18;
+    v.course_time = 640;
+    v.cloud_shifts = shifts;
+    build_zone_bands(&v, 100);
+    assert(fx_band_count == 3);
+    assert(fx_bands[1].line == 107 && fx_bands[1].bx == 20);
+    assert(fx_bands[2].line == 131 && fx_bands[2].bx == 320);
+
     /* Zone 5: 8 cloud bands. */
     v.level = 16;
     build_zone_bands(&v, 100);
