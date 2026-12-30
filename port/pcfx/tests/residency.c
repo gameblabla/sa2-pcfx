@@ -11,12 +11,13 @@ static const u16 *colors, *sky, *scenery;
 static FILE *archive;
 static int fail_read;
 #define BINARY_LBA_LEVEL_BIN 0
-static unsigned eris_cd_read(unsigned sector, void *dest, unsigned bytes)
+static int load_bank(unsigned sector, unsigned char *dest, unsigned char *end)
 {
+    unsigned bytes = end - dest;
     reads++;
     assert(bytes <= sizeof level_start);
     assert(!fseek(archive, sector*2048, SEEK_SET));
-    return fread(dest, 1, fail_read ? 2048 : bytes, archive);
+    return fread(dest, 1, fail_read ? 2048 : bytes, archive) == bytes;
 }
 static void bind_act(unsigned index) { bound = index; }
 #include "stage_bank.h"

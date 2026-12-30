@@ -818,6 +818,19 @@ void DisplaySprite(Sprite *sprite)
 #else
                 oam->split.objMode = (sprite->frameFlags & SPRITE_FLAG_MASK_OBJ_MODE) >> SPRITE_FLAG_SHIFT_OBJ_MODE;
                 oam->split.priority = (sprite->frameFlags & SPRITE_FLAG_MASK_PRIORITY) >> SPRITE_FLAG_SHIFT_PRIORITY;
+#if PLATFORM_PCFX
+                // The native bank draws the whole PNG at the first tile.
+                // A flipped GBA subframe can start well inside that frame.
+                if (i == 0 && !oam->split.tileNum && sprDims->numSubframes > 1
+                    && !(sprite->frameFlags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE)) {
+                    sprX = sprY = 0;
+                }
+                // VDC sprites have no doubled affine clipping rectangle.
+                if (oam->split.affineMode == ST_OAM_AFFINE_DOUBLE) {
+                    sprX += sprDims->width / 2;
+                    sprY += sprDims->height / 2;
+                }
+#endif
                 oam->split.x = x + sprX;
                 oam->split.y = y + sprY;
 

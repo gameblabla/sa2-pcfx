@@ -111,11 +111,12 @@ extern u8 level_start[], graphics_start[], graphics_end[];
 
 void bind_act(unsigned index);
 
+static int load_bank(unsigned lba, u8 *start, u8 *end);
 #include "stage_bank.h"
 #include "objects.h"
 #include "effects.h"
 
-static int load_bank(unsigned lba, u8 *start, u8 *end);
+
 #include "special.h"
 
 static int load_player(unsigned ch)
@@ -280,6 +281,9 @@ int main(void)
     PcfxStartSelectedAct();
     if (errors) return 1;
     for (;;) {
+        // Menu branches can continue before the gameplay renderer runs.
+        audio_pump();
+        fields++;
         if (coursesel_active) {
             effects_timer_stop();
             coursesel_begin_frame();
@@ -345,7 +349,5 @@ int main(void)
         king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
         apply_zone_effects(&player, x);
         apply_pending_bands_this_frame();
-        audio_pump();
-        fields++;
     }
 }

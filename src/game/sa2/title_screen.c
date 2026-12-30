@@ -44,6 +44,7 @@
 #include "constants/sa2/tilemaps.h"
 
 #if PLATFORM_PCFX
+#include "platform/pcfx/tiles.h"
 extern void PcfxStartStory(void);
 extern void PcfxTitleSprite(unsigned, unsigned, int, int, unsigned);
 extern void PcfxTitleBackground(unsigned tilemapId);
@@ -1600,7 +1601,14 @@ static void Task_BirdAnim(void)
     s->y = (temp << 0x10 >> 0x10) + animation->unk32 - gBgScrollRegs[1][1];
 
     UpdateSpriteAnimation(s);
+#if PLATFORM_PCFX
+    // Variant zero cycles through four 3-tile frames in anim_0831.
+    unsigned slot = ((uintptr_t)s->graphics.dest - (uintptr_t)VRAM) / 32;
+    unsigned frame = slot < VRAM_SIZE / 32 ? (PcfxTileKeys[slot] - 0x220DDu) / 3 : 0;
+    PcfxTitleSprite(s->graphics.anim, frame < 4 ? frame : 0, s->x, s->y, s->palId);
+#else
     DisplaySprite(s);
+#endif
 
     // NOTE: In theory 368 should be (DISPLAY_WIDTH + 128)
     //       and 308 should be some according value,

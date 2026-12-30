@@ -18,7 +18,7 @@ static int load_act(unsigned index)
     if (index >= sizeof acts / sizeof acts[0]) return 0;
     unsigned bytes = acts[index].bytes;
     if (bytes < 2048 || bytes > 0x54000 || (bytes & 2047)) return 0;
-    if (eris_cd_read(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, bytes) != bytes
+    if (!load_bank(BINARY_LBA_LEVEL_BIN + acts[index].sector, level_start, level_start + bytes)
         || bytes < 40 || !read_entities(level_start, bytes)) return 0;
     unsigned collision = read32(level_start) - ACT_BASE;
     if (collision > bytes-36) return 0;

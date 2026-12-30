@@ -22,12 +22,12 @@ While paused, press Down or Up to inspect the next or previous act.
 This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
-The disc starts at the title without the intro movie. Press RUN, then I for
-Single Player and I for Game Start. II backs out of either menu. Only Game
-Start is connected and currently starts Sonic in Leaf Forest Act 1.
-`make title-check` captures the title and both menus. The title uses KING BG1
-for the 256-color logo and BG3 for the sky. VDC1 holds the localized labels
-until the first act reuses its pattern memory. GameStageStart creates the
+The disc runs the opening tasks before the title. RUN skips the opening.
+The title reads both credit screens and the sky, water, flare and logo
+banks into the idle act window before starting playback. During the pan,
+KING BG1 draws the island above BG3 water. Once the sky covers the screen
+it moves to BG3, freeing BG1 for the flare and title logo. VDC1 draws
+birds, flare sprites and menu labels. GameStageStart creates the
 original SA2 player, camera, ring, entity, intro and game stage tasks. The
 intro temporarily locks control. VDC0 draws player poses, rings and the
 stage HUD. VDC1 draws stage objects, enemies and boss parts. Missing frames,
@@ -152,12 +152,11 @@ and corresponding act or zone name. End-of-act playback still needs an
 in-game check. Banks also include box-break clouds, special rings, shields,
 invincibility, grinding, bubbles and dust. Mirrored patterns share a slot.
 The loader uses the act window as temporary storage before loading terrain.
-Up to 1020 patterns fit directly in VDC1. Larger banks keep the first 892
-there and the rest in a 548-pattern RAM pool. The largest bank uses 1401
-patterns including 509 in RAM. Each SATB generation has 64 upload slots.
-A visible piece reuses its slot if the key still matches, otherwise the
-renderer copies 128 native bytes from RAM. The two sets alternate so updates
-do not modify patterns still in use by the previous SATB.
+Up to 1020 patterns fit directly in VDC1. Larger banks pin the first 924
+and use 96 cache slots for patterns stored in KING KRAM. The offline packer
+groups dense boss art into aligned 32×32 sprites in the pinned region.
+Each group uses one SATB entry and four consecutive 16×16 patterns.
+The actor test checks the first boss against the 64-entry SATB limit.
 The draw list and palettes occupy the screen buffer above
 offset 8192. Same-act restarts retain both banks. Visible objects share the
 sprite palettes left after VDC0's fixed allocations. Frame selection follows

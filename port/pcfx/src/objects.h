@@ -39,7 +39,7 @@ static int load_objects(unsigned index)
     if (index >= PLAYABLE_ACTS) return 0;
     unsigned bytes = actors[index].bytes;
     if (bytes < 2048 || bytes > 0x54000 || (bytes & 2047)) return 0;
-    if (eris_cd_read(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, bytes) != bytes) return 0;
+    if (!load_bank(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, level_start + bytes)) return 0;
     unsigned frames = read32(level_start), pieces = read32(level_start+4);
     unsigned palettes = read32(level_start+8), patterns = read32(level_start+12);
     if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
@@ -56,8 +56,11 @@ static int load_objects(unsigned index)
         if (f->first+f->count > pieces || f->palette >= palettes) return 0;
         if (i && f->key <= object_frames[i-1].key) return 0;
     }
-    for (unsigned i=0; i<pieces; i++)
-        if ((object_pieces[i].pattern & ~0x800u) >= patterns) return 0;
+    for (unsigned i=0; i<pieces; i++) {
+        unsigned raw = object_pieces[i].pattern, id = raw & 0x7ff;
+        if (id >= patterns || (raw & ~0x1fffu)) return 0;
+        if ((raw & 0x1000) && ((id & 3) || id+4 > patterns || id+4 > FIXED_OBJECTS)) return 0;
+    }
     memset(active_palettes, 255, sizeof active_palettes);
     memset(pal_gen, 0, sizeof pal_gen);
     vram_cache_reset();
@@ -138,14 +141,15 @@ static void draw_objects(const StageView *view, int camera)
         unsigned flip = entry[2]&1 ? 0 : (entry[2]>>11)&3;
         for (int j=0; j<f->count && n<64; j++) {
             const ObjectPiece *p = object_pieces+f->first+j;
-            int sx = x + (flip&1 ? f->width-16-p->x : p->x);
-            int sy = y + (flip&2 ? f->height-16-p->y : p->y);
-            if (sx<=-16 || sy<=-16 || sx>=WIDTH || sy>=HEIGHT) continue;
+            int side = (p->pattern & 0x1000) ? 32 : 16;
+            int sx = x + (flip&1 ? f->width-side-p->x : p->x);
+            int sy = y + (flip&2 ? f->height-side-p->y : p->y);
+            if (sx<=-side || sy<=-side || sx>=WIDTH || sy>=HEIGHT) continue;
             unsigned pattern = visible_pattern(p->pattern & 0x7ff);
             satb[n].y = (u16)(sy + 64);
             satb[n].x = (u16)(sx + 32);
             satb[n].pat = (u16)(pattern * 2);
-            satb[n].attr = (u16)(hw_pal | (((flip&1)<<11) ^ (p->pattern & 0x800)) | ((flip&2)<<14));
+            satb[n].attr = (u16)(hw_pal | (side == 32 ? 0x1100 : 0) | (((flip&1)<<11) ^ (p->pattern & 0x800)) | ((flip&2)<<14));
             n++;
         }
     }

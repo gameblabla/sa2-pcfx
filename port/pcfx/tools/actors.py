@@ -48,23 +48,43 @@ def pattern_id(patterns, piece):
 
 def make_bank(selected, records, archive):
     pieces, frames, palettes, patterns = [], [], {}, {}
+    # Reserve aligned, contiguous VDC patterns for large boss sprites.
+    # These must stay below FIXED_OBJECTS since the cache moves single tiles.
+    blocks = {}
+    resident = bytearray()
     for key, off, size, anim, w, h, _ in records:
         if anim not in selected:
             continue
         palette = archive[off:off+32]
         pal = palettes.setdefault(palette, len(palettes))
         start = len(pieces)
-        for i in range(size//128):
-            pos = off+32+i*128
-            piece = archive[pos:pos+128]
-            if any(piece):
-                row, col = divmod(i, (w+15)//16)
-                pieces.append(pack('<HBB', pattern_id(patterns, piece), col*16, row*16))
+        cols = (w+15)//16
+        cells = [archive[pos:pos+128] for pos in range(off+32, off+32+size, 128)]
+        used = set()
+        for i, piece in enumerate(cells):
+            if i in used or not any(piece):
+                continue
+            row, col = divmod(i, cols)
+            if 628 <= anim < 724 and col+1 < cols and i+cols+1 < len(cells):
+                indices = (i, i+1, i+cols, i+cols+1)
+                if used.isdisjoint(indices) and sum(any(cells[k]) for k in indices) >= 3:
+                    block = b''.join(cells[k] for k in indices)
+                    if block not in blocks and len(resident) < 924*128:
+                        blocks[block] = len(resident)//128
+                        resident.extend(block)
+                    if block in blocks:
+                        used.update(indices)
+                        pieces.append((blocks[block] | 0x1000, col*16, row*16))
+                        continue
+            pieces.append((pattern_id(patterns, piece), col*16, row*16))
         frames.append(pack('<IHBBBBH', key, start, len(pieces)-start, pal, w, h, 0))
-    header = pack('<4I', len(frames), len(pieces), len(palettes), len(patterns))
+    base = len(resident)//128
+    pieces = [pack('<HBB', pat if pat & 0x1000 else pat + base, x, y) for pat, x, y in pieces]
+    count = base + len(patterns)
+    header = pack('<4I', len(frames), len(pieces), len(palettes), count)
     desc = header + b''.join(frames+pieces) + b''.join(palettes)
-    bank = desc + b''.join(patterns)
-    return bank + bytes(-len(bank)%2048), (len(desc), len(palettes), len(patterns))
+    bank = desc + resident + b''.join(patterns)
+    return bank + bytes(-len(bank)%2048), (len(desc), len(palettes), count)
 
 
 def build():
