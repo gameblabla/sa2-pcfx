@@ -2,14 +2,19 @@
 #include "core.h"
 #include "lib/agb_flash/flash_internal.h"
 
+#if !PLATFORM_PCFX
 ALIGNED(256) uint8_t EWRAM_START[EWRAM_SIZE] = { 0 };
 ALIGNED(256) uint8_t IWRAM_START[IWRAM_SIZE] = { 0 };
+#endif
 // TODO: REG_BASE needs to be u8, because of the address macro definitions
 ALIGNED(256) uint8_t REG_BASE[IO_SIZE] = { 0 };
 ALIGNED(256) ColorRaw PLTT[32 * PALETTE_LEN_4BPP] = { 0 };
 ALIGNED(256) uint8_t VRAM[VRAM_SIZE] = { 0 };
 ALIGNED(256) uint8_t OAM[OAM_SIZE] = { 0 };
+#if !PLATFORM_PCFX
 ALIGNED(256) uint8_t FLASH_BASE[FLASH_ROM_SIZE_1M * SECTORS_PER_BANK] = { 0 };
+
+#endif
 
 u16 INTR_CHECK = 0;
 

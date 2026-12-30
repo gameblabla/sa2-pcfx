@@ -26,7 +26,7 @@ static int clamp(int x, int max)
     return x < 0 ? 0 : x > max ? max : x;
 }
 
-static void read_controls(Controls *state, unsigned raw)
+static inline void read_controls(Controls *state, unsigned raw)
 {
     unsigned keys = translate_pad(raw);
     state->pressed = keys & ~state->held;

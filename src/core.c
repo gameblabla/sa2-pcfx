@@ -265,6 +265,10 @@ void EngineInit(void)
 #endif
 
 #ifndef COLLECT_RINGS_ROM
+#if PLATFORM_PCFX
+    // A native CD boot has no incoming GBA single-pak transfer.
+    REG_RCNT = 0x8000;
+#else
     if ((REG_RCNT & 0xC000) != 0x8000) {
         gFlags = FLAGS_200;
 
@@ -277,6 +281,7 @@ void EngineInit(void)
     }
 #endif
 
+#endif
     // Skip the intro if these
     // 4 buttons are pressed
     if (gInput == (START_BUTTON | SELECT_BUTTON | B_BUTTON | A_BUTTON)) {

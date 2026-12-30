@@ -156,9 +156,18 @@ static int load_clouds(void)
     return 1;
 }
 
+extern void EngineInit(void);
+extern void VBlankIntrWait(void);
+extern void sample_game_input(unsigned *, unsigned *, unsigned *);
+extern int take_reset_request(void);
+
+void wait_pcfx_field(void) { game_screen_wait_frame(); }
+unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
+
 int main(void)
 {
     Controls state = {0};
+    EngineInit();
     if (!load_act(0) || !load_clouds()
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
@@ -171,7 +180,8 @@ int main(void)
     int camera = 0;
     contrlr_pad_init(0);
     for (;;) {
-        read_controls(&state, contrlr_pad_read(0));
+        sample_game_input(&state.held, &state.pressed, &state.released);
+        if (state.pressed & KEY_START) state.paused ^= 1;
         if (state.pressed & KEY_SELECT) camera ^= 1;
         if (camera) pan(&state, MAX_X, MAX_Y);
         else simulate(&player, &state);
@@ -184,7 +194,13 @@ int main(void)
         }
         int x = state.x, y = state.y;
         update(x,y);
-        game_screen_wait_frame();
+        VBlankIntrWait();
+        if (take_reset_request()) {
+            EngineInit();
+            restart(&player);
+            state.paused = camera = 0;
+            continue;
+        }
         draw(&player, &state, camera);
         king_set_scroll(KING_BG1,x&511,y&511);
         king_set_scroll(KING_BG2,x&511,y&511);
