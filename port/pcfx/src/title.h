@@ -287,6 +287,7 @@ static int title_menu(Controls *state)
     CreateTitleScreen();
     /* Ensure the initial intro frames are visible immediately. */
     while (!start_game) {
+        audio_pump();
         if (menu_active) {
             menus_begin_frame();
             run_game_frame(&state->held, &state->pressed, &state->released);

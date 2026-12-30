@@ -207,10 +207,16 @@ int PcfxPrepareStage(unsigned level)
     return 1;
 }
 
+#include "audio.h"
+
 static int load_bank(unsigned lba, u8 *start, u8 *end)
 {
     unsigned bytes = (unsigned)end - (unsigned)start;
-    return eris_cd_read(lba, start, bytes) == bytes;
+    int ok;
+    if (audio_cdda_ok) eris_cdda_before_read();
+    ok = eris_cd_read(lba, start, bytes) == bytes;
+    if (audio_cdda_ok) eris_cdda_notify_cd_read();
+    return ok;
 }
 
 static int load_screen(unsigned id)
@@ -265,6 +271,7 @@ int main(void)
         return 1;
     }
     display();
+    audio_init();
     if (!load_player(0)) return 1;
     contrlr_pad_init(0);
     if (!title_menu(&state)) { errors |= 0x800; return 1; }
@@ -338,6 +345,7 @@ int main(void)
         king_set_scroll(KING_BG0, player.bg0_x & 511, player.bg0_y & 511);
         apply_zone_effects(&player, x);
         apply_pending_bands_this_frame();
+        audio_pump();
         fields++;
     }
 }

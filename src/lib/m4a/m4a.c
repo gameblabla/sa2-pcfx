@@ -126,6 +126,10 @@ void m4aSoundMain(void) { SoundMain(); }
 
 #endif
 
+#if PLATFORM_PCFX
+__attribute__((weak)) void PcfxAudioTrigger(unsigned song_id) { (void)song_id; }
+#endif
+
 void m4aSongNumStart(u16 n)
 {
     const struct MusicPlayer *mplayTable = gMPlayTable;
@@ -133,6 +137,9 @@ void m4aSongNumStart(u16 n)
     const struct Song *song = &songTable[n];
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
+#if PLATFORM_PCFX
+    PcfxAudioTrigger(n);
+#endif
     MPlayStart(mplay->info, song->header);
 }
 
@@ -144,9 +151,15 @@ void m4aSongNumStartOrChange(u16 n)
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
     if (mplay->info->songHeader != song->header) {
+#if PLATFORM_PCFX
+        PcfxAudioTrigger(n);
+#endif
         MPlayStart(mplay->info, song->header);
     } else {
         if ((mplay->info->status & MUSICPLAYER_STATUS_TRACK) == 0 || (mplay->info->status & MUSICPLAYER_STATUS_PAUSE)) {
+#if PLATFORM_PCFX
+            PcfxAudioTrigger(n);
+#endif
             MPlayStart(mplay->info, song->header);
         }
     }
@@ -159,11 +172,17 @@ void m4aSongNumStartOrContinue(u16 n)
     const struct Song *song = &songTable[n];
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
-    if (mplay->info->songHeader != song->header)
+    if (mplay->info->songHeader != song->header) {
+#if PLATFORM_PCFX
+        PcfxAudioTrigger(n);
+#endif
         MPlayStart(mplay->info, song->header);
-    else if ((mplay->info->status & MUSICPLAYER_STATUS_TRACK) == 0)
+    } else if ((mplay->info->status & MUSICPLAYER_STATUS_TRACK) == 0) {
+#if PLATFORM_PCFX
+        PcfxAudioTrigger(n);
+#endif
         MPlayStart(mplay->info, song->header);
-    else if (mplay->info->status & MUSICPLAYER_STATUS_PAUSE)
+    } else if (mplay->info->status & MUSICPLAYER_STATUS_PAUSE)
         MPlayContinue(mplay->info);
 }
 
