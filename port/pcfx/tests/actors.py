@@ -54,7 +54,7 @@ for index, (sector, length) in enumerate(directory):
             pos = (y//16*((w+15)//16) + x//16)*128
             src = tiles+128*pattern
             if large:
-                assert not mirrored and pattern % 4 == 0 and pattern+4 <= min(patterns, 924)
+                assert not mirrored and pattern % 4 == 0 and pattern+4 <= min(patterns, 872)
                 stride = ((w+15)//16)*128
                 out[pos:pos+256] = bank[src:src+256]
                 out[pos+stride:pos+stride+256] = bank[src+256:src+512]

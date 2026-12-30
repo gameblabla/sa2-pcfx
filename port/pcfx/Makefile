@@ -45,7 +45,7 @@ build/objects.bin build/objects.idx &: tools/objects.py tools/pack.py ../../grap
 	python3 tools/objects.py
 build/leaf.h build/player.bin &: tools/pack.py build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
 	python3 $< $(LEAF) build/leaf.h
-build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h
+build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
 .PHONY: check
 check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	cd ../.. && cc $(HOST_FLAGS) -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include port/pcfx/tests/backup.c port/pcfx/src/backup.c src/game/sa2/save.c src/malloc_ewram.c -Wl,--gc-sections -o $(HOST_DIR)/check-backup
@@ -70,6 +70,8 @@ check: build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.
 	python3 tests/actors.py
 	cc -std=c11 -Wall -Werror -Isrc tests/patterns.c -o build/check-patterns
 	build/check-patterns
+	cc -std=c11 -Wall -Werror -Isrc tests/sat.c -o build/check-sat
+	build/check-sat
 	cc -std=c11 -Wall -Werror -Isrc tests/effects.c -o build/check-effects
 	build/check-effects
 

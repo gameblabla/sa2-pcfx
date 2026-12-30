@@ -128,8 +128,9 @@ static void effects_timer_stop(void)
 static void update_occlusion(const StageView *p)
 {
     /* SA2 priority 0/1 = player in front of front terrain (BG1);
-     * priority 2/3 = BG1 occludes player. HUD (vdcbg=6) always stays on top. */
-    int want_front = (p->obj_prio <= 1) ? 1 : 0;
+     * priority 2/3 = BG1 occludes player. Both SATs share one Tetsu sprite priority.
+     * Give the HUD precedence whenever the engine submits it. */
+    int want_front = (hud_visible || p->obj_prio <= 1) ? 1 : 0;
     if (want_front == fx_last_obj_prio) return;
     fx_last_obj_prio = want_front;
     if (want_front)

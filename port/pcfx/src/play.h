@@ -1,6 +1,6 @@
 #pragma once
 
-// Read-only presentation snapshot. All positions are in world pixels.
+// Read-only presentation snapshot. Player and camera use world pixels. Pose anchors use screen pixels.
 typedef struct {
     int x, y, vx, vy, grounded, left, ticks, count, camera_x, camera_y;
     const unsigned char *rings;

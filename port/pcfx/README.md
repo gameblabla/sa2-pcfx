@@ -26,14 +26,18 @@ The disc runs the opening tasks before the title. RUN skips the opening.
 The title reads both credit screens and the sky, water, flare and logo
 banks into the idle act window before starting playback. During the pan,
 KING BG1 draws the island above BG3 water. Once the sky covers the screen
-it moves to BG3, freeing BG1 for the flare and title logo. VDC1 draws
-birds, flare sprites and menu labels. GameStageStart creates the
+it moves to BG3, freeing BG1 for the flare and title logo. Both VDCs hold the title atlas and share
+birds, flare sprites and labels. GameStageStart creates the
 original SA2 player, camera, ring, entity, intro and game stage tasks. The
-intro temporarily locks control. VDC0 draws player poses, rings and the
-stage HUD. VDC1 draws stage objects, enemies and boss parts. Missing frames,
+intro temporarily locks control. VDC0 draws the player and companion.
+Both chips hold HUD and ring patterns. The HUD gets first use of VDC1,
+which takes precedence over VDC0. Objects that exceed VDC1 limits can
+use eight additional 16×16 patterns per field on VDC0. Each chip has
+64 SAT entries and a budget of 16 sprite cells per line. Missing frames,
 affine transforms and sprite limits can still leave hazards invisible.
 KING draws two terrain planes and two repeating scenery planes with uniform
-scrolling. Sprite priority is fixed. Full sprite and HUD output, menus,
+scrolling. Tetsu gives both sprite layers one priority. While the HUD
+is visible, all sprites take precedence over foreground terrain. Full sprite and HUD output, menus,
 campaign progression, sound and persistence remain unfinished.
 
 ## Game code in the disc build
@@ -152,7 +156,8 @@ and corresponding act or zone name. End-of-act playback still needs an
 in-game check. Banks also include box-break clouds, special rings, shields,
 invincibility, grinding, bubbles and dust. Mirrored patterns share a slot.
 The loader uses the act window as temporary storage before loading terrain.
-Up to 1020 patterns fit directly in VDC1. Larger banks pin the first 924
+VDC1 reserves 52 patterns for shared art. Up to 968 object patterns fit
+directly in VDC1. Larger banks pin the first 872
 and use 96 cache slots for patterns stored in KING KRAM. The offline packer
 groups dense boss art into aligned 32×32 sprites in the pinned region.
 Each group uses one SATB entry and four consecutive 16×16 patterns.

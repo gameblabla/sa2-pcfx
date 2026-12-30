@@ -2,6 +2,8 @@
 #include <pcfx/vdc.h>
 #include "play.h"
 #include "entities.h"
+#include "sat.h"
+#include "kram_map.h"
 
 static void init_actors(void)
 {
@@ -16,13 +18,16 @@ static void init_actors(void)
     vdc_setreg(VDC0,VDC_REG_DCR,VDC_DCR_SATB_AUTO);
 }
 
-static void sprite(int x, int y, int pattern, int attr)
+// VDC1 wins opaque overlaps. Submit the HUD first and let either chip
+// absorb shared tiles when the preferred SAT or scanline is full.
+static int shared_sprite(int front, int x, int y, unsigned pattern, unsigned attr)
 {
-    vdc_vram_write(VDC0,y+64);
-    vdc_vram_write(VDC0,x+32);
-    vdc_vram_write(VDC0,VDC_SPR_PATTERN((pattern*64)));
-    vdc_vram_write(VDC0,attr);
+    if (front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr)) return 1;
+    if (sprite_queue(VDC0, x, y, pattern, attr)) return 1;
+    return !front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr);
 }
+
+static int hud_visible;
 
 // The engine publishes extended OAM in display order. Each HUD entry
 // references a complete preconverted frame through its logical OBJ slot.
@@ -40,8 +45,7 @@ static int draw_hud(const StageView *view)
             if (candidate > key) break;
             if (candidate != key) continue;
             for (int k = 0; k < f[5] && n < 48; k++) {
-                sprite(x + 16*(k%f[4]), y + 16*(k/f[4]), f[2]+k, f[3]);
-                n++;
+                n += shared_sprite(1, x + 16*(k%f[4]), y + 16*(k/f[4]), f[2]+k, f[3]);
             }
             break;
         }
@@ -158,7 +162,7 @@ static int draw_companion_oam(const StageView *view, int n)
             unsigned pfy = (raw >> 14) & 1u;
             if (pattern >= fixed)
                 pattern = fixed + 2 * slots + comp_slot * 4 + (j - first) / 2;
-            sprite(x + 12 + dx, y + 24 + dy, sizeof actor_tiles / 128 + pattern,
+            sprite_queue(VDC0, x + 12 + dx, y + 24 + dy, sizeof actor_tiles / 128 + pattern,
                    pal | (((flip & 1) ^ pfx) << 11) | ((((flip >> 1) & 1) ^ pfy) << 15));
             n++;
         }
@@ -166,26 +170,26 @@ static int draw_companion_oam(const StageView *view, int n)
     return n;
 }
 
-static int draw_rings_oam(const StageView *view, int n)
+static void draw_rings_oam(const StageView *view)
 {
     const unsigned short *entry = view->oam;
     // SA2_ANIM_RING tile keys: 4 consecutive 16x16 (4-tile) frames.
     enum { RING_KEY_BASE = 121277, RING_KEY_LAST = 121289 };
-    for (unsigned i = 0; i < 128 && n < 64; i++, entry += 6) {
+    for (unsigned i = 0; i < 128; i++, entry += 6) {
         int x = (short)entry[0], y = (short)entry[1];
         if (x >= WIDTH || y >= HEIGHT || x <= -16 || y <= -16 || (entry[2] & 3) == 2) continue;
         unsigned key = view->keys[entry[4] & 1023];
         if (key < RING_KEY_BASE || key > RING_KEY_LAST || ((key - RING_KEY_BASE) & 3)) continue;
-        sprite(x, y, (key - RING_KEY_BASE) >> 2, 1);
-        n++;
+        shared_sprite(0, x, y, (key - RING_KEY_BASE) >> 2, 1);
     }
-    return n;
 }
 
 static void draw(const StageView *p, const Controls *c, int camera)
 {
     int n = 0;
 
+    sprite_begin();
+    hud_visible = 0;
     if (!camera) {
         // SA2 reserves the first OBJ slots for the single-player body.
         unsigned raw_key = p->keys[0];
@@ -221,10 +225,10 @@ static void draw(const StageView *p, const Controls *c, int camera)
                 }
             }
         }
-        prepare_pose(frame);
-        vdc_set_vram_write(VDC0,0xff00);
-        n = draw_hud(p);
-        for (int i=player_frames[2*frame+1]; i<player_frames[2*frame+3] && n<64; i+=2) {
+        if (p->frame_h) prepare_pose(frame);
+        hud_visible = draw_hud(p) != 0;
+        n = sprite_count[VDC0];
+        for (int i=player_frames[2*frame+1]; p->frame_h && i<player_frames[2*frame+3] && n<64; i+=2) {
             unsigned xy = player_pieces[i+1];
             int dx = (int)(xy & 255)-128, dy = (int)(xy >> 8)-128;
             if (hw_fx) dx = -dx-16;
@@ -235,24 +239,20 @@ static void draw(const StageView *p, const Controls *c, int camera)
             unsigned pfy = (raw >> 14) & 1u;
             if (pattern >= fixed)
                 pattern = fixed + pose_slot*slots + (i-player_frames[2*frame+1])/2;
-            sprite(p->x-c->x+p->anchor_x+dx,p->y-c->y+p->anchor_y+dy, sizeof actor_tiles/128+pattern,((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15));
+            sprite_queue(VDC0, p->anchor_x + dx, p->anchor_y + dy, sizeof actor_tiles/128+pattern,((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15));
             n++;
         }
         // Draw Cream's companion Cheese if active.
         n = draw_companion_oam(p, n);
         // Draw static, scattered, and magnetic rings from live SA2 OAM (exact offsetX=8, offsetY=16).
-        n = draw_rings_oam(p, n);
+        draw_rings_oam(p);
     } else {
-        vdc_set_vram_write(VDC0,0xff00);
-        for (int i=0; i<ring_count && n<64; i++) {
+        for (int i=0; i<ring_count; i++) {
             int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-16;
             if (x>=WIDTH) continue;
             if (p->rings && p->rings[ring_offset[i]] != 254 && x>-16 && y>-16 && y<HEIGHT) {
-                sprite(x,y,p->ticks/6%4,1);
-                n++;
+                shared_sprite(0,x,y,p->ticks/6%4,1);
             }
         }
     }
-    while (n++<64) sprite(0,-64,0,0);
-    vdc_set_satb_address(VDC0,0xff00);
 }

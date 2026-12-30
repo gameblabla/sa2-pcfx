@@ -44,6 +44,9 @@ int main(void)
     }
     assert(cache_misses == CACHE_SLOTS && cache_evictions == 0);
 
+    assert(visible_pattern(OBJECT_LIMIT - 1) == VDC_PATTERNS);
+    assert(cache_evictions == 0);
+
     /* Next frame: touching all resident slots causes zero uploads. */
     vram_cache_begin_frame();
     unsigned prev_writes = writes;

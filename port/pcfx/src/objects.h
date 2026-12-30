@@ -17,10 +17,6 @@ typedef struct {
     u8 x, y;
 } ObjectPiece;
 
-typedef struct {
-    u16 y, x, pat, attr;
-} SatbEntry;
-
 static const ObjectFrame *object_frames;
 static const ObjectPiece *object_pieces;
 static const u16 *object_colors;
@@ -75,6 +71,10 @@ static int load_objects(unsigned index)
         for (unsigned i = 0; i < words; i++) king_kram_write(ov[i]);
     }
     for (unsigned i=0; i<fixed_count*64; i++) vdc_vram_put(VDC1,tiles[i]);
+    _Static_assert(sizeof actor_tiles <= VDC1_SHARED_PATTERNS * 128, "shared pattern overflow");
+    vdc_set_vram_write(VDC1, VDC1_OBJECT_PATTERNS * 64);
+    vdc_vram_stream(VDC1);
+    for (unsigned i = 0; i < sizeof actor_tiles / 2; i++) vdc_vram_put(VDC1, actor_tiles[i]);
     return 1;
 }
 
@@ -126,11 +126,14 @@ static int bind_object_palette(unsigned pal)
 static void draw_objects(const StageView *view, int camera)
 {
     const u16 *entry = view->oam;
-    SatbEntry satb[64];
-    int n = 0;
     vram_cache_begin_frame();
+    spill_base = VDC_MAX_PATTERNS - 2 * SPILL_SIZE + (fields & 1) * SPILL_SIZE;
+    spill_used = 0;
+    unsigned player_end = sizeof actor_tiles / 128 + active_layout[4] + 2 * active_layout[5]
+        + (active_layout[12] ? 8 : 0);
+    int can_spill = player_end <= VDC_MAX_PATTERNS - 2 * SPILL_SIZE;
     // Phase 1: resolve all visible sprites, palettes, and pattern uploads.
-    for (int i=0; !camera && i<128 && n<64; i++, entry+=6) {
+    for (int i=0; !camera && i<128; i++, entry+=6) {
         int x = (short)entry[0], y = (short)entry[1];
         if (x>=WIDTH || y>=HEIGHT || (entry[2]&3)==2) continue;
         unsigned key = view->keys[entry[4]&1023];
@@ -139,31 +142,20 @@ static void draw_objects(const StageView *view, int camera)
         int hw_pal = bind_object_palette(f->palette);
         if (hw_pal < 0) continue;
         unsigned flip = entry[2]&1 ? 0 : (entry[2]>>11)&3;
-        for (int j=0; j<f->count && n<64; j++) {
+        for (int j=0; j<f->count; j++) {
             const ObjectPiece *p = object_pieces+f->first+j;
             int side = (p->pattern & 0x1000) ? 32 : 16;
             int sx = x + (flip&1 ? f->width-side-p->x : p->x);
             int sy = y + (flip&2 ? f->height-side-p->y : p->y);
             if (sx<=-side || sy<=-side || sx>=WIDTH || sy>=HEIGHT) continue;
             unsigned pattern = visible_pattern(p->pattern & 0x7ff);
-            satb[n].y = (u16)(sy + 64);
-            satb[n].x = (u16)(sx + 32);
-            satb[n].pat = (u16)(pattern * 2);
-            satb[n].attr = (u16)(hw_pal | (side == 32 ? 0x1100 : 0) | (((flip&1)<<11) ^ (p->pattern & 0x800)) | ((flip&2)<<14));
-            n++;
+            if (pattern >= VDC_PATTERNS) continue;
+            unsigned attr = hw_pal | (side == 32 ? 0x1100 : 0)
+                | (((flip & 1) << 11) ^ (p->pattern & 0x800)) | ((flip & 2) << 14);
+            if (!sprite_queue(VDC1, sx, sy, pattern, attr) && can_spill)
+                spill_object(sx, sy, pattern, attr);
         }
     }
-    // Phase 2: stream the complete SATB in one uninterrupted burst.
-    vdc_set_vram_write(VDC1, VDC_SATB_ADDR);
-    vdc_vram_stream(VDC1);
-    for (int i = 0; i < n; i++) {
-        vdc_vram_put(VDC1, satb[i].y);
-        vdc_vram_put(VDC1, satb[i].x);
-        vdc_vram_put(VDC1, satb[i].pat);
-        vdc_vram_put(VDC1, satb[i].attr);
-    }
-    while (n++ < 64) for (int j = 0; j < 4; j++) vdc_vram_put(VDC1, 0);
-    vdc_set_satb_address(VDC1, VDC_SATB_ADDR);
-    vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
-    vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
+    sprite_commit_sat(VDC0);
+    sprite_commit_sat(VDC1);
 }

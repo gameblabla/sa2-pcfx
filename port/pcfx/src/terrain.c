@@ -55,7 +55,6 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 #include "core.h"
 #include "flags.h"
 #include "sprite.h"
-#include "trig.h"
 #include "game/shared/stage/player.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/stage.h"
@@ -111,41 +110,22 @@ void PcfxReadStage(StageView *view)
             view->flip_x = !view->left;
             view->flip_y = !!GRAVITY_IS_INVERTED;
         }
-        // Match MACRO_8024B10_PSI_UPDATE: qScaleX < 0 shifts transform.x by -1.
-        if (view->flip_x)
-            view->x--;
     } else {
         view->flip_x = !!(flags & SPRITE_FLAG_MASK_X_FLIP);
         view->flip_y = !!(flags & SPRITE_FLAG_MASK_Y_FLIP);
-        // Match Player display: facing left shifts s->x by +1.
-        if (!view->flip_x)
-            view->x++;
     }
     const SpriteOffset *dims = body ? body->s.dimensions : NULL;
-    view->anchor_x = view->anchor_y = 0;
     view->frame_h = 0;
     if (dims && dims != (void *)-1) {
-        view->frame_h = dims->height;
-        if (view->rot_scale && view->rotation) {
-            // Match exact offline rotation count: 8 angles for Cream/Tails, 16 for Sonic/Knuckles/Amy.
-            int is_8 = (gSelectedCharacter == CHARACTER_CREAM || gSelectedCharacter == CHARACTER_TAILS);
-            int qrot = is_8 ? ((((view->rotation + 16) >> 5) & 7) << 7)
-                            : ((((view->rotation + 8) >> 4) & 15) << 6);
-            int ca = COS_24_8(qrot);
-            int sa = SIN_24_8(qrot);
-            int r4 = view->flip_x ? (dims->width - dims->offsetX) : dims->offsetX;
-            int r3 = view->flip_y ? (dims->height - dims->offsetY) : dims->offsetY;
-            int px = r4 - dims->width / 2;
-            int py = r3 - dims->height / 2;
-            int rx = (ca * px - sa * py) >> 8;
-            int ry = (sa * px + ca * py) >> 8;
-            view->anchor_x = -rx;
-            view->anchor_y = dims->height / 2 - ry;
-        } else {
-            // Packed pieces are relative to bottom center, before mirroring.
-            view->anchor_x = dims->width / 2 - dims->offsetX;
-            view->anchor_y = view->flip_y ? dims->offsetY : (dims->height - dims->offsetY);
-            if (view->flip_x) view->anchor_x = -view->anchor_x;
+        // DisplaySprite already resolved camera, global offsets, flips and
+        // TransformSprite's affine pivot. The packed pose uses bottom center.
+        const OamData *oam = (const OamData *)OAM;
+        for (int i = 0; i < 128; i++) {
+            if (oam[i].split.affineMode == 2 || oam[i].split.tileNum != 0) continue;
+            view->frame_h = dims->height;
+            view->anchor_x = oam[i].split.x + dims->width / 2;
+            view->anchor_y = oam[i].split.y + dims->height;
+            break;
         }
         view->flip_x ^= dims->flip & 1;
         view->flip_y ^= (dims->flip >> 1) & 1;

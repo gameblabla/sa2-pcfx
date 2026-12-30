@@ -10,42 +10,6 @@ extern unsigned PcfxTitleLogo(void);
 extern void PcfxReadTitleRegs(unsigned *dispCnt, unsigned *bg1ScrollX, unsigned *bg1ScrollY,
                               unsigned *bldCnt, unsigned *bldAlpha, unsigned *bldY);
 
-// Keep the previous SATs intact while the engine runs tasks and loads backgrounds.
-static u16 title_sat[2][64][4];
-static unsigned title_count[2];
-static u8 title_lines[2][HEIGHT];
-
-static void title_commit_sat(int chip)
-{
-    vdc_set_vram_write(chip, 0xff00);
-    vdc_vram_stream(chip);
-    for (unsigned i = 0; i < 64; i++)
-        for (unsigned j = 0; j < 4; j++)
-            vdc_vram_put(chip, i < title_count[chip] ? title_sat[chip][i][j] : 0);
-    vdc_set_satb_address(chip, 0xff00);
-    vdc_setreg(chip, VDC_REG_CR, VDC_CR_SB);
-    vdc_setreg(chip, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
-}
-
-static void title_piece(int x, int y, unsigned pattern, unsigned pal)
-{
-    int first = y < 0 ? 0 : y;
-    int end = y + 16 > HEIGHT ? HEIGHT : y + 16;
-    // Keep earlier OAM pieces on the front chip until a scanline fills.
-    for (int chip = VDC1; chip >= VDC0; chip--) {
-        if (title_count[chip] >= 64) continue;
-        int line = first;
-        while (line < end && title_lines[chip][line] < 16) line++;
-        if (line != end) continue;
-        for (line = first; line < end; line++) title_lines[chip][line]++;
-        u16 *out = title_sat[chip][title_count[chip]++];
-        out[0] = y + 64;
-        out[1] = x + 32;
-        out[2] = (pattern + (chip == VDC0 ? sizeof actor_tiles / 128 : 0)) * 2;
-        out[3] = pal;
-        return;
-    }
-}
 static int start_game;
 static int title_mode_logo8;
 static int title_bg1_id = -1, title_bg3_id = -1;
@@ -144,7 +108,8 @@ static void draw_title_frame(unsigned anim, unsigned variant, int x, int y, unsi
             const __typeof__(*title_pieces) *p = title_pieces + f->first + j;
             int sx = x + p->x, sy = y + p->y;
             if (sx <= -16 || sx >= WIDTH || sy <= -16 || sy >= HEIGHT) continue;
-            title_piece(sx, sy, p->pat, pal);
+            if (!sprite_queue(VDC1, sx, sy, p->pat, pal))
+                sprite_queue(VDC0, sx, sy, p->pat + sizeof actor_tiles / 128, pal);
         }
         break;
     }
@@ -373,16 +338,15 @@ static int title_menu(Controls *state)
             charsel_end_frame();
             continue;
         }
-        memset(title_lines, 0, sizeof title_lines);
-        title_count[0] = title_count[1] = 0;
+        sprite_begin();
         run_game_frame(&state->held, &state->pressed, &state->released);
         if (charsel_active || coursesel_active || menu_active) {
-            title_count[VDC0] = 0;
-            title_commit_sat(VDC0);
+            sprite_count[VDC0] = 0;
+            sprite_commit_sat(VDC0);
             continue;
         }
-        title_commit_sat(VDC1);
-        title_commit_sat(VDC0);
+        sprite_commit_sat(VDC1);
+        sprite_commit_sat(VDC0);
 
         unsigned dispCnt, bg1ScrollX, bg1ScrollY, bldCnt, bldAlpha, bldY;
         PcfxReadTitleRegs(&dispCnt, &bg1ScrollX, &bg1ScrollY, &bldCnt, &bldAlpha, &bldY);

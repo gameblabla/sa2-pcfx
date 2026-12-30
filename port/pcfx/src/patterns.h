@@ -12,7 +12,7 @@
  *     early eviction whenever an older or empty slot is available.
  */
 enum {
-    VDC_PATTERNS  = VDC_MAX_PATTERNS,
+    VDC_PATTERNS  = VDC1_OBJECT_PATTERNS,
     OBJECT_LIMIT  = VDC1_OBJECT_LIMIT,
     CACHE_SLOTS   = VDC1_CACHE_SLOTS,
     FIXED_OBJECTS = VDC1_FIXED_OBJECTS
@@ -73,8 +73,8 @@ static unsigned visible_pattern(unsigned pattern)
             break;
         }
         unsigned age = (unsigned)(u16)(cache_gen - slot_gen[i]);
-        /* Never overwrite a slot already bound this frame unless all 96 are full. */
-        if (age == 0 && best_score > 0)
+        /* Both SATs may reference patterns from this frame. */
+        if (age == 0)
             continue;
         /* Strongly prefer age >= 2 (retired from previous SATB) over age == 1. */
         unsigned score = (age >= 2) ? (age + 0x10000u) : age;
@@ -84,6 +84,7 @@ static unsigned visible_pattern(unsigned pattern)
         }
     }
 
+    if (!found_empty && !best_score) return VDC_PATTERNS;
     if (!found_empty)
         cache_evictions++;
     cache_misses++;

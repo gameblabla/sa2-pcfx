@@ -67,7 +67,7 @@ frames, pieces, palettes, pattern_count = unpack_from("<4I", actor)
 desc = 16 + frames*12 + pieces*4 + palettes*32
 start = addresses["_screen_bank"] + 8192
 assert ram[start:start+desc] == actor[:desc]
-fixed_objects = 924 if pattern_count > 1020 else pattern_count
+fixed_objects = 872 if pattern_count > 968 else pattern_count
 overflow = actor[desc+128*fixed_objects:desc+128*pattern_count]
 pool = addresses['_overflow_tiles']
 assert pool + len(overflow) <= addresses['_graphics_start']

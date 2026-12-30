@@ -69,7 +69,7 @@ def make_bank(selected, records, archive):
                 indices = (i, i+1, i+cols, i+cols+1)
                 if used.isdisjoint(indices) and sum(any(cells[k]) for k in indices) >= 3:
                     block = b''.join(cells[k] for k in indices)
-                    if block not in blocks and len(resident) < 924*128:
+                    if block not in blocks and len(resident) < 872*128:
                         blocks[block] = len(resident)//128
                         resident.extend(block)
                     if block in blocks:
