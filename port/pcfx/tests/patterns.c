@@ -16,23 +16,59 @@ static void vdc_vram_put(int chip, u16 value)
 
 int main(void)
 {
-    memset(slot_keys, 255, sizeof slot_keys);
+    vram_cache_reset();
     fixed_count = FIXED_OBJECTS;
-    for (unsigned i=0; i<OBJECT_LIMIT-FIXED_OBJECTS; i++)
-        for (int j=0; j<64; j++) overflow_tiles[i][j] = i*64+j;
-    assert(visible_pattern(FIXED_OBJECTS-1,0) == FIXED_OBJECTS-1 && !writes);
-    for (unsigned pass=0; pass<4; pass++) {
-        slot_page = pass & 1;
-        for (unsigned i=0; i<64; i++) {
-            address = 0xff00+i*4;
-            unsigned key = slot_page ? OBJECT_LIMIT-1-i : FIXED_OBJECTS+i;
-            unsigned slot = visible_pattern(key,i);
-            assert(slot == FIXED_OBJECTS+slot_page*64+i);
-            assert(!memcmp(vram+slot*64, overflow_tiles[key-FIXED_OBJECTS],128));
-            assert(address == 0xff00+i*4);
-        }
+    for (unsigned i = 0; i < OBJECT_LIMIT - FIXED_OBJECTS; i++)
+        for (int j = 0; j < 64; j++)
+            overflow_tiles[i][j] = (u16)(i * 64 + j);
+
+    /* Pinned patterns never upload and always return themselves. */
+    assert(visible_pattern(0) == 0 && !writes);
+    assert(visible_pattern(FIXED_OBJECTS - 1) == FIXED_OBJECTS - 1 && !writes);
+
+    /* Per-frame deduplication: 20 uses of the same overflow key = 1 upload, 1 slot. */
+    vram_cache_begin_frame();
+    unsigned first_slot = visible_pattern(FIXED_OBJECTS + 7);
+    assert(first_slot >= FIXED_OBJECTS && first_slot < VDC_PATTERNS);
+    assert(writes == 64 && cache_misses == 1 && cache_hits == 0);
+    for (int i = 0; i < 20; i++)
+        assert(visible_pattern(FIXED_OBJECTS + 7) == first_slot);
+    assert(writes == 64 && cache_misses == 1 && cache_hits == 20);
+
+    /* Fill remaining slots completely with unique overflow patterns. */
+    for (unsigned i = 1; i < CACHE_SLOTS; i++) {
+        unsigned key = FIXED_OBJECTS + 10 + i;
+        unsigned slot = visible_pattern(key);
+        assert(slot >= FIXED_OBJECTS && slot < VDC_PATTERNS);
+        assert(!memcmp(vram + slot * 64, overflow_tiles[key - FIXED_OBJECTS], 128));
     }
-    assert(writes == 2*64*64);
-    assert(visible_pattern(OBJECT_LIMIT-1,63) == VDC_PATTERNS-1);
-    assert(writes == 2*64*64+64);
+    assert(cache_misses == CACHE_SLOTS && cache_evictions == 0);
+
+    /* Next frame: touching all resident slots causes zero uploads. */
+    vram_cache_begin_frame();
+    unsigned prev_writes = writes;
+    assert(visible_pattern(FIXED_OBJECTS + 7) == first_slot);
+    for (unsigned i = 1; i < CACHE_SLOTS; i++)
+        visible_pattern(FIXED_OBJECTS + 10 + i);
+    assert(writes == prev_writes);
+
+    /* Next frame: leave key+7 untouched for 2 frames so it becomes LRU victim. */
+    vram_cache_begin_frame();
+    for (unsigned i = 1; i < CACHE_SLOTS; i++)
+        visible_pattern(FIXED_OBJECTS + 10 + i);
+    vram_cache_begin_frame();
+    for (unsigned i = 1; i < CACHE_SLOTS; i++)
+        visible_pattern(FIXED_OBJECTS + 10 + i);
+    unsigned evicted_slot = visible_pattern(OBJECT_LIMIT - 1);
+    assert(evicted_slot == first_slot);
+    assert(cache_evictions == 1);
+    assert(!memcmp(vram + evicted_slot * 64, overflow_tiles[OBJECT_LIMIT - 1 - FIXED_OBJECTS], 128));
+
+    /* Wraparound safety across 16-bit cache_gen rollover. */
+    cache_gen = 0xffff;
+    vram_cache_begin_frame();
+    assert(cache_gen >= 2);
+    unsigned after_wrap = visible_pattern(OBJECT_LIMIT - 2);
+    assert(after_wrap >= FIXED_OBJECTS && after_wrap < VDC_PATTERNS);
+    return 0;
 }

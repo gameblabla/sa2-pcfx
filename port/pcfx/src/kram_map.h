@@ -1,0 +1,63 @@
+#pragma once
+
+/*
+ * Single source of truth for PC-FX KRAM and VDC VRAM layouts.
+ *
+ * KING owns 1 MiB of KRAM: two pages of 262,144 x 16-bit words (512 KiB each).
+ * On real hardware, keep SCSI/CD DMA on the opposite page from active BG/CG
+ * fetches (page 0 = BG/CG, page 1 = resident player bank / SCSI DMA / ADPCM).
+ */
+
+/* --- KING KRAM Page 0 (BG/CG fetches, 262,144 words = 512 KiB) --- */
+#define KRAM_PAGE0_WORDS        0x40000u
+
+#define KRAM_BG1_BAT_ADDR       0x00000u  /* 512x512 FG0 BAT: 4,096 words */
+#define KRAM_BG1_BAT_WORDS      0x01000u
+#define KRAM_BG2_BAT_ADDR       0x01000u  /* 512x512 FG1 BAT: 4,096 words */
+#define KRAM_BG2_BAT_WORDS      0x01000u
+#define KRAM_TERRAIN_CG_ADDR    0x02000u  /* Shared FG0/FG1 CG: up to 4096 4bpp tiles */
+#define KRAM_TERRAIN_CG_WORDS   0x10000u  /* 65,536 words (128 KiB) */
+/* Free gap: 0x12000..0x1FFFF (57,344 words = 112 KiB) */
+
+#define KRAM_BG0_BAT_ADDR       0x20000u  /* 512x512 clouds / extra BAT: 4,096 words */
+#define KRAM_BG0_BAT_WORDS      0x01000u
+#define KRAM_BG3_BAT_ADDR       0x21000u  /* 512x512 scenery BAT: 4,096 words */
+#define KRAM_BG3_BAT_WORDS      0x01000u
+#define KRAM_BG0_CG_ADDR        0x22000u  /* Clouds / title logo CG: 32,768 words */
+#define KRAM_BG0_CG_WORDS       0x08000u
+#define KRAM_BG3_CG_ADDR        0x2A000u  /* Scenery CG: up to 2048 4bpp tiles */
+#define KRAM_BG3_CG_WORDS       0x08000u
+/* Free tail: 0x32000..0x3FFFF (57,344 words = 112 KiB) */
+
+_Static_assert(KRAM_BG1_BAT_ADDR + KRAM_BG1_BAT_WORDS <= KRAM_BG2_BAT_ADDR, "BG1/BG2 BAT overlap");
+_Static_assert(KRAM_BG2_BAT_ADDR + KRAM_BG2_BAT_WORDS <= KRAM_TERRAIN_CG_ADDR, "BG2 BAT/terrain CG overlap");
+_Static_assert(KRAM_TERRAIN_CG_ADDR + KRAM_TERRAIN_CG_WORDS <= KRAM_BG0_BAT_ADDR, "terrain CG/BG0 BAT overlap");
+_Static_assert(KRAM_BG0_BAT_ADDR + KRAM_BG0_BAT_WORDS <= KRAM_BG3_BAT_ADDR, "BG0/BG3 BAT overlap");
+_Static_assert(KRAM_BG3_BAT_ADDR + KRAM_BG3_BAT_WORDS <= KRAM_BG0_CG_ADDR, "BG3 BAT/BG0 CG overlap");
+_Static_assert(KRAM_BG0_CG_ADDR + KRAM_BG0_CG_WORDS <= KRAM_BG3_CG_ADDR, "BG0/BG3 CG overlap");
+_Static_assert(KRAM_BG3_CG_ADDR + KRAM_BG3_CG_WORDS <= KRAM_PAGE0_WORDS, "Page 0 overflow");
+
+/* --- KING KRAM Page 1 (Player + rotated sprite bank, 262,144 words = 512 KiB) --- */
+#define KRAM_PAGE1_BASE         0x80000000u
+#define KRAM_PAGE1_WORDS        0x40000u
+#define KRAM_PLAYER_ADDR        0x00000u
+#define KRAM_PLAYER_MAX_WORDS   0x40000u  /* Full 512 KiB available for player + rotated frames */
+
+/* --- HuC6270 VDC0 & VDC1 VRAM (65,536 words = 128 KiB each) --- */
+#define VDC_VRAM_WORDS          0x10000u
+#define VDC_SATB_ADDR           0x0FF00u  /* 64 sprites x 4 words = 256 words */
+#define VDC_PATTERN_WORDS       64u       /* One 16x16 4bpp sprite pattern = 128 bytes */
+#define VDC_MAX_PATTERNS        (VDC_SATB_ADDR / VDC_PATTERN_WORDS) /* 1020 patterns */
+
+/* VDC1 object bank partitioning:
+ * Banks with <= 1020 patterns stay 100% resident in VDC1.
+ * Larger banks pin the first FIXED_OBJECTS patterns in VDC1 and stream the
+ * remainder from overflow_tiles[] into a generation-tagged LRU cache.
+ */
+#define VDC1_OBJECT_LIMIT       1440u
+#define VDC1_CACHE_SLOTS        96u
+#define VDC1_FIXED_OBJECTS      (VDC_MAX_PATTERNS - VDC1_CACHE_SLOTS) /* 924 patterns */
+
+_Static_assert(VDC1_FIXED_OBJECTS + VDC1_CACHE_SLOTS == VDC_MAX_PATTERNS, "VDC1 partition mismatch");
+_Static_assert(VDC_MAX_PATTERNS * VDC_PATTERN_WORDS <= VDC_SATB_ADDR, "VDC patterns overlap SATB");
+_Static_assert(VDC_SATB_ADDR + 64u * 4u == VDC_VRAM_WORDS, "SATB size mismatch");

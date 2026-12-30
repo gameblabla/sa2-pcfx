@@ -1,24 +1,98 @@
 #pragma once
+#include "kram_map.h"
 
-// Leave two complete SATB generations at the end of pattern memory.
-// Every visible sprite can require a distinct 128-byte pattern.
-enum { VDC_PATTERNS = 1020, OBJECT_LIMIT = 1440, FIXED_OBJECTS = VDC_PATTERNS - 2*64 };
+/*
+ * Generation-tagged LRU + per-frame deduplicating pattern cache for VDC1.
+ *
+ * Unlike a 1:1 sprite-index mapping (which reserves 128 slots and uploads
+ * duplicate copies when multiple sprites share a tile), this cache:
+ *   - Keeps hot/common patterns pinned in slots [0, fixed_count).
+ *   - Deduplicates identical overflow patterns within and across frames.
+ *   - Protects slots used in the current or previous SATB generation from
+ *     early eviction whenever an older or empty slot is available.
+ */
+enum {
+    VDC_PATTERNS  = VDC_MAX_PATTERNS,
+    OBJECT_LIMIT  = VDC1_OBJECT_LIMIT,
+    CACHE_SLOTS   = VDC1_CACHE_SLOTS,
+    FIXED_OBJECTS = VDC1_FIXED_OBJECTS
+};
+
 static u16 overflow_tiles[OBJECT_LIMIT - FIXED_OBJECTS][64];
-static u16 slot_keys[2][64];
-static unsigned slot_page, fixed_count;
+static u16 slot_keys[CACHE_SLOTS];
+static u16 slot_gen[CACHE_SLOTS];
+static unsigned short cache_gen;
+static unsigned fixed_count;
+static unsigned cache_hits, cache_misses, cache_evictions;
 
-static unsigned visible_pattern(unsigned pattern, unsigned sprite_index)
+static inline void vram_cache_reset(void)
 {
-    if (pattern < fixed_count) return pattern;
-    unsigned slot = FIXED_OBJECTS + slot_page*64 + sprite_index;
-    if (slot_keys[slot_page][sprite_index] != pattern) {
-        const u16 *src = overflow_tiles[pattern-FIXED_OBJECTS];
-        vdc_set_vram_write(VDC1,slot*64);
-        vdc_vram_stream(VDC1);
-        for (int i=0; i<64; i++) vdc_vram_put(VDC1,src[i]);
-        slot_keys[slot_page][sprite_index] = pattern;
-        vdc_set_vram_write(VDC1,0xff00+sprite_index*4);
-        vdc_vram_stream(VDC1);
+    memset(slot_keys, 0xff, sizeof slot_keys);
+    memset(slot_gen, 0, sizeof slot_gen);
+    cache_gen = 1;
+    cache_hits = cache_misses = cache_evictions = 0;
+}
+
+static inline void vram_cache_begin_frame(void)
+{
+    cache_gen++;
+    if (!cache_gen) {
+        /* Keep relative ages bounded across 16-bit wraparound. */
+        memset(slot_gen, 0, sizeof slot_gen);
+        cache_gen = 2;
     }
+}
+
+/* Returns a VDC1 pattern index [0, VDC_PATTERNS) ready for SATB use.
+ * Callers should resolve patterns before starting the SATB stream so no
+ * mid-SATB VRAM write-pointer switching is required. */
+static unsigned visible_pattern(unsigned pattern)
+{
+    if (pattern < fixed_count)
+        return pattern;
+
+    /* Fast path: find already-resident slot. */
+    for (unsigned i = 0; i < CACHE_SLOTS; i++) {
+        if (slot_keys[i] == pattern) {
+            slot_gen[i] = cache_gen;
+            cache_hits++;
+            return FIXED_OBJECTS + i;
+        }
+    }
+
+    /* Cache miss: prefer empty slot, then oldest slot not in active/prev SATB. */
+    unsigned victim = 0;
+    unsigned best_score = 0;
+    int found_empty = 0;
+    for (unsigned i = 0; i < CACHE_SLOTS; i++) {
+        if (slot_keys[i] == 0xffffu) {
+            victim = i;
+            found_empty = 1;
+            break;
+        }
+        unsigned age = (unsigned)(u16)(cache_gen - slot_gen[i]);
+        /* Never overwrite a slot already bound this frame unless all 96 are full. */
+        if (age == 0 && best_score > 0)
+            continue;
+        /* Strongly prefer age >= 2 (retired from previous SATB) over age == 1. */
+        unsigned score = (age >= 2) ? (age + 0x10000u) : age;
+        if (score > best_score) {
+            best_score = score;
+            victim = i;
+        }
+    }
+
+    if (!found_empty)
+        cache_evictions++;
+    cache_misses++;
+
+    const u16 *src = overflow_tiles[pattern - FIXED_OBJECTS];
+    unsigned slot = FIXED_OBJECTS + victim;
+    vdc_set_vram_write(VDC1, slot * 64u);
+    vdc_vram_stream(VDC1);
+    for (int i = 0; i < 64; i++)
+        vdc_vram_put(VDC1, src[i]);
+    slot_keys[victim] = (u16)pattern;
+    slot_gen[victim] = cache_gen;
     return slot;
 }

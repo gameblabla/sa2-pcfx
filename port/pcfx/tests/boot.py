@@ -67,12 +67,12 @@ frames, pieces, palettes, pattern_count = unpack_from("<4I", actor)
 desc = 16 + frames*12 + pieces*4 + palettes*32
 start = addresses["_screen_bank"] + 8192
 assert ram[start:start+desc] == actor[:desc]
-fixed_objects = 892 if pattern_count > 1020 else pattern_count
+fixed_objects = 924 if pattern_count > 1020 else pattern_count
 overflow = actor[desc+128*fixed_objects:desc+128*pattern_count]
 pool = addresses['_overflow_tiles']
 assert pool + len(overflow) <= addresses['_graphics_start']
 assert ram[pool:pool+len(overflow)] == overflow
-slots = unpack_from('<128H', ram, addresses['_slot_keys'])
+slots = unpack_from('<96H', ram, addresses['_slot_keys'])
 assert all(k == 65535 or fixed_objects <= k < pattern_count for k in slots)
 start = addresses["_screen_bank"] + 24576
 layout = Path("build/leaf.h").read_text().split(" player_layout[]")[1].split("{")[1]

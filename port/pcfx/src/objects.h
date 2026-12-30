@@ -17,12 +17,18 @@ typedef struct {
     u8 x, y;
 } ObjectPiece;
 
+typedef struct {
+    u16 y, x, pat, attr;
+} SatbEntry;
+
 static const ObjectFrame *object_frames;
 static const ObjectPiece *object_pieces;
 static const u16 *object_colors;
 static unsigned frame_count;
 enum { FIXED_PALETTES = sizeof actor_colors / (16 * sizeof(u16)) };
-static u8 active_palettes[16 - FIXED_PALETTES];
+enum { DYN_PALETTES = 16 - FIXED_PALETTES };
+static u8 active_palettes[DYN_PALETTES];
+static u16 pal_gen[DYN_PALETTES];
 
 #include "patterns.h"
 
@@ -53,13 +59,14 @@ static int load_objects(unsigned index)
     for (unsigned i=0; i<pieces; i++)
         if ((object_pieces[i].pattern & ~0x800u) >= patterns) return 0;
     memset(active_palettes, 255, sizeof active_palettes);
+    memset(pal_gen, 0, sizeof pal_gen);
+    vram_cache_reset();
     vdc_set_vram_write(VDC1, 0);
     vdc_vram_stream(VDC1);
     const u16 *tiles = (const u16 *)(level_start+desc);
     fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
     if (patterns > fixed_count)
         memcpy(overflow_tiles,tiles+fixed_count*64,(patterns-fixed_count)*128);
-    memset(slot_keys,255,sizeof slot_keys);
     for (unsigned i=0; i<fixed_count*64; i++) vdc_vram_put(VDC1,tiles[i]);
     return 1;
 }
@@ -75,47 +82,80 @@ static const ObjectFrame *object_frame(unsigned key)
     return lo < frame_count && object_frames[lo].key == key ? object_frames+lo : NULL;
 }
 
+// LRU palette slot lookup: avoids re-uploading and reshuffling Tetsu palettes
+// when objects enter or leave the screen.
+static int bind_object_palette(unsigned pal)
+{
+    for (unsigned i = 0; i < DYN_PALETTES; i++) {
+        if (active_palettes[i] == pal) {
+            pal_gen[i] = cache_gen;
+            return (int)(FIXED_PALETTES + i);
+        }
+    }
+    unsigned victim = 0, best_age = 0;
+    int found_empty = 0;
+    for (unsigned i = 0; i < DYN_PALETTES; i++) {
+        if (active_palettes[i] == 255) {
+            victim = i;
+            found_empty = 1;
+            break;
+        }
+        unsigned age = (unsigned)(u16)(cache_gen - pal_gen[i]);
+        if (age > best_age) {
+            best_age = age;
+            victim = i;
+        }
+    }
+    // Don't clobber a palette already bound on this frame.
+    if (!found_empty && best_age == 0)
+        return -1;
+    for (int j = 0; j < 16; j++)
+        tetsu_set_palette(256 + (FIXED_PALETTES + victim) * 16 + j, object_colors[pal * 16 + j]);
+    active_palettes[victim] = (u8)pal;
+    pal_gen[victim] = cache_gen;
+    return (int)(FIXED_PALETTES + victim);
+}
+
 static void draw_objects(const StageView *view, int camera)
 {
     const u16 *entry = view->oam;
+    SatbEntry satb[64];
     int n = 0;
-    slot_page ^= 1;
-    u8 palettes[32];
-    unsigned used = 0;
-    memset(palettes, 255, sizeof palettes);
-    vdc_set_vram_write(VDC1, 0xff00);
-    vdc_vram_stream(VDC1);
+    vram_cache_begin_frame();
+    // Phase 1: resolve all visible sprites, palettes, and pattern uploads.
     for (int i=0; !camera && i<128 && n<64; i++, entry+=6) {
         int x = (short)entry[0], y = (short)entry[1];
         if (x>=WIDTH || y>=HEIGHT || (entry[2]&3)==2) continue;
         unsigned key = view->keys[entry[4]&1023];
         const ObjectFrame *f = object_frame(key);
         if (!f || x+f->width<=0 || y+f->height<=0) continue;
-        unsigned pal = f->palette;
-        if (palettes[pal]==255) {
-            if (used == sizeof active_palettes) continue;
-            if (active_palettes[used] != pal) {
-                for (int j=0; j<16; j++) tetsu_set_palette(256+(FIXED_PALETTES+used)*16+j, object_colors[pal*16+j]);
-                active_palettes[used] = pal;
-            }
-            palettes[pal] = FIXED_PALETTES+used++;
-        }
+        int hw_pal = bind_object_palette(f->palette);
+        if (hw_pal < 0) continue;
         unsigned flip = entry[2]&1 ? 0 : (entry[2]>>11)&3;
         for (int j=0; j<f->count && n<64; j++) {
             const ObjectPiece *p = object_pieces+f->first+j;
             int sx = x + (flip&1 ? f->width-16-p->x : p->x);
             int sy = y + (flip&2 ? f->height-16-p->y : p->y);
             if (sx<=-16 || sy<=-16 || sx>=WIDTH || sy>=HEIGHT) continue;
-            unsigned pattern = visible_pattern(p->pattern & 0x7ff,n);
-            vdc_vram_put(VDC1,sy+64);
-            vdc_vram_put(VDC1,sx+32);
-            vdc_vram_put(VDC1,pattern*2);
-            vdc_vram_put(VDC1,palettes[pal] | (((flip&1)<<11) ^ (p->pattern & 0x800)) | ((flip&2)<<14));
+            unsigned pattern = visible_pattern(p->pattern & 0x7ff);
+            satb[n].y = (u16)(sy + 64);
+            satb[n].x = (u16)(sx + 32);
+            satb[n].pat = (u16)(pattern * 2);
+            satb[n].attr = (u16)(hw_pal | (((flip&1)<<11) ^ (p->pattern & 0x800)) | ((flip&2)<<14));
             n++;
         }
     }
-    while (n++<64) for (int j=0; j<4; j++) vdc_vram_put(VDC1,0);
-    vdc_set_satb_address(VDC1,0xff00);
-    vdc_setreg(VDC1,VDC_REG_CR,VDC_CR_SB);
-    vdc_setreg(VDC1,VDC_REG_DCR,VDC_DCR_SATB_AUTO);
+    // Phase 2: stream the complete SATB in one uninterrupted burst.
+    vdc_set_vram_write(VDC1, VDC_SATB_ADDR);
+    vdc_vram_stream(VDC1);
+    for (int i = 0; i < n; i++) {
+        vdc_vram_put(VDC1, satb[i].y);
+        vdc_vram_put(VDC1, satb[i].x);
+        vdc_vram_put(VDC1, satb[i].pat);
+        vdc_vram_put(VDC1, satb[i].attr);
+    }
+    while (n++ < 64) for (int j = 0; j < 4; j++) vdc_vram_put(VDC1, 0);
+    vdc_set_satb_address(VDC1, VDC_SATB_ADDR);
+    vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
+    vdc_setreg(VDC1, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
 }

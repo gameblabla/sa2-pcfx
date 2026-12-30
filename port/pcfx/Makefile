@@ -23,7 +23,7 @@ build/title.h build/title.bin &: tools/title.py build/objects.bin build/objects.
 build/main.o: build/title.h src/title.h
 build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
-build/main.o: build/actors.h src/objects.h src/patterns.h
+build/main.o: build/actors.h src/objects.h src/patterns.h src/kram_map.h
 build/main.o: build/acts.h src/stage_bank.h src/entities.h build/screens.h
 build/main.o: CFLAGS += -I../../include/constants/sa2
 build/main.o: CFLAGS += -DPCFX_DISC
