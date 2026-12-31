@@ -56,6 +56,16 @@ def in_menu(word, ram, views, image):
     assert unpack_from('<2I', ram, addresses['_PcfxChoices']) == (1, 2)
 
 
+def choosing(word, ram, views, image):
+    # Player 1 is ready, but player 2 has until the time is up.
+    in_menu(word, ram, views, image)
+    assert ram[addresses['_gGameMode']] != 3 and word('_audio_music_song') == 3
+
+
+def modes(word, ram, views, image):
+    assert word('_audio_music_song') == 66
+
+
 def racing(word, ram, views, image):
     assert ram[addresses['_gGameMode']] == 3 and word('_PcfxLinkMode') == 0
     me, other = views[runner], views[1 - runner]
@@ -89,8 +99,9 @@ def hunted(word, ram, views, image):
     assert [v['rank'] for v in views] == ([0, 1] if not runner else [1, 0])
 
 
-jobs = [('race', 2540, in_menu), ('race', 3800, racing), ('race', 3930, paused), ('race', 4500, title),
+jobs = [('race', 2400, modes), ('race', 2540, in_menu), ('race', 3600, choosing), ('race', 4900, racing),
+        ('race', 5030, paused), ('race', 5600, title),
         ('hunt', 3700, hunting), ('hunt', 14600, hunted)]
-with ThreadPoolExecutor(max_workers=6) as pool:
+with ThreadPoolExecutor(max_workers=8) as pool:
     list(pool.map(capture, jobs))
 print(f'Local modes passed for P{runner + 1}')

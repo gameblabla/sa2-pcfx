@@ -27,7 +27,8 @@ This cycles through 23 resident maps, including boss arenas. Run
 Multiplayer on the title is for two pads on one PC-FX, in split screen: a
 256x120 view each, with a line between them. Player 1 picks the mode.
 
-- Zone Race: both pick a runner, then player 1 picks an act of any cleared zone
+- Zone Race: both pick a runner. Once both have confirmed, or after 20 seconds,
+  player 1 picks an act of any cleared zone
   (Leaf Forest is always open). First to the goal within ten minutes wins. Item
   boxes hold SA2's versus items too. The icons on the line show the progress.
 - Ring Hunt: Sonic against Cream in SA2's circular Single Pak arena. Most rings
@@ -38,7 +39,13 @@ Arrows in the players' colors point at the rival. RUN pauses, and starts a
 rematch at the end; SELECT then returns to the title. SA2's own link game runs
 once per player, see `src/platform/pcfx/link.c`; `src/race.h` draws it.
 `make race-check` plays both modes from pad 1. Add
-`EXTRA_CFLAGS=-DPCFX_TEST_SWAP_PADS` to play the matches from pad 2.
+`EXTRA_CFLAGS=-DPCFX_TEST_SWAP_PADS` to play the matches from pad 2, or
+`-DPCFX_TEST_ONE_PAD` to let pad 1 play for both.
+
+Two runners share the pose memory of one. `tools/pack.py` sorts each bank by
+need, and `share_poses()` in `src/race.h` loads as much of both as fits: always
+every pose at 45 degree steps, and as many of the story's 22.5 degree ones as
+the act and the pair leave room for.
 
 Test discs take `EXTRA_CFLAGS`. `-DPCFX_TEST_LEVEL=n` boots into level ID n,
 `-DPCFX_TEST_RACE=n -DPCFX_TEST_RACERS=m` into a match there (-1: ring hunt)

@@ -174,7 +174,10 @@ CHARACTERS = [
 ]
 
 
-STORY_ANIMS = {34, 35, *range(36, 48)}
+# Poses that no two-player mode shows: cutscenes, and the special stage's view
+# from behind. Those of Music Plant's springs, notes and flutes only show there.
+STORY_ANIMS = {34, 35, *range(36, 48), *range(85, 91)}
+MUSIC_ANIMS = {65, 66, 67}
 
 
 def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats):
@@ -226,22 +229,34 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
             comp_slots = max(comp_slots, (len(pieces) - start_p) // 2)
         comp_count = len(comp_recs)
     frames.extend((65535, len(pieces)))
-    # Put every pose of the two-player modes and the quarter turns first. Each
-    # racer reads this prefix of the story bank without duplicating graphics on
-    # CD. Those modes have no bosses, cutscenes or special stages.
-    priority = {i for i, r in enumerate(char_recs) if r[3] - anim_lo not in STORY_ANIMS}
-    priority.update(rot_dir[(rot_steps + 1)//2::rot_steps + 1])
-    priority.update(range(comp_first, comp_first + comp_count))
-    shared = {pieces[j] & 0x1fff for f in priority
-              for j in range(frames[2*f+1], frames[2*f+3], 2)}
-    order = sorted(range(len(dictionary)), key=lambda i: i not in shared)
+    # Two racers share the memory of one story player. Sort the bank by how much
+    # they need a pose, so that each reads as long a prefix as fits: first the
+    # runs and the ball, which stay on the VDC, then the other poses and the
+    # quarter turns, Music Plant's, the 45 degree turns and the finer ones.
+    ranks = {}
+    for i, r in enumerate(char_recs):
+        anim = r[3] - anim_lo
+        ranks[i] = 5 if anim in STORY_ANIMS else 2 if anim in MUSIC_ANIMS else 0 if anim in (9, 10) else 1
+    half = rot_steps + 1
+    for i, f in enumerate(rot_dir):
+        step = i % half
+        if step:
+            ranks[f] = 1 if step*2 == half else 3 if step*4 % half == 0 else 4
+    for f in range(comp_first, comp_first + comp_count):
+        ranks[f] = 1
+    rank = [5] * len(dictionary)
+    for f, r in ranks.items():
+        for j in range(frames[2*f+1], frames[2*f+3], 2):
+            p = pieces[j] & 0x1fff
+            rank[p] = min(rank[p], r)
+    order = sorted(range(len(dictionary)), key=lambda i: rank[i])
     remap = {old: new for new, old in enumerate(order)}
     for j in range(0, len(pieces), 2):
         pieces[j] = (pieces[j] & 0xe000) | remap[pieces[j] & 0x1fff]
     patterns = list(dictionary)
     bank = b''.join(patterns[i] for i in order)
-    race_sectors = (len(shared)+15)//16
-    assert race_sectors <= 200
+    # Where the poses of ranks 1 to 4 end
+    race_ends = [sum(r <= last for r in rank) for last in (1, 2, 3, 4)]
     bank += bytes(-len(bank) % 2048)
     body_end = comp_first * 2 + 2
     slots = max((b - a) // 2 for a, b in zip(frames[1:body_end:2], frames[3:body_end:2]))
@@ -264,7 +279,7 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
         comp_first,
         comp_count,
     ]
-    return directory + bank, meta, comp_slots, race_sectors
+    return directory + bank, meta, comp_slots, race_ends
 
 
 def hud_font(archive, digits):
@@ -370,14 +385,14 @@ def sprites(data):
     hud_pats = len(patterns) // 64
     all_banks = bytearray()
     player_table = []
-    race_lengths = []
+    race_poses = []
     sonic_layout = None
     sonic_sectors = None
     for name, anim_lo, anim_hi, rot_anims, rot_steps, comp_range in CHARACTERS:
-        blob, meta, comp_slots, race_sectors = pack_character(
+        blob, meta, comp_slots, race_ends = pack_character(
             records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats
         )
-        race_lengths.append(race_sectors)
+        race_poses.extend(race_ends)
         assert meta[0] <= 16 and 32+880+2*meta[3] <= 936
         start_sector = len(all_banks) // 2048
         total_sectors = len(blob) // 2048
@@ -390,7 +405,7 @@ def sprites(data):
     data['player_layout'] = sonic_layout
     data['player_sectors'] = sonic_sectors
     data['player_table'] = player_table
-    data['race_lengths'] = race_lengths
+    data['race_poses'] = race_poses
     data['cheese_palette'] = [cheese_pal_idx]
     Path('build/player.bin').write_bytes(all_banks)
 

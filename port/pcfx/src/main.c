@@ -22,6 +22,8 @@ static StageView player;
 int PcfxLocal;
 #ifdef PCFX_TEST_SWAP_PADS
 #define RACE_PAD(id) (1 - (id)) // The emulator script drives only one pad.
+#elif defined PCFX_TEST_ONE_PAD
+#define RACE_PAD(id) 0 // And it can play for both.
 #else
 #define RACE_PAD(id) (id)
 #endif
@@ -296,7 +298,7 @@ COLD int PcfxPrepareStage(unsigned level)
         resident_act = -1;
         audio_load_bank(level / 4 == 2 ? SFX_PLANT : SFX_STAGE);
         if (!load_objects(PcfxLocal && index > PLAYABLE_ACTS ? 0 : index)
-            || (PcfxLocal && (!load_racers(index) || !load_race_art()))) { errors |= 0x400; return 0; }
+            || (PcfxLocal && (!load_race_art() || !load_racers(index)))) { errors |= 0x400; return 0; }
     }
     if (!ensure_act(index)) {
         errors |= 0x200;

@@ -52,7 +52,7 @@ def label(d, x, y, text, fill=WHITE, scale=1, slant=False):
         x += 6 * scale + slant
 
 
-def panel(id, ch):
+def panel(id, ch, ready):
     accent = ACCENTS[id]
     bg, dark = [('#17437b', '#122759'), ('#8c2847', '#501f48')][id]
     im = Image.new('RGB', (256, 80), INK)
@@ -65,9 +65,15 @@ def panel(id, ch):
     label(d,16,5,'PLAYER '+str(id+1),INK,1,True)
     label(d,15,24,NAMES[ch],INK,2,True)
     label(d,15,22,NAMES[ch],WHITE,2,True)
-    label(d,10,54,'<',accent)
-    label(d,162,54,'>',accent)
+    if ready:
+        d.rectangle((104,3,142,15), GOLD)
+        label(d,108,6,'READY',INK,1,True)
+    else:
+        label(d,10,54,'<',accent)
+        label(d,162,54,'>',accent)
     for i, icon in enumerate(ICONS):
+        if ready and i != ch:
+            continue
         x = 20 + i*28
         d.rounded_rectangle((x,46,x+23,69),3, GOLD if i == ch else INK,
                             WHITE if i == ch else dark, 2)
@@ -144,6 +150,17 @@ def strip(height, texts):
     return im
 
 
+COUNTDOWN = 20 # Seconds to pick a runner
+
+
+def countdown(n):
+    """The seconds that are left, for the last four columns of the header."""
+    im = strip(40, [(13, 'PICK A RUNNER', GOLD, 2)])
+    d = ImageDraw.Draw(im)
+    label(d, 222 if n > 9 else 234, 9, str(n), WHITE if n > 5 else ACCENTS[1], 2, True)
+    return im
+
+
 # The art of the split view shares one sprite palette.
 KEY = (0, 255, 0)
 
@@ -212,15 +229,15 @@ def menus():
     """One atlas of 256-pixel strips. The game places their map rows."""
     strips = {
         'MODE_HEAD': [strip(40, [(13, 'MULTIPLAYER', GOLD, 2), (166, '2 PLAYERS', WHITE, 1)])],
-        'RACER_HEAD': [strip(40, [(13, 'ZONE RACE', GOLD, 2), (145, 'PICK A RUNNER', WHITE, 1)])],
         'ZONE_HEAD': [strip(40, [(13, 'ZONE RACE', GOLD, 2), (151, 'PICK A ZONE', WHITE, 1)])],
         'MODE_FOOT': [strip(32, [(16, 'P1 PICKS', ACCENTS[0], 1), (94, 'RUN OK', GOLD, 1), (188, 'II BACK', ACCENTS[1], 1)])],
-        'RACER_FOOT': [strip(32, [(16, '<> PICK', ACCENTS[0], 1), (86, 'RUN ZONE', GOLD, 1), (188, 'II BACK', ACCENTS[1], 1)])],
+        'RACER_FOOT': [strip(32, [(16, '<> PICK', ACCENTS[0], 1), (86, 'RUN READY', GOLD, 1), (188, 'II BACK', ACCENTS[1], 1)])],
         'ZONE_FOOT': [strip(32, [(16, 'P1 PICKS', ACCENTS[0], 1), (86, 'RUN START', GOLD, 1), (188, 'II BACK', ACCENTS[1], 1)])],
         'BLANK': [Image.new('RGB', (256, 24), INK)],
         'MODES': [mode_panel(m, c) for m in range(2) for c in range(2)],
-        'RACERS': [panel(*divmod(i, 5)) for i in range(10)],
+        'RACERS': [panel(id, ch, ready) for ready in range(2) for id in range(2) for ch in range(5)],
         'ZONES': [zone_row(z, a) for z in range(7) for a in range(3)],
+        'COUNTDOWN': [countdown(n) for n in range(COUNTDOWN + 1)],
     }
     height = sum(im.height for images in strips.values() for im in images)
     canvas = Image.new('RGB', (256, height), INK)
@@ -242,7 +259,7 @@ def menus():
     cg = bytearray(b''.join(dictionary))
     cg[::2], cg[1::2] = cg[1::2], cg[::2]
     assert len(cg) <= 0x24000, len(cg)
-    defines += [f'#define RACE_ROWS {canvas.height//8}']
+    defines += [f'#define RACE_ROWS {canvas.height//8}', f'#define RACE_SECONDS {COUNTDOWN}']
     print(f'race menus: {len(dictionary)} tiles, {canvas.height//8} rows')
     return pack('<256H', 0x88, *colors) + pack(f'<{len(bat)}H',*bat) + cg, defines
 

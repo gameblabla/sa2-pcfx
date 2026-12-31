@@ -179,6 +179,7 @@ static int object_left, object_top;
 
 static const u16 *player_frames, *player_pieces, *player_rot_dir;
 enum { RACE_FIXED = 280 }; // Patterns of each racer that stay on VDC0
+static unsigned pose_limit = ~0u; // Patterns of the player that are in memory
 static unsigned cached_pose = 65535, pose_slot;
 static unsigned cached_comp = 65535, comp_slot;
 static int loaded_character = -1;
@@ -188,6 +189,7 @@ static void select_player_layout(unsigned ch)
 {
     if (ch >= 5) ch = 0;
     active_layout = player_table + ch * 13;
+    pose_limit = ~0u;
     cached_pose = 65535;
     cached_comp = 65535;
 }
@@ -248,22 +250,37 @@ static unsigned resolve_rotated_frame(unsigned base_key, unsigned angle_idx, uns
     return base_frame;
 }
 
+static int pose_resident(unsigned frame)
+{
+    if (pose_limit == ~0u) return 1;
+    for (unsigned i = player_frames[2*frame+1]; i < player_frames[2*frame+3]; i += 2)
+        if ((player_pieces[i] & 0x1fffu) >= pose_limit) return 0;
+    return 1;
+}
+
 // Exact N-angle x 4-flip symmetry matching GBA TransformSprite.
 // N = 2 * (rot_steps + 1): 16 angles (rot_steps=7) or 8 angles (rot_steps=3).
 // Returns the offline frame nearest to the rotation and adjusts the mirror bits.
 static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsigned *fy)
 {
-    if (PcfxLocal) rotation = (rotation + 32) & 0xc0; // Two banks fit without finer turns.
-    unsigned half = active_layout[8] + 1u, angles = 2u * half;
+    unsigned half = active_layout[8] + 1u;
     if (half == 1u) return frame;
-    unsigned a = ((rotation * angles + 128u) >> 8) & (angles - 1u);
     unsigned turn = 0;
-    if (*fx ^ *fy) a = (angles - a) & (angles - 1u);
-    if (a >= half) { a -= half; turn = 1; }
-    if (a) {
-        unsigned rotated = resolve_rotated_frame(player_frames[2*frame], a, frame);
+    // Two racers may not have the finest turns in memory. Take the nearest one
+    // of the next coarser set then. The quarter turns are always there.
+    for (unsigned step = 1; step < half; step *= 2) {
+        unsigned angles = 2u * half / step;
+        unsigned a = ((rotation * angles + 128u) >> 8) & (angles - 1u);
+        if (*fx ^ *fy) a = (angles - a) & (angles - 1u);
+        turn = a >= angles / 2;
+        if (turn) a -= angles / 2;
+        if (!a) break;
+        unsigned rotated = resolve_rotated_frame(player_frames[2*frame], a * step, frame);
         if (rotated == frame) return frame;
-        frame = rotated;
+        if (step * 2 >= half || pose_resident(rotated)) {
+            frame = rotated;
+            break;
+        }
     }
     *fx ^= turn;
     *fy ^= turn;

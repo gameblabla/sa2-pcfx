@@ -36,9 +36,12 @@ static u16 pose_tags[RACE_CACHE_SLOTS], pose_used[RACE_CACHE_SLOTS];
 static u8 pose_where[512];
 static unsigned pose_clock, pose_hand;
 
-// Poses that KRAM page 1 cannot hold go to what the act leaves free on page 0.
-static struct { unsigned address, patterns; } pose_extents[5];
+// Poses that KRAM page 1 cannot hold go to what the act leaves free on page 0,
+// then behind the act in RAM.
+static struct { unsigned address, patterns; } pose_extents[6];
 static unsigned pose_bank[2]; // First pattern of each racer past the fixed ones
+static unsigned pose_have[2]; // How much of the racer's bank is in memory
+static unsigned pose_core[2], pose_skip; // Music Plant's poses, left out elsewhere
 static unsigned race_p2_fx, race_ui_palette;
 
 static unsigned same_racer(void) { return PcfxChoices[0] == PcfxChoices[1]; }
@@ -50,12 +53,15 @@ static void bind_racer(unsigned id)
     player_frames = (const u16 *)(id ? PcfxSecondDirectory() : player_dir);
     player_pieces = player_frames + 2 * (active_layout[3] + 1);
     player_rot_dir = player_pieces + player_frames[2 * active_layout[3] + 1];
+    pose_limit = pose_have[id];
 }
+
+static int pose_in_ram(unsigned address) { return address - (unsigned)level_start < 0x54000; }
 
 static unsigned pose_address(unsigned n)
 {
     for (unsigned i = 0; i < sizeof pose_extents / sizeof *pose_extents; i++) {
-        if (n < pose_extents[i].patterns) return pose_extents[i].address + n*64;
+        if (n < pose_extents[i].patterns) return pose_extents[i].address + n * (i == 5 ? 128 : 64);
         n -= pose_extents[i].patterns;
     }
     return 0;
@@ -63,8 +69,56 @@ static unsigned pose_address(unsigned n)
 
 static COLD void pose_extent(unsigned i, unsigned start, unsigned end)
 {
+    unsigned size = i == 5 ? 128 : 64; // Bytes in RAM, words in KRAM
     pose_extents[i].address = start;
-    pose_extents[i].patterns = start < end ? (end - start) / 64 : 0;
+    pose_extents[i].patterns = start < end ? (end - start) / size : 0;
+}
+
+// Pattern of a racer's bank to its place behind their fixed ones, or -1.
+static int pose_place(unsigned racer, unsigned pattern)
+{
+    unsigned skip = pose_skip >> (16*racer) & 0xffff;
+    if (pattern >= pose_have[racer]) return -1;
+    if (pattern >= pose_core[racer] && skip) {
+        if (pattern < pose_core[racer] + skip) return -1;
+        pattern -= skip;
+    }
+    return (int)(pose_bank[racer] + pattern - RACE_FIXED);
+}
+
+// Every pose and quarter turn has to fit. Share the rest of the memory between
+// both racers: first for the 45 degree turns, then for the finer ones.
+static COLD int share_poses(unsigned index)
+{
+    unsigned racers = 2 - same_racer(), room = 0;
+    pose_skip = 0;
+    for (unsigned i = 0; i < sizeof pose_extents / sizeof *pose_extents; i++) room += pose_extents[i].patterns;
+    for (unsigned id = 0; id < racers; id++) {
+        const unsigned short *ends = race_poses + 4*PcfxChoices[id];
+        pose_core[id] = ends[0];
+        pose_have[id] = ends[1];
+        unsigned skip = index / 3 != 2 ? ends[1] - ends[0] : 0;
+        pose_skip |= skip << (16*id);
+        unsigned need = ends[1] - skip - RACE_FIXED;
+        if (need > room) return 0;
+        room -= need;
+    }
+    for (unsigned set = 2; set < 4; set++) {
+        unsigned need[2] = {0, 0};
+        for (unsigned id = 0; id < racers; id++) need[id] = race_poses[4*PcfxChoices[id] + set] - pose_have[id];
+        if (need[0] + need[1] > room) {
+            unsigned half = room / 2;
+            if (need[0] < half) need[1] = room - need[0];
+            else if (need[1] < half) need[0] = room - need[1];
+            else need[0] = need[1] = half;
+            if (racers == 1) need[0] = room, need[1] = 0;
+        }
+        for (unsigned id = 0; id < racers; id++) {
+            pose_have[id] += need[id];
+            room -= need[id];
+        }
+    }
+    return 1;
 }
 
 static COLD int load_racers(unsigned index)
@@ -76,13 +130,17 @@ static COLD int load_racers(unsigned index)
     pose_extent(2, KRAM_BG0_CG_ADDR + (index < 3 || index == RING_HUNT_ACT ? (cloud_bytes + 1)/2 : 0), KRAM_BG3_CG_ADDR);
     pose_extent(3, KRAM_BG3_CG_ADDR + act_tiles[index].scenery/2, KRAM_VDC1_OVERFLOW_ADDR);
     pose_extent(4, KRAM_VDC1_OVERFLOW_ADDR + overflow*64, KRAM_PAGE0_WORDS);
-    pose_bank[0] = pose_bank[1] = 0;
+    pose_extent(5, (unsigned)level_start + acts[index].bytes, (unsigned)level_start + 0x54000);
     memset(pose_tags, 255, sizeof pose_tags);
     memset(pose_used, 0, sizeof pose_used);
     pose_clock = 2;
     pose_hand = 0;
     resident_act = loaded_character = -1;
-    unsigned next = 0;
+    if (!share_poses(index)) return 0;
+    // CD reads stop short of the poses that stay in RAM.
+    unsigned most = acts[index].bytes / 128;
+    if (most > 2048) most = 2048;
+    pose_bank[0] = pose_bank[1] = 0;
     for (unsigned id = 0; id < 2 - same_racer(); id++) {
         const unsigned *layout = player_table + 13*PcfxChoices[id];
         unsigned sector = BINARY_LBA_PLAYER_BIN + layout[0];
@@ -90,10 +148,9 @@ static COLD int load_racers(unsigned index)
         if (id && layout[2] > 14) return 0; // POSE_BYTES in link.c
         if (!load_bank(sector, dir, dir + layout[2]*2048)) return 0;
         sector += layout[2];
-        unsigned left = race_lengths[PcfxChoices[id]]*16;
-        pose_bank[id] = next;
-        for (unsigned first = 0; left;) {
-            unsigned part = left > 2048 ? 2048 : left;
+        for (unsigned first = 0; first < pose_have[id];) {
+            unsigned part = (pose_have[id] - first + 15) & ~15u;
+            if (part > most) part = most;
             if (!load_bank(sector, level_start, level_start + part*128)) return 0;
             const u16 *source = (const u16 *)level_start;
             unsigned i = 0;
@@ -104,13 +161,16 @@ static COLD int load_racers(unsigned index)
                 i = RACE_FIXED;
             }
             for (; i < part; i++) {
-                unsigned address = pose_address(next++);
-                if (!address) return 0; // The pages are full.
-                upload(address, source + i*64, 128);
+                int place = pose_place(id, first + i);
+                if (place < 0) continue;
+                if (!id) pose_bank[1] = (unsigned)place + 1;
+                unsigned address = pose_address((unsigned)place);
+                if (!address) return 0; // share_poses() has made room.
+                if (pose_in_ram(address)) memcpy((void *)address, source + i*64, 128);
+                else upload(address, source + i*64, 128);
             }
             sector += part/16;
-            left -= part;
-            first = 1;
+            first += part;
         }
     }
     return 1;
@@ -127,8 +187,9 @@ static int race_pattern(unsigned racer, unsigned pattern)
     if (slot >= RACE_CACHE_SLOTS || pose_tags[slot] != tag)
         for (slot = 0; slot < RACE_CACHE_SLOTS && pose_tags[slot] != tag; slot++) {}
     if (slot == RACE_CACHE_SLOTS) {
-        unsigned address = pose_address(pose_bank[racer] + pattern - RACE_FIXED);
-        if (!address) return -1;
+        int place = pose_place(racer, pattern);
+        if (place < 0) return -1;
+        unsigned address = pose_address((unsigned)place);
         // The picture on screen still uses what the last frame asked for.
         unsigned tries = 0;
         do {
@@ -137,11 +198,16 @@ static int race_pattern(unsigned racer, unsigned pattern)
         } while ((u16)(pose_clock - pose_used[pose_hand]) < 2);
         slot = pose_hand;
         pose_tags[slot] = (u16)tag;
-        king_set_kram_read(address, 1);
-        king_kram_stream();
+        const u16 *source = (const u16 *)address;
+        int ram = pose_in_ram(address);
+        if (!ram) {
+            king_set_kram_read(address, 1);
+            king_kram_stream();
+        }
         vdc_set_vram_write(VDC0, (RACE_CACHE + slot)*64);
         vdc_vram_stream(VDC0);
-        for (int i = 0; i < 64; i++) vdc_vram_put(VDC0, king_kram_get());
+        if (ram) for (int i = 0; i < 64; i++) vdc_vram_put(VDC0, source[i]);
+        else for (int i = 0; i < 64; i++) vdc_vram_put(VDC0, king_kram_get());
     }
     *where = (u8)slot;
     pose_used[slot] = (u16)pose_clock;
@@ -181,7 +247,18 @@ static void draw_zone(unsigned zone)
     else menu_rows(5 + 3*zone, RACE_ZONES + (3*zone + (race_level/4 == zone ? race_level%4 : 2))*3, 3);
 }
 
-// Player 1 picks the mode and the zone. Both pick their runner.
+static void draw_racer(unsigned id, int ready)
+{
+    menu_rows(5 + 11*id, RACE_RACERS + (10*(unsigned)ready + 5*id + PcfxChoices[id])*10, 10);
+}
+
+static void menu_music(unsigned song)
+{
+    if (audio_music_song != song) PcfxAudioTrigger(song);
+}
+
+// Player 1 picks the mode and the zone. Both pick their runner: the match goes
+// on once both have confirmed it, or when the time is up.
 static COLD int race_menus(void)
 {
     enum { MODE, RACERS, ZONE, DONE } page = MODE;
@@ -202,21 +279,25 @@ static COLD int race_menus(void)
     if (PcfxChoices[0] == PcfxChoices[1]) PcfxChoices[1] = (PcfxChoices[0] + 2) % 5;
     race_level = 0;
     unsigned last[2] = {~0u, ~0u};
-    int fresh = 1, shown = 0;
+    int fresh = 1, shown = 0, ready[2] = {0, 0};
+    unsigned countdown = 0; // In fields
     while (page != DONE) {
         game_screen_wait_frame();
+        fields++; // The CD driver's clock
         audio_pump();
         if (fresh) {
-            static const u8 heads[] = { RACE_MODE_HEAD, RACE_RACER_HEAD, RACE_ZONE_HEAD };
-            static const u8 feet[] = { RACE_MODE_FOOT, RACE_RACER_FOOT, RACE_ZONE_FOOT };
+            static const u16 heads[] = { RACE_MODE_HEAD, RACE_COUNTDOWN + RACE_SECONDS*5, RACE_ZONE_HEAD };
+            static const u16 feet[] = { RACE_MODE_FOOT, RACE_RACER_FOOT, RACE_ZONE_FOOT };
             fresh = 0;
             menu_rows(0, heads[page], 5);
             menu_rows(26, feet[page], 4);
             if (page != ZONE) menu_blank(15, 1);
             if (page == MODE) draw_mode();
-            if (page == RACERS)
-                for (unsigned id = 0; id < 2; id++)
-                    menu_rows(5 + 11*id, RACE_RACERS + (5*id + PcfxChoices[id])*10, 10);
+            if (page == RACERS) {
+                countdown = RACE_SECONDS*60;
+                for (unsigned id = 0; id < 2; id++) draw_racer(id, ready[id] = 0);
+            }
+            menu_music(page == MODE ? MUS_VS_SELECT_PAK_MODE : MUS_CHARACTER_SELECTION);
             if (page == ZONE)
                 for (unsigned zone = 0; zone < 7; zone++) draw_zone(zone);
         }
@@ -240,6 +321,25 @@ static COLD int race_menus(void)
             tap[id] = keys & ~last[id];
             last[id] = keys;
         }
+        if (page == RACERS) {
+            for (unsigned id = 0; id < 2; id++) {
+                int now = ready[id];
+                if (tap[id] & KEY_B) {
+                    if (!now) continue; // Goes back, below
+                    ready[id] = 0;
+                    tap[id] = 0;
+                    PcfxAudioTrigger(SE_RETURN);
+                } else if (!now && (tap[id] & (KEY_A | KEY_START))) {
+                    ready[id] = 1;
+                    PcfxAudioTrigger(SE_SELECT);
+                } else if (!now && (tap[id] & (KEY_LEFT | KEY_RIGHT))) {
+                    PcfxChoices[id] = (PcfxChoices[id] + (tap[id] & KEY_LEFT ? 4 : 1)) % 5;
+                    PcfxAudioTrigger(SE_MENU_CURSOR_MOVE);
+                } else continue;
+                draw_racer(id, ready[id]);
+            }
+            if (--countdown % 60 == 59) menu_rows(0, RACE_COUNTDOWN + (countdown + 1)/60*5, 5);
+        }
         unsigned any = tap[0] | tap[1], first = tap[0];
         if (any & KEY_B) {
             if (page == MODE) return 0;
@@ -248,22 +348,15 @@ static COLD int race_menus(void)
             PcfxAudioTrigger(SE_RETURN);
             continue;
         }
-        // The second pad may confirm the runners, but not the mode or the zone.
-        if ((page == RACERS ? any : first) & (KEY_A | KEY_START)) {
+        if (page == RACERS ? (ready[0] && ready[1]) || !countdown : !!(first & (KEY_A | KEY_START))) {
+            if (page != RACERS || !countdown) PcfxAudioTrigger(SE_SELECT); // A pick already made its sound.
             page = page == MODE && race_mode ? DONE : page + 1;
             fresh = 1;
-            PcfxAudioTrigger(SE_SELECT);
             continue;
         }
         if (page == MODE && (first & (KEY_UP | KEY_DOWN))) {
             race_mode ^= 1;
             draw_mode();
-            PcfxAudioTrigger(SE_MENU_CURSOR_MOVE);
-        }
-        for (unsigned id = 0; page == RACERS && id < 2; id++) {
-            if (!(tap[id] & (KEY_LEFT | KEY_RIGHT))) continue;
-            PcfxChoices[id] = (PcfxChoices[id] + (tap[id] & KEY_LEFT ? 4 : 1)) % 5;
-            menu_rows(5 + 11*id, RACE_RACERS + (5*id + PcfxChoices[id])*10, 10);
             PcfxAudioTrigger(SE_MENU_CURSOR_MOVE);
         }
         if (page == ZONE && (first & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT))) {
@@ -276,6 +369,7 @@ static COLD int race_menus(void)
             PcfxAudioTrigger(SE_MENU_CURSOR_MOVE);
         }
     }
+    PcfxAudioStop(0); // The loads would keep restarting the music.
     king_disable_microprogram();
     PcfxLinkMode = race_mode ? LINK_RING_HUNT : LINK_ZONE_RACE;
     if (race_mode) race_level = 0;
@@ -381,13 +475,14 @@ static void race_scroll(int id, int x, int y)
     row_base = id * 32;
 }
 
-// A tagged band and the scenery entry that follows it. See raster.S.
-static HBlankBand *race_band(HBlankBand *band, int line, int x, int terrain, int hills, int far_x, int far_y)
+// A tagged band and the scenery entry that follows it, whose first field holds
+// the X scroll of BG0. See raster.S.
+static HBlankBand *race_band(HBlankBand *band, int line, int x, int terrain, int hills_x, int hills, int far_x, int far_y)
 {
     unsigned count = line + RASTER_TOP - 1;
     band[-1].count = count;
     band[0] = (HBlankBand){0x8000 | hills, x & 511, terrain & 511, count};
-    band[1] = (HBlankBand){0, far_x & 511, far_y & 511, RASTER_END};
+    band[1] = (HBlankBand){hills_x & 255, far_x & 511, far_y & 511, RASTER_END};
     return band + 2;
 }
 
@@ -571,7 +666,7 @@ static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
     unsigned zone = race_level / 4;
     int far_x = zone == 6 && !v->zone7_bg ? x >> 4 : zone == 6 ? x >> 3 : zone && !v->bg3_x ? x >> 4 : v->bg3_x;
     int far_y = (zone ? v->bg3_y + (zone == 6 && v->zone7_bg ? 128 : 0) : y >> 8) + shift - origin;
-    if (id) band = race_band(band, VIEW_H, x, sy, hills, far_x, far_y);
+    if (id) band = race_band(band, VIEW_H, x, sy, player.bg0_x, hills, far_x, far_y);
     else {
         f->scroll[0][0] = player.bg0_x & 255;
         f->scroll[0][1] = hills;
@@ -579,7 +674,7 @@ static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
         f->scroll[1][1] = f->scroll[2][1] = sy & 511;
         *band++ = (HBlankBand){0, far_x & 511, far_y & 511, RASTER_END};
     }
-    if (wrap < origin + VIEW_H) band = race_band(band, wrap, x, sy - 256, hills, far_x, far_y);
+    if (wrap < origin + VIEW_H) band = race_band(band, wrap, x, sy - 256, player.bg0_x, hills, far_x, far_y);
 
     view_first = origin;
     view_end = origin + VIEW_H;
