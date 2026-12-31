@@ -97,7 +97,7 @@ extern void CreateAmyAttackHeartEffect(u16 kind)
 {
     u8 i;
 
-    if (IS_MULTI_PLAYER) {
+    if (!SHOW_PLAYER_EFFECTS) {
         return;
     }
 

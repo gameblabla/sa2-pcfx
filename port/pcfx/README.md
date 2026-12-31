@@ -42,6 +42,12 @@ once per player, see `src/platform/pcfx/link.c`; `src/race.h` draws it.
 `EXTRA_CFLAGS=-DPCFX_TEST_SWAP_PADS` to play the matches from pad 2, or
 `-DPCFX_TEST_ONE_PAD` to let pad 1 play for both.
 
+Every multiplayer screen fades through black (`race_dark`). The menus keep one
+song, `MUS_VS_SELECT_PAK_MODE`. A CD plays one track at a time, so `m4a.c`
+starts the stage music again after a fanfare such as the ring bonus. SA2 shows
+trails and attack effects in single-player only; the PC-FX shows them in both
+views, but a view drops the rival's trail for half a second after a late picture.
+
 Two runners share the pose memory of one. `tools/pack.py` sorts each bank by
 need, and `share_poses()` in `src/race.h` loads as much of both as fits: always
 every pose at 45 degree steps, and as many of the story's 22.5 degree ones as
@@ -50,6 +56,7 @@ the act and the pair leave room for.
 Test discs take `EXTRA_CFLAGS`. `-DPCFX_TEST_LEVEL=n` boots into level ID n,
 `-DPCFX_TEST_RACE=n -DPCFX_TEST_RACERS=m` into a match there (-1: ring hunt)
 between characters m/5 and m%5, `-DPCFX_TEST_WARP=x,y` moves player 1 there,
+`-DPCFX_TEST_EFFECTS` gives both trails and plays a lap bonus at field 900,
 `-DPCFX_TEST_SCENE` opens the scene picked by the buttons held at field 300
 (see `PcfxStartScene`), `-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, and `-DPCFX_TEST_STATS` counts
 dropped sprites by cause in `sprite_drops`. Remove build/main.o when the flags

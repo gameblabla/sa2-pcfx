@@ -178,7 +178,7 @@ void Task_StageMusicManager(void)
                 m4aSongNumStart(gLevelSongs[gCurrentLevel]);
                 MusManager_UpdateBgmParams();
 #elif (GAME == GAME_SA2)
-                m4aSongNumStartOrContinue(gLevelSongs[gCurrentLevel + (gMusicManagerState.unk1 & 0x0F)]);
+                m4aSongNumStartOrContinue(STAGE_SONG(gCurrentLevel + (gMusicManagerState.unk1 & 0x0F)));
                 if (gMusicManagerState.unk5 != 0) {
                     SET_UNK5(0)
                     MusManager_UpdateBgmParams();

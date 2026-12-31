@@ -1,10 +1,12 @@
 #include <assert.h>
 #include "global.h"
 #include "lib/m4a/m4a.h"
+#include "constants/sa2/songs.h"
 
 static unsigned started, stopped, playing;
 int PcfxAudioPlaying(unsigned song) { return playing == song; }
-void PcfxAudioTrigger(unsigned song) { started = song; }
+static int cd; // A triggered song plays at once, as on the disc
+void PcfxAudioTrigger(unsigned song) { started = song; if (cd) playing = song; }
 void PcfxAudioStop(unsigned song) { stopped = song; }
 
 int main(void)
@@ -56,6 +58,21 @@ int main(void)
     playing = started = 0;
     m4aSongNumStartOrContinue(114);
     assert(started == 114);
+    // The ring bonus takes the CD from the stage music, which then returns.
+    extern unsigned PcfxRunner;
+    cd = 1;
+    m4aSongNumStart(MUS_VS_2);
+    PcfxRunner = 1;
+    m4aSongNumStart(MUS_FANFARE);
+    assert(playing == MUS_FANFARE);
+    m4aSongNumStop(MUS_VS_2); // Player 2's console leaves the shared music alone.
+    PcfxRunner = 0;
+    m4aSoundMain();
+    assert(playing == MUS_FANFARE);
+    playing = 0;
+    m4aSoundMain();
+    assert(playing == MUS_VS_2 && gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK);
+    cd = 0;
     m4aMPlayAllStop();
     assert(!stopped);
     m4aSoundInit();

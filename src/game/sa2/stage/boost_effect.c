@@ -184,7 +184,7 @@ void CreateBoostEffectTasks(void)
     Sprite *s;
     u8 i;
 
-    if (IS_SINGLE_PLAYER && !gBoostEffectTasksCreated && !IS_BOSS_STAGE(gCurrentLevel)) {
+    if (SHOW_PLAYER_EFFECTS && !gBoostEffectTasksCreated && !IS_BOSS_STAGE(gCurrentLevel)) {
         gBoostEffectTasksCreated = TRUE;
 
         for (i = 0; i < ARRAY_COUNT(gUnknown_080D5674); i++) {
@@ -255,6 +255,11 @@ void Task_80159C8(void)
 
             transform->rotation = actions->plState.unkC;
             s->frameFlags |= SPRITE_FLAG(18, 1);
+#if PLATFORM_PCFX
+            // The body of a linked player leaves its tiles to the link object.
+            // With that flag the trail would never load its own pose.
+            s->frameFlags &= ~SPRITE_FLAG_MASK_19;
+#endif
 
             GetPreviousPlayerPos(&actions->pos, r8);
             s->x = I(actions->pos.x) - gCamera.x;

@@ -2766,7 +2766,7 @@ void SA2_LABEL(sub_8022D6C)(Player *p)
                 if (!(p->moveState & MOVESTATE_20000)) {
                     p->moveState |= MOVESTATE_20000;
 
-                    if (IS_SINGLE_PLAYER) {
+                    if (SHOW_PLAYER_EFFECTS) {
                         CreateRunOnWaterEffect();
                     }
                 }
@@ -4302,7 +4302,7 @@ void sub_8023748(Player *p)
 
         // TODO: This could be a macro: IS_ACTICE_SONG(id)
         if (gMPlayTable[0].info->songHeader == gSongTable[MUS_INVINCIBILITY].header) {
-            m4aSongNumStartOrContinue(gLevelSongs[gCurrentLevel]);
+            m4aSongNumStartOrContinue(STAGE_SONG(gCurrentLevel));
         }
     }
 
@@ -4421,7 +4421,7 @@ void Player_HandleWater(Player *p)
         }
 #else
         if (gMPlayTable[0].info->songHeader == gSongTable[MUS_DROWNING].header && p->playerID == PLAYER_1) {
-            m4aSongNumStartOrContinue(gLevelSongs[gCurrentLevel]);
+            m4aSongNumStartOrContinue(STAGE_SONG(gCurrentLevel));
         }
 #endif
     }
@@ -4985,10 +4985,10 @@ void Task_PlayerMain(void)
 #elif (GAME == GAME_SA2)
         // TODO: macro IS_SONG_PLAYING(...)
         if (gMPlayTable[0].info->songHeader == gSongTable[MUS_DROWNING].header) {
-            m4aSongNumStartOrContinue(gLevelSongs[gCurrentLevel]);
+            m4aSongNumStartOrContinue(STAGE_SONG(gCurrentLevel));
         }
         if (gMPlayTable[0].info->songHeader == gSongTable[MUS_INVINCIBILITY].header) {
-            m4aSongNumStartOrContinue(gLevelSongs[gCurrentLevel]);
+            m4aSongNumStartOrContinue(STAGE_SONG(gCurrentLevel));
         }
 
         m4aSongNumStop(MUS_DROWNING);
@@ -7472,7 +7472,7 @@ void Player_DoGrinding(Player *p)
             return;
         }
 #ifndef COLLECT_RINGS_ROM
-        if (IS_SINGLE_PLAYER) {
+        if (SHOW_PLAYER_EFFECTS) {
             CreateGrindEffect2();
         }
 #endif
@@ -8439,7 +8439,7 @@ void Player_WindupDefaultTrick(Player *p)
 
         PLAYERFN_SET(Player_DefaultTrick);
 
-        if (IS_SINGLE_PLAYER) {
+        if (SHOW_PLAYER_EFFECTS) {
             if (dir == TRICK_DIR_FORWARD && character == CHARACTER_SONIC) {
                 sub_8028640(I(p->qWorldX), I(p->qWorldY), 0);
             }
@@ -9695,7 +9695,7 @@ void ContinueLevelSongAfterDrowning(Player *p)
 
     if (gMPlayTable[0].info->songHeader == gSongTable[MUS_DROWNING].header) {
         if (p->playerID == 0) {
-            m4aSongNumStartOrContinue(gLevelSongs[gCurrentLevel]);
+            m4aSongNumStartOrContinue(STAGE_SONG(gCurrentLevel));
         }
     }
 }

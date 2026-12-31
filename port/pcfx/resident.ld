@@ -8,7 +8,7 @@ SECTIONS {
     *(EXCLUDE_FILE(*core.o) .bss.*)
     *core.o(.bss.shared*)
     *core.o(.bss._mus_* .bss._se_* .bss._voice_* .bss._dummy_song_header .bss._unused*)
-    *core.o(.bss._gMPlay* .bss._gSoundInfo .bss._gCgbChans .bss._pcfxBgm)
+    *core.o(.bss._gMPlay* .bss._gSoundInfo .bss._gCgbChans .bss._pcfxBgm .bss._pcfxJingle)
     *core.o(.bss._gFlash* .bss._gFlashMaxTime .bss._EraseFlash* .bss._ProgramFlash* .bss._PollFlash* .bss._WaitForFlash*)
     *core.o(.bss._gLoadedSaveGame .bss._gLastWrittenSaveGame .bss._gSaveSectorDataBuffer)
     *core.o(.bss._REG_BASE .bss._PLTT .bss._VRAM .bss._OAM .bss._DMAList .bss._gIntr*)

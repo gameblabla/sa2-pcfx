@@ -59,7 +59,7 @@ def in_menu(word, ram, views, image):
 def choosing(word, ram, views, image):
     # Player 1 is ready, but player 2 has until the time is up.
     in_menu(word, ram, views, image)
-    assert ram[addresses['_gGameMode']] != 3 and word('_audio_music_song') == 3
+    assert ram[addresses['_gGameMode']] != 3 and word('_audio_music_song') == 66
 
 
 def modes(word, ram, views, image):

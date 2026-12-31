@@ -121,6 +121,9 @@ int PcfxLinkStart(unsigned level)
     }
     gMultiplayerPseudoRandom = gFrameCount;
     PcfxMatchOver = 0;
+    // The last match may have ended in the middle of a darkness or mosaic attack.
+    gBldRegs.bldCnt = gBldRegs.bldAlpha = gBldRegs.bldY = 0;
+    gMosaicReg = 0;
     memset(cable, 0, sizeof cable);
     memset(sent, 0, sizeof sent);
     memset(SECOND, 0, offsetof(SecondConsole, poses));
@@ -154,6 +157,7 @@ void PcfxLinkExec(unsigned id)
     if (!id) {
         memcpy(cable, sent, sizeof cable);
         gFrameCount++; // The match clock
+        m4aSoundMain(); // Tells SA2 which songs are over
     }
     gMultiSioRecv[0] = cable[0];
     gMultiSioRecv[1] = cable[1];

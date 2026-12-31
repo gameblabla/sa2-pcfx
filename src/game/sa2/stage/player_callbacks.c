@@ -100,7 +100,7 @@ Task *CreateSonicAmySkidAttackEffect(s32 x, s32 y, u16 p2)
     Task *t;
     Sprite *s;
 
-    if (IS_MULTI_PLAYER) {
+    if (!SHOW_PLAYER_EFFECTS) {
         return NULL;
     }
 
@@ -139,7 +139,7 @@ Task *CreateSonicAmySkidAttackEffect(s32 x, s32 y, u16 p2)
 // For Sonic's Down-Trick "Bound"
 Task *CreateSonicBoundEffect(s32 x, s32 y)
 {
-    if (IS_MULTI_PLAYER) {
+    if (!SHOW_PLAYER_EFFECTS) {
         return NULL;
     } else {
         Task *t = TaskCreate(Task_SonicBoundMotionFrames, sizeof(TrickBound), 0x4001, 0, TaskDestructor_SonicBoundMotionFrames);
@@ -812,7 +812,7 @@ Task *CreateTailsTailSwipeEffect(s32 x, s32 y)
 {
     Task *result;
 
-    if (IS_MULTI_PLAYER) {
+    if (!SHOW_PLAYER_EFFECTS) {
         result = NULL;
     } else {
         Task *t;
@@ -1014,7 +1014,7 @@ Task *CreateKnucklesFireEffect(s32 x, s32 y, u16 p2)
 {
     Task *result;
 
-    if (IS_MULTI_PLAYER) {
+    if (!SHOW_PLAYER_EFFECTS) {
         result = NULL;
     } else {
         MultiplayerSpriteTask *ts;

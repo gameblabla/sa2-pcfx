@@ -17,7 +17,8 @@ HOT := src/platform/pcfx/link.c src/sprite.c src/core.c src/task.c src/backgroun
 	src/game/sa2/stage/stage_ui.c src/game/sa2/stage/backgrounds/%
 COLD := src/game/sa2/ui/% src/game/sa2/cutscenes/% src/game/sa2/multiplayer/% src/game/shared/multiplayer/% \
 	src/game/shared/collect_rings/% src/game/sa2/options_screen.c src/game/sa2/title_screen.c src/game/sa2/sound_test.c \
-	src/game/sa2/save.c src/lib/% src/multi_% src/sio32_% src/game/shared/stage/mp_% src/game/shared/stage/pause_menu.c
+	src/game/sa2/save.c src/lib/% src/multi_% src/sio32_% src/game/shared/stage/mp_% src/game/shared/stage/pause_menu.c \
+	src/game/shared/stage/stage.c src/game/sa2/special_stage/ui.c
 .PHONY: core
 core: $(OBJ_DIR)/core.o
 $(OBJ_DIR)/core.o: $(C_OBJS)

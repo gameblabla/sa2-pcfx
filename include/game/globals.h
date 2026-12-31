@@ -50,6 +50,14 @@
 
 #define IS_MULTI_PLAYER (!(IS_SINGLE_PLAYER))
 
+// Linked GBAs leave out the runners' trails and attack effects. The split
+// screen of the PC-FX shows them.
+#if PLATFORM_PCFX
+#define SHOW_PLAYER_EFFECTS TRUE
+#else
+#define SHOW_PLAYER_EFFECTS IS_SINGLE_PLAYER
+#endif
+
 #define STAGE_FLAG__CLEAR              0x0000
 #define STAGE_FLAG__ACT_START          0x0001 // Turns timer off, likely other effects?
 #define STAGE_FLAG__2                  0x0002

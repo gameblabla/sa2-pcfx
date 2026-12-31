@@ -17,6 +17,7 @@ static unsigned cloud_bytes, panel_bytes;
 static const u16 *panel;
 unsigned PcfxIntroFrame;
 static int stage_brightness, stage_blackout, fade_ready;
+static unsigned race_dark; // Black over the two-player screens, 0 to 16
 static unsigned screen_fade_shown; // Last fade written to the palettes
 static StageView player;
 int PcfxLocal;
@@ -483,7 +484,7 @@ static void stage_background(unsigned frame)
         }
         palette_busy = 1;
         for (unsigned i = 0; i < 256; i++)
-            tetsu_set_palette(i, blend_yuv(0x0088, colors[i], brightness));
+            tetsu_set_palette(i, stage_faded(blend_yuv(0x0088, colors[i], brightness)));
         palette_busy = 0;
     }
     stage_brightness = brightness;
@@ -500,8 +501,8 @@ static void screen_fade(const u16 *base, int locked)
     unsigned effect = (control >> 6) & 3;
     y &= 31;
     unsigned key = 0;
-    if (PcfxLocal) locked = 1; // One player's effect must not fade both views.
-    if (!locked && effect >= 2 && (control & 0x3f) == 0x3f && y)
+    if (PcfxLocal) key = race_dark; // One player's effect must not fade both views.
+    else if (!locked && effect >= 2 && (control & 0x3f) == 0x3f && y)
         key = (y > 16 ? 16 : y) | (effect == 2 ? 32 : 0);
     key |= base ? 0 : 64;
     if (key == screen_fade_shown) return;

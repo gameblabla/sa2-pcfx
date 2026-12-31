@@ -42,7 +42,9 @@ static struct { unsigned address, patterns; } pose_extents[6];
 static unsigned pose_bank[2]; // First pattern of each racer past the fixed ones
 static unsigned pose_have[2]; // How much of the racer's bank is in memory
 static unsigned pose_core[2], pose_skip; // Music Plant's poses, left out elsewhere
-static unsigned race_p2_fx, race_ui_palette;
+// The life icons use the runners' own colors, which are in palettes 0 and
+// BOOST_PALETTE. That leaves the four palettes of the others to a match.
+enum { RACE_P2_FX = 3, RACE_UI_PALETTE, RACE_TRAIL_PALETTE };
 
 static unsigned same_racer(void) { return PcfxChoices[0] == PcfxChoices[1]; }
 
@@ -234,6 +236,7 @@ static unsigned race_pad(unsigned id)
     return pad >> 28 == CONTRLR_TYPE_FXPAD ? translate_pad(pad) : 0;
 }
 
+extern void m4aSoundMain(void);
 static unsigned race_level, race_mode;
 
 static void draw_mode(void)
@@ -252,9 +255,26 @@ static void draw_racer(unsigned id, int ready)
     menu_rows(5 + 11*id, RACE_RACERS + (10*(unsigned)ready + 5*id + PcfxChoices[id])*10, 10);
 }
 
-static void menu_music(unsigned song)
+// One more field on the way to a black screen (16) or back to the picture (0).
+static COLD void race_fade_step(const u16 *base, unsigned dark, unsigned step)
 {
-    if (audio_music_song != song) PcfxAudioTrigger(song);
+    if (race_dark < dark) race_dark = race_dark + step > dark ? dark : race_dark + step;
+    else race_dark = race_dark < dark + step ? dark : race_dark - step;
+    screen_fade(base, 1);
+    game_screen_wait_frame();
+    fade_commit();
+}
+
+static COLD void race_fade_field(const u16 *base, unsigned dark, unsigned step)
+{
+    race_fade_step(base, dark, step);
+    fields++; // The CD driver's clock
+    audio_pump();
+}
+
+static COLD void race_fade_out(const u16 *base, unsigned step)
+{
+    while (race_dark < 16) race_fade_field(base, 16, step);
 }
 
 // Player 1 picks the mode and the zone. Both pick their runner: the match goes
@@ -269,7 +289,9 @@ static COLD int race_menus(void)
     }
     const u16 *pal = (const u16 *)level_start;
     const u8 *tiles = (const u8 *)(menu_map() + RACE_ROWS*32);
-    tetsu_set_palette_n(0, pal, 256);
+    race_dark = 16;
+    screen_fade_shown = ~0u;
+    race_fade_field(pal, 16, 0);
     king_set_bg_size(KING_BG1, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
     king_set_bg_mode(0, KING_BGMODE_BAT | KING_BGMODE_256_PAL, 0, 0);
     // The tiles go behind the sound bank. The next act loads over them. The
@@ -281,11 +303,10 @@ static COLD int race_menus(void)
     unsigned last[2] = {~0u, ~0u};
     int fresh = 1, shown = 0, ready[2] = {0, 0};
     unsigned countdown = 0; // In fields
+    PcfxAudioTrigger(MUS_VS_SELECT_PAK_MODE);
     while (page != DONE) {
-        game_screen_wait_frame();
-        fields++; // The CD driver's clock
-        audio_pump();
         if (fresh) {
+            race_fade_out(pal, 2);
             static const u16 heads[] = { RACE_MODE_HEAD, RACE_COUNTDOWN + RACE_SECONDS*5, RACE_ZONE_HEAD };
             static const u16 feet[] = { RACE_MODE_FOOT, RACE_RACER_FOOT, RACE_ZONE_FOOT };
             fresh = 0;
@@ -297,7 +318,6 @@ static COLD int race_menus(void)
                 countdown = RACE_SECONDS*60;
                 for (unsigned id = 0; id < 2; id++) draw_racer(id, ready[id] = 0);
             }
-            menu_music(page == MODE ? MUS_VS_SELECT_PAK_MODE : MUS_CHARACTER_SELECTION);
             if (page == ZONE)
                 for (unsigned zone = 0; zone < 7; zone++) draw_zone(zone);
         }
@@ -315,6 +335,7 @@ static COLD int race_menus(void)
             king_enable_microprogram();
             shown = 1;
         }
+        race_fade_field(pal, 0, 2);
         unsigned tap[2];
         for (unsigned id = 0; id < 2; id++) {
             unsigned keys = race_pad(RACE_PAD(id)); // A test swaps the pads for the match only.
@@ -342,7 +363,11 @@ static COLD int race_menus(void)
         }
         unsigned any = tap[0] | tap[1], first = tap[0];
         if (any & KEY_B) {
-            if (page == MODE) return 0;
+            if (page == MODE) {
+                PcfxAudioTrigger(SE_RETURN);
+                race_fade_out(pal, 1);
+                return 0;
+            }
             page--;
             fresh = 1;
             PcfxAudioTrigger(SE_RETURN);
@@ -369,6 +394,7 @@ static COLD int race_menus(void)
             PcfxAudioTrigger(SE_MENU_CURSOR_MOVE);
         }
     }
+    race_fade_out(pal, 1);
     PcfxAudioStop(0); // The loads would keep restarting the music.
     king_disable_microprogram();
     PcfxLinkMode = race_mode ? LINK_RING_HUNT : LINK_ZONE_RACE;
@@ -387,17 +413,12 @@ static unsigned race_last_keys, race_time;
 static COLD void race_colors(void)
 {
     for (unsigned i = 16; i < sizeof actor_colors / 2; i++) set_sprite_color(i, actor_colors[i]);
-    // Icons and shared effects use palettes 3 to 6. At least two are free.
-    static const u8 icon_palette[] = { 0, 5, 3, 4, 6 };
-    unsigned spare[2], n = 0;
-    for (unsigned p = 3; p <= 6 && n < 2; p++)
-        if (p != icon_palette[PcfxChoices[0]] && p != icon_palette[PcfxChoices[1]]) spare[n++] = p;
-    race_p2_fx = spare[0];
-    race_ui_palette = spare[1];
     const u16 *art = (const u16 *)(level_start + RACE_ART);
     for (unsigned i = 0; i < 16; i++) {
-        set_sprite_color(race_p2_fx*16 + i, player_fx_colors[PcfxChoices[1]*16 + i]);
-        set_sprite_color(race_ui_palette*16 + i, art[i]);
+        set_sprite_color(RACE_P2_FX*16 + i, player_fx_colors[PcfxChoices[1]*16 + i]);
+        set_sprite_color(RACE_UI_PALETTE*16 + i, art[i]);
+        for (unsigned id = 0; id < 2; id++)
+            set_sprite_color((RACE_TRAIL_PALETTE + id)*16 + i, player_boost_colors[PcfxChoices[id]*16 + i]);
     }
 }
 
@@ -414,11 +435,26 @@ static COLD int load_race_art(void)
 
 static u8 veil_shown[2];
 
+// A piece of a runner's art, resolved to a frame of their bank.
+typedef struct {
+    int x, y; // Its bottom center, in the world
+    u16 frame, attr;
+    u8 racer, fx, fy, h;
+} RacePose;
+
+// What a runner leaves behind: afterimages and attack effects. SA2 creates
+// them on their own console only. The other view shows them as well.
+static RacePose race_fx[2][8];
+static unsigned race_fx_count[2];
+// After a late picture, ticks for which a view leaves out the rival's afterimages
+static unsigned race_busy;
+
 static COLD void race_start(void)
 {
     arena_forget();
     lanes[0].x = lanes[1].x = -2 * COLS; // Nothing is drawn yet
     race_paused = race_over = race_frozen = race_cheer = 0;
+    race_fx_count[0] = race_fx_count[1] = 0;
     race_time = 0;
     race_last_keys = ~0u;
     veil_shown[0] = veil_shown[1] = 0;
@@ -435,6 +471,10 @@ static COLD void race_begin(void)
 {
     if (!PcfxLinkStart(race_level) || errors) return;
     race_start();
+    // Nothing is on screen yet. Start from black.
+    race_dark = 16;
+    screen_fade_shown = ~0u;
+    race_fade_field(colors, 16, 0);
 }
 
 // Each player owns 32 rows of both 64x64 KING maps and uses them as a ring.
@@ -486,8 +526,34 @@ static HBlankBand *race_band(HBlankBand *band, int line, int x, int terrain, int
     return band + 2;
 }
 
+static void race_draw(const RacePose *p, int ax, int ay)
+{
+    bind_racer(p->racer);
+    for (unsigned j = player_frames[2*p->frame+1]; j < player_frames[2*p->frame+3]; j += 2) {
+        unsigned xy = player_pieces[j+1], raw = player_pieces[j];
+        int dx = (int)(xy & 255) - 128, dy = (int)(xy >> 8) - 128;
+        if (p->fx) dx = -dx - 16;
+        if (p->fy) dy = -dy - 16 - p->h;
+        int x = ax + dx, y = ay + dy;
+        if (x <= -16 || x >= WIDTH || y <= view_first - 16 || y >= view_end) continue;
+        int pattern = race_pattern(p->racer, raw & 0x1fffu);
+        if (pattern < 0 || !sprite_queue(VDC0, x, y, (unsigned)pattern,
+                p->attr | ((p->fx ^ (raw >> 13)) & 1u) << 11 | ((p->fy ^ (raw >> 14)) & 1u) << 15))
+            DROP(DROP_PLAYER);
+    }
+}
+
+// The way from b to a. The arena joins up with itself on every side.
+static int race_distance(int a, int b, int size)
+{
+    int d = a - b;
+    if (PcfxLinkMode != LINK_RING_HUNT) return d;
+    return d > size/2 ? d - size : d < -size/2 ? d + size : d;
+}
+enum { ARENA_W = 1440, ARENA_H = 864 };
+
 // One runner, companion or effect frame that the engine displayed.
-static void race_art(const StageView *view, unsigned id, const u16 *entry, unsigned key, unsigned other_tile)
+static void race_art(const StageView *view, unsigned id, const u16 *entry, unsigned key, unsigned other_tile, int left_x, int top_y)
 {
     unsigned tile = entry[4] & 1023, racer = id;
     int body = !tile || tile == other_tile;
@@ -538,46 +604,34 @@ static void race_art(const StageView *view, unsigned id, const u16 *entry, unsig
     } else if (entry[2] & 1u) fx = fy = 0;
     unsigned oam_pal = entry[4] >> 12;
     unsigned pal = cheese ? cheese_palette[0]
-        : !body && (oam_pal == 4u || oam_pal == 5u) ? (racer ? race_p2_fx : PLAYER_FX_PALETTE)
+        : !body && oam_pal == 1u ? RACE_TRAIL_PALETTE + racer
+        : !body && (oam_pal == 4u || oam_pal == 5u) ? (racer ? RACE_P2_FX : PLAYER_FX_PALETTE)
         : racer ? BOOST_PALETTE : 0;
     unsigned attr = pal | terrain_priority(entry);
     int ax = (short)entry[0] + w/2, ay = (short)entry[1] + object_top + h;
-    for (unsigned j = player_frames[2*frame+1]; j < player_frames[2*frame+3]; j += 2) {
-        unsigned xy = player_pieces[j+1], raw = player_pieces[j];
-        int dx = (int)(xy & 255) - 128, dy = (int)(xy >> 8) - 128;
-        if (fx) dx = -dx - 16;
-        if (fy) dy = -dy - 16 - (cheese ? 0 : h);
-        int x = ax + dx, y = ay + dy;
-        if (x <= -16 || x >= WIDTH || y <= view_first - 16 || y >= view_end) continue;
-        int pattern = race_pattern(racer, raw & 0x1fffu);
-        if (pattern < 0 || !sprite_queue(VDC0, x, y, (unsigned)pattern,
-                attr | ((fx ^ (raw >> 13)) & 1u) << 11 | ((fy ^ (raw >> 14)) & 1u) << 15))
-            DROP(DROP_PLAYER);
-    }
+    RacePose pose = { ax + left_x, ay - view_first + top_y, (u16)frame, (u16)attr,
+                      (u8)racer, (u8)fx, (u8)fy, (u8)(cheese ? 0 : h) };
+    race_draw(&pose, ax, ay);
+    if (!body && !cheese && racer == id && (oam_pal == 1u || oam_pal == 4u || oam_pal == 5u)
+        && race_fx_count[id] < sizeof race_fx[0] / sizeof race_fx[0][0])
+        race_fx[id][race_fx_count[id]++] = pose;
 }
 
 static void race_plate(int origin, unsigned plate, int y)
 {
     for (int i = 0; i < 3; i++)
-        sprite_queue(VDC0, 80 + 32*i, origin + y, RACE_ART_BASE + plate + i*2, 0x100 | race_ui_palette);
+        sprite_queue(VDC0, 80 + 32*i, origin + y, RACE_ART_BASE + plate + i*2, 0x100 | RACE_UI_PALETTE);
 }
 
 static void race_cursor(unsigned id, int x, int y, unsigned art, unsigned flip)
 {
-    sprite_queue(VDC0, x, y, RACE_ART_BASE + CURSOR_ART + id*4 + art, race_ui_palette | flip);
+    sprite_queue(VDC0, x, y, RACE_ART_BASE + CURSOR_ART + id*4 + art, RACE_UI_PALETTE | flip);
 }
 
 // Points at the rival, or marks them when they are in view.
 static void race_cursors(unsigned id, const LinkView *v, int x, int y, int origin)
 {
-    int dx = v->other_x - v->x, dy = v->other_y - v->y;
-    if (PcfxLinkMode == LINK_RING_HUNT) {
-        // The arena joins up with itself on every side.
-        if (dx > 720) dx -= 1440;
-        if (dx < -720) dx += 1440;
-        if (dy > 432) dy -= 864;
-        if (dy < -432) dy += 864;
-    }
+    int dx = race_distance(v->other_x, v->x, ARENA_W), dy = race_distance(v->other_y, v->y, ARENA_H);
     int ox = v->x + dx - x, oy = v->y + dy - y;
     if (ox >= 8 && ox < WIDTH - 8 && oy >= 0 && oy < VIEW_H) {
         int my = oy - 42;
@@ -634,7 +688,7 @@ static void race_veil(unsigned id, unsigned level)
 
 static void race_standing(void)
 {
-    static const u8 icon[] = { 15, 18, 16, 17, 19 }, palette[] = { 0, 5, 3, 4, 6 };
+    static const u8 icon[] = { 15, 18, 16, 17, 19 };
     // In front of the line. The leader is on top.
     unsigned hunt = PcfxLinkMode == LINK_RING_HUNT;
     int at[2];
@@ -645,8 +699,8 @@ static void race_standing(void)
     }
     unsigned leader = at[1] > at[0];
     for (unsigned i = 0; i < 2; i++) {
-        unsigned id = leader ^ i, ch = PcfxChoices[id];
-        sprite_queue(VDC1, at[id], VIEW_H - 8, VDC1_SHARED_BASE + icon[ch], 0x80 | (id && !ch ? BOOST_PALETTE : palette[ch]));
+        unsigned id = leader ^ i;
+        sprite_queue(VDC1, at[id], VIEW_H - 8, VDC1_SHARED_BASE + icon[PcfxChoices[id]], 0x80 | (id ? BOOST_PALETTE : 0));
     }
 }
 
@@ -694,11 +748,17 @@ static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
 
     oam_scan(&player, 0, object_top);
     sprite_front = sprite_count[VDC0];
+    race_fx_count[id] = 0;
     // The local runner first, so that it wins overlaps.
     for (unsigned pass = 0; pass < 2; pass++)
         for (unsigned i = 0; i < oam_count; i++)
             if (!(oam_list[i].entry[4] & 1023) == !pass)
-                race_art(&player, id, oam_list[i].entry, oam_list[i].key, v->other_tile);
+                race_art(&player, id, oam_list[i].entry, oam_list[i].key, v->other_tile, x, y);
+    for (unsigned i = 0; i < race_fx_count[id ^ 1]; i++) {
+        const RacePose *p = &race_fx[id ^ 1][i];
+        if (race_busy && (p->attr & 15) >= RACE_TRAIL_PALETTE && (p->attr & 15) < RACE_TRAIL_PALETTE + 2) continue;
+        race_draw(p, v->x + race_distance(p->x, v->x, ARENA_W) - x, origin + v->y + race_distance(p->y, v->y, ARENA_H) - y);
+    }
     rings_due = 1;
     draw_object_list(&player);
     clip_sat(VDC0, first[0], 0, 0, x, y - origin);
@@ -732,10 +792,16 @@ static void race_frame(void)
     }
 #endif
     if (race_frozen) {
-        game_screen_wait_frame();
-        if (tap & KEY_SELECT) title_request = 3;
-        else if (tap & KEY_START) {
-            if (race_over) race_begin();
+        race_fade_step(colors, 0, 1);
+        m4aSoundMain();
+        if (tap & KEY_SELECT) {
+            race_fade_out(colors, 1);
+            title_request = 3;
+        } else if (tap & KEY_START) {
+            if (race_over) {
+                race_fade_out(colors, 1);
+                race_begin();
+            }
             else race_paused = race_frozen = 0;
         }
         return;
@@ -744,6 +810,11 @@ static void race_frame(void)
     if (PcfxMatchOver == 3) race_over = 1;
     else if (tap & KEY_START) race_paused = 1;
     race_frozen = race_over || race_paused;
+
+    static unsigned last_field;
+    if (raster_fields - last_field > 1) race_busy = 30;
+    else if (race_busy) race_busy--;
+    last_field = raster_fields;
 
     pose_clock++;
     RasterFrame *f = 0;
@@ -760,6 +831,13 @@ static void race_frame(void)
             event[1] = effects[fields / 300 - 1];
             event[2] = 1;
         }
+#endif
+#ifdef PCFX_TEST_EFFECTS
+        // Both runners leave a trail, and player 2 earns a lap bonus.
+        extern int gPlayer[];
+        extern void m4aSongNumStart(u16);
+        gPlayer[8] |= 0x02000000; // MOVESTATE_BOOST_EFFECT_ON
+        if (id && fields == 900) m4aSongNumStart(MUS_FANFARE);
 #endif
 #ifdef PCFX_TEST_WARP
         if (fields == 300 && !id) {
@@ -804,5 +882,7 @@ static void race_frame(void)
     sprite_commit_sat(VDC1);
     arena_end = VDC_MAX_PATTERNS;
     raster_pending = 1;
+    if (race_dark) race_dark--;
     wait_pcfx_field();
+    fade_commit();
 }
