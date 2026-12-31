@@ -102,6 +102,8 @@ static int load_objects(unsigned index)
     // VDC1/KRAM re-upload completely when transitioning between them.
     if (resident_actors_sector == (int)actors[index].sector) {
         boss_flash_pal_loaded = -1;
+        // The last act can end in a fade, which leaves its colors dimmed.
+        memset(active_palettes, 255, sizeof active_palettes);
         return 1;
     }
     resident_actors_sector = -1;
@@ -173,7 +175,6 @@ static int active_boss_index(int level)
 
 static void draw_objects(const StageView *view, int camera, int cx, int cy, unsigned arena_base, unsigned arena_room, unsigned fx_used)
 {
-    const u16 *entry = view->oam;
     vram_cache_begin_frame();
     // Share the remainder of this field's double-buffered VDC0 arena between
     // VDC1 spill (bosses/heavy scenes) and VDC0 terrain clipping.
@@ -195,15 +196,15 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
 
     // The GBA sorts by priority, then by display order. VDC1 always wins, but
     // what spills to VDC0 has to pass the player when it belongs in front.
-    int player = 0;
-    while (player < 128 && ((entry[6*player+2] & 3) == 2 || (entry[6*player+4] & 1023))) player++;
-    unsigned player_prio = player < 128 ? terrain_priority(entry + 6*player) : 0;
+    unsigned player = 0;
+    while (player < oam_count && (oam_list[player].entry[4] & 1023)) player++;
+    unsigned player_prio = player < oam_count ? terrain_priority(oam_list[player].entry) : 0;
 
     // Phase 1: resolve all visible sprites, palettes, and pattern uploads.
-    for (int i=0; !camera && i<128; i++, entry+=6) {
+    for (unsigned i=0; !camera && i<oam_count; i++) {
+        const u16 *entry = oam_list[i].entry;
         int x = (short)entry[0] + object_left, y = (short)entry[1] + object_top;
-        if (x>=WIDTH || y>=HEIGHT || (entry[2]&3)==2) continue;
-        unsigned key = view->keys[entry[4]&1023];
+        unsigned key = oam_list[i].key;
         int jump = scene_active && key >= JUMP_FIRST && key <= JUMP_LAST && !((key - JUMP_FIRST) & 63);
         if (jump) {
             unsigned turn = view->matrices[(entry[2] >> 8) & 31] & 255;
@@ -268,7 +269,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             {
                 unsigned before = sprite_count[VDC0], prio = terrain_priority(entry);
                 spill_object(sx, sy, pattern, attr);
-                if (sprite_count[VDC0] != before && player < 128
+                if (sprite_count[VDC0] != before && player < oam_count
                     && (prio < player_prio || (prio == player_prio && i < player)))
                     sprite_raise();
             }

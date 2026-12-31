@@ -132,6 +132,12 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 SA2_LABEL(sub_80
 
             if ((bg->flags & BACKGROUND_FLAG_20) && (bg->scrollX == bg->prevScrollX) && bg->scrollY == bg->prevScrollY)
                 continue;
+#if PLATFORM_PCFX
+            // KING draws every plane from its own maps. Nothing reads the GBA
+            // screen blocks, and this branch does nothing but fill them.
+            if (!(bg->flags & BACKGROUND_FLAG_20))
+                continue;
+#endif
         }
         // NOTE: register r4 = sp00
         sp00 = bg->xTiles;
@@ -400,7 +406,12 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 SA2_LABEL(sub_80
             gBgScrollRegs[bgId][1] = bg->scrollY & 0x7;
 
             // If a new line of tiles has to be loaded on either axis...
+#if PLATFORM_PCFX
+            // KING's maps already hold it.
+            if (FALSE) {
+#else
             if ((bg->prevScrollX >> 3 != bg->scrollX >> 3) || (bg->prevScrollY >> 3 != bg->scrollY >> 3)) {
+#endif
                 if (!(bg->flags & BACKGROUND_FLAG_IS_LEVEL_MAP)) {
                     // _08003072
                     // TODO: Something'S wrong with the types here (r2 should be s16?)

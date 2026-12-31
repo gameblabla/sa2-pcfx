@@ -64,16 +64,36 @@ static int shared_sprite(int front, int x, int y, unsigned pattern, unsigned att
 // Bits 4-5 are software-only until the SAT is clipped.
 static unsigned terrain_priority(const u16 *entry) { return (entry[4] >> 6) & 0x30; }
 
+// Entries that can be on screen, in display order. Every pass below reads
+// this list instead of all 128 slots. Most of those are empty.
+static struct { const u16 *entry; unsigned key; } oam_list[128];
+static unsigned oam_count;
+
+static void oam_scan(const StageView *view, int left, int top)
+{
+    const u16 *entry = view->oam;
+    oam_count = 0;
+    for (unsigned i = 0; i < 128; i++, entry += 6) {
+        if ((short)entry[0] >= WIDTH - left || (short)entry[1] >= HEIGHT - top || (entry[2] & 3) == 2) continue;
+        oam_list[oam_count].entry = entry;
+        oam_list[oam_count++].key = view->keys[entry[4] & 1023];
+    }
+}
+
 // The engine publishes extended OAM in display order. Each HUD entry
 // references a complete preconverted frame through its logical OBJ slot.
-static int draw_hud(const StageView *view)
+static int draw_hud(void)
 {
-    const unsigned short *entry = view->oam;
     int n = 0;
-    for (unsigned i = 0; i < 128; i++, entry += 6) {
+    const unsigned short *last = hud_frames + sizeof hud_frames / sizeof *hud_frames - 6;
+    unsigned lowest = hud_frames[0] | ((unsigned)hud_frames[1] << 16);
+    unsigned highest = last[0] | ((unsigned)last[1] << 16);
+    for (unsigned i = 0; i < oam_count; i++) {
+        const unsigned short *entry = oam_list[i].entry;
+        unsigned key = oam_list[i].key;
+        if (key < lowest || key > highest) continue;
         int x = (short)entry[0], y = (short)entry[1];
-        if (x >= WIDTH || y >= HEIGHT || x <= -64 || y <= -32 || (entry[2] & 3) == 2) continue;
-        unsigned key = view->keys[entry[4] & 1023];
+        if (x <= -64 || y <= -32) continue;
         for (unsigned j = 0; j < sizeof hud_frames / sizeof *hud_frames; j += 6) {
             const unsigned short *f = hud_frames + j;
             unsigned candidate = f[0] | ((unsigned)f[1] << 16);
@@ -207,17 +227,16 @@ static unsigned draw_player_fx_oam(const StageView *view, unsigned fx_base, unsi
     unsigned max_rel = player_frames[2 * (base_count - 1)];
     unsigned fx_used = 0;
     unsigned fx_src[32];
-    const unsigned short *entry = view->oam;
 
-    for (unsigned i = 0; i < 128; i++, entry += 6) {
+    for (unsigned i = 0; i < oam_count; i++) {
+        const unsigned short *entry = oam_list[i].entry;
+        unsigned raw_key = oam_list[i].key;
+        if (raw_key < key_base || raw_key == 65535u) continue;
         // On GBA, gPlayerBodyPSI always occupies OBJ_VRAM0 (tileNum == 0) and is
         // already rendered above; skip it here so we never draw a double player.
         if ((entry[4] & 1023u) == 0u) continue;
-        if ((entry[2] & 3u) == 2u) continue;
         int x = (short)entry[0], y = (short)entry[1];
-        if (x >= WIDTH || y >= HEIGHT || x <= -64 || y <= -64) continue;
-        unsigned raw_key = view->keys[entry[4] & 1023u];
-        if (raw_key < key_base || raw_key == 65535u) continue;
+        if (x <= -64 || y <= -64) continue;
         unsigned rel = raw_key - key_base;
         if (rel > max_rel) continue;
         int frame_idx = find_player_frame(rel);
@@ -284,7 +303,7 @@ static unsigned draw_player_fx_oam(const StageView *view, unsigned fx_base, unsi
     return fx_used;
 }
 
-static int draw_companion_oam(const StageView *view, int n)
+static int draw_companion_oam(int n)
 {
     unsigned comp_count = active_layout[12];
     if (!comp_count) return n;
@@ -292,12 +311,12 @@ static int draw_companion_oam(const StageView *view, int n)
     unsigned comp_first = active_layout[11];
     unsigned fixed = active_layout[4], slots = active_layout[5];
     unsigned pal = cheese_palette[0];
-    const unsigned short *entry = view->oam;
-    for (unsigned i = 0; i < 128 && n < 64; i++, entry += 6) {
-        int x = (short)entry[0], y = (short)entry[1];
-        if (x >= WIDTH || y >= HEIGHT || x <= -32 || y <= -32 || (entry[2] & 3) == 2) continue;
-        unsigned key = view->keys[entry[4] & 1023];
+    for (unsigned i = 0; i < oam_count && n < 64; i++) {
+        const unsigned short *entry = oam_list[i].entry;
+        unsigned key = oam_list[i].key;
         if (key < comp_base || key >= comp_base + 1600u) continue;
+        int x = (short)entry[0], y = (short)entry[1];
+        if (x <= -32 || y <= -32) continue;
         unsigned rel = key - comp_base;
         unsigned lo = 0, hi = comp_count;
         while (lo < hi) {
@@ -331,16 +350,16 @@ static int draw_companion_oam(const StageView *view, int n)
     return n;
 }
 
-static void draw_rings_oam(const StageView *view)
+static void draw_rings_oam(void)
 {
-    const unsigned short *entry = view->oam;
     // SA2_ANIM_RING tile keys: 4 consecutive 16x16 (4-tile) frames.
     enum { RING_KEY_BASE = 121277, RING_KEY_LAST = 121289 };
-    for (unsigned i = 0; i < 128; i++, entry += 6) {
-        int x = (short)entry[0], y = (short)entry[1];
-        if (x >= WIDTH || y >= HEIGHT || x <= -16 || y <= -16 || (entry[2] & 3) == 2) continue;
-        unsigned key = view->keys[entry[4] & 1023];
+    for (unsigned i = 0; i < oam_count; i++) {
+        const unsigned short *entry = oam_list[i].entry;
+        unsigned key = oam_list[i].key;
         if (key < RING_KEY_BASE || key > RING_KEY_LAST || ((key - RING_KEY_BASE) & 3)) continue;
+        int x = (short)entry[0], y = (short)entry[1];
+        if (x <= -16 || y <= -16) continue;
         shared_sprite(0, x, y, (key - RING_KEY_BASE) >> 2, 1 | terrain_priority(entry));
     }
 }
@@ -352,6 +371,7 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
     unsigned fx_used = 0;
 
     sprite_begin();
+    oam_scan(p, 0, 0);
     if (!camera) {
         // SA2 reserves the first OBJ slots for the single-player body.
         unsigned raw_key = p->keys[0];
@@ -364,7 +384,7 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
         unsigned hw_fy = p->flip_y ? 1u : 0u;
         if (p->rot_scale) frame = pose_frame(frame, p->rotation, &hw_fx, &hw_fy);
         if (p->frame_h) prepare_pose(frame);
-        draw_hud(p);
+        draw_hud();
         sprite_front = sprite_count[VDC0];
         n = sprite_count[VDC0];
         for (int i=player_frames[2*frame+1]; p->frame_h && i<player_frames[2*frame+3] && n<64; i+=2) {
@@ -385,11 +405,11 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
             n++;
         }
         // Draw Cream's companion Cheese if active.
-        n = draw_companion_oam(p, n);
+        n = draw_companion_oam(n);
         // Draw boost afterimages and double-jump / attack FX.
         fx_used = draw_player_fx_oam(p, arena_base, arena_room);
         // Draw static, scattered, and magnetic rings from live SA2 OAM (exact offsetX=8, offsetY=16).
-        draw_rings_oam(p);
+        draw_rings_oam();
     } else {
         for (int i=0; i<ring_count; i++) {
             int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-16;

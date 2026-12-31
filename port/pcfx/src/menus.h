@@ -32,11 +32,11 @@ static int menu_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int co
     const u16 *map = palette + 256;
     const u16 *cg = map + w * h;
     if (copy_pal) {
-        for (int i = pal_offset ? pal_offset : 1; i < 256; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = pal_offset ? pal_offset : 1; i < 256; i++) menu_pal[i] = palette[i];
     } else if (id == TM_TA_ORANGE_BG) {
-        for (int i = 1; i < 16; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = 1; i < 16; i++) menu_pal[i] = palette[i];
     } else if (id == TM_MP_ORANGE_BG) {
-        for (int i = 240; i < 256; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = 240; i < 256; i++) menu_pal[i] = palette[i];
     }
     upload(cg_addr, cg, size);
     int ox = (w == 30) ? 1 : 0;
@@ -109,7 +109,7 @@ void PcfxMenuEnter(unsigned id)
         return;
     }
     const u16 *pal = (const u16 *)level_start;
-    for (int i = 0; i < 256; i++) tetsu_set_palette(256 + i, pal[i]);
+    for (int i = 0; i < 256; i++) set_sprite_color(i, pal[i]);
     unsigned desc_bytes = menu_banks[id].desc_bytes;
     if (desc_bytes > 16384) { errors |= 0x20000; return; }
     memcpy(screen_bank + 8192, level_start + 512, desc_bytes);

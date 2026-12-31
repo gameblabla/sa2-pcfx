@@ -38,11 +38,11 @@ static int charsel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int
     const u16 *map = palette + 256;
     const u16 *cg = map + w * h;
     if (set_pal) {
-        for (int i = 1; i < 256; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = 1; i < 256; i++) menu_pal[i] = palette[i];
         menu_backdrop = palette[0];
     } else if (id == TM_CHARACTER_SELECT_BACKGROUND_0 || id == TM_CHARACTER_SELECT_BACKGROUND_1) {
         /* Copy palette bank 4 (64..79). */
-        for (int i = 64; i < 80; i++) tetsu_set_palette(i, palette[i]);
+        for (int i = 64; i < 80; i++) menu_pal[i] = palette[i];
     }
     upload(cg_addr, cg, size);
     int ox = 0;
@@ -102,7 +102,7 @@ static void charsel_enter(int language)
         return;
     }
     const u16 *pal = (const u16 *)level_start;
-    for (int i = 0; i < 256; i++) tetsu_set_palette(256 + i, pal[i]);
+    for (int i = 0; i < 256; i++) set_sprite_color(i, pal[i]);
     if (CHARSEL_DESC_BYTES > 16384) {
         errors |= 0x2000;
         return;

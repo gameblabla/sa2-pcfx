@@ -190,18 +190,42 @@ static int pending_title_valid;
 static unsigned screen_generation;
 static int menu_pending;
 
+// Menu colors before any fade. The sprite half is sprite_pal.
+static u16 menu_pal[256];
+static void screen_fade(const u16 *base, int locked);
+static void fade_commit(void);
+
 static void reveal_menu(u16 backdrop)
 {
     if (!menu_pending) return;
     menu_pending = 0;
+    menu_pal[0] = backdrop;
+    screen_fade_shown = ~0u;
+    screen_fade(menu_pal, 0);
     game_screen_wait_frame();
-    tetsu_set_palette(0, backdrop);
+    fade_commit();
     king_enable_microprogram();
+}
+
+// The chips keep showing their last sprite table until a blank copies a new
+// one, so turning sprites off is not enough to forget the old screen.
+static void blank_sprites(void)
+{
+    for (int chip = 0; chip < 2; chip++) {
+        vdc_setreg(chip ? VDC1 : VDC0, VDC_REG_CR, 0);
+        vdc_set_vram_write(chip ? VDC1 : VDC0, 0xff00);
+        vdc_vram_stream(chip ? VDC1 : VDC0);
+        for (int i = 0; i < 256; i++) vdc_vram_put(chip ? VDC1 : VDC0, 0);
+        vdc_set_satb_address(chip ? VDC1 : VDC0, 0xff00);
+    }
 }
 
 static void begin_screen_load(void)
 {
     pending_title_valid = 0;
+    // The new screen's colors start unfaded, whatever the last one ended on.
+    stage_fade = 0;
+    fade_ready = 0;
     effects_timer_stop();
     // Turning the layers off during the picture would cut it in half.
     game_screen_wait_frame();
@@ -209,8 +233,7 @@ static void begin_screen_load(void)
     menu_pending = 1;
     king_disable_microprogram();
     place_layers();
-    vdc_setreg(VDC0, VDC_REG_CR, 0);
-    vdc_setreg(VDC1, VDC_REG_CR, 0);
+    blank_sprites();
     tetsu_set_cellophane_control(0,0,0,0,0,0,0,0,0);
     tetsu_set_palette(0, 0x0088);
     sprite_begin();
@@ -230,12 +253,6 @@ int PcfxPrepareStage(unsigned level)
     stage_blackout = 0;
     stage_fade = 0;
     fade_ready = 0;
-    vdc_set_vram_write(VDC0, 0xff00);
-    vdc_vram_stream(VDC0);
-    for (int i = 0; i < 256; i++) vdc_vram_put(VDC0, 0);
-    vdc_set_vram_write(VDC1, 0xff00);
-    vdc_vram_stream(VDC1);
-    for (int i = 0; i < 256; i++) vdc_vram_put(VDC1, 0);
     if (loaded_character != (int)ch) {
         resident_act = -1;
         if (!load_player(ch)) { errors |= 0x400; return 0; }
@@ -355,7 +372,6 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 
 static int stage_active(void);
 static void stage_screen_fade(void);
-static void screen_fade(const u16 *base, int locked);
 void wait_pcfx_field(void)
 {
     if (scene_active) {
@@ -365,6 +381,9 @@ void wait_pcfx_field(void)
         stage_screen_fade();
     else if (cutscene_active)
         cutscene_fade();
+    else if (menu_screen()) {
+        if (!menu_pending) screen_fade(menu_pal, 0);
+    }
     else if (in_title && pending_title_valid && pending_title_fade_valid)
         fade_prepare(pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY);
     game_screen_wait_frame();

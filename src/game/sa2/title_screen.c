@@ -420,7 +420,9 @@ static void CreateTitleScreenWithoutIntro(TitleScreen *titleScreen)
     InitTitleScreenUI(titleScreen);
 
 #if PLATFORM_PCFX
-    // The title bank is already resident in KING and VDC1.
+    // The title bank is already resident in KING and VDC1. The layer bits are
+    // not: Time Attack and Multiplayer leave the logo's off.
+    gDispCnt = DISPCNT_MODE_1 | DISPCNT_OBJ_1D_MAP | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON;
 #else
     // Possibly a macro, why would this be set to 0 first
     gDispCnt = 0;

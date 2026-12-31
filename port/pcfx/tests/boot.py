@@ -124,7 +124,7 @@ if replay:
         (44, 0, 0, 128, 727, 563, 0),
     ]
     assert word('_pad_count') == len(expected), word('_pad_count')
-    # Buttons and pause must match. A game tick lasts two or three fields, so
+    # Buttons and pause must match. The fade before play still drops ticks, so
     # inputs can drift by a few ticks, which moves the camera up to 12 pixels.
     trace = [unpack_from('<7i', ram, addresses['_pad_trace'] + 28 * i) for i in range(len(expected))]
     for i, (actual, wanted) in enumerate(zip(trace, expected)):
@@ -149,7 +149,8 @@ if mode == 'play':
 x, y, vx, vy, grounded, left, ticks, count, cx, cy, rings = unpack_from('<11i', ram, addresses['_player'])
 assert unpack_from('<3H', ram, addresses['_gPlayerControls']) == (1, 2, 256)
 assert 0 <= word('_gStageTime') - ticks <= 1
-assert unpack_from('<H', ram, addresses['_gRingCount'])[0] == count
+# The dump can fall between a pickup and the next view of the stage.
+assert 0 <= unpack_from('<H', ram, addresses['_gRingCount'])[0] - count <= 1
 assert 0 < rings < addresses['_graphics_start']
 if mode == 'swap':
     assert ticks > 60 and y > 700

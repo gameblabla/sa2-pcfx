@@ -28,6 +28,35 @@ static unsigned cell(const unsigned short *grid, int x, int y)
     return (descriptor & 0xf000) | terrain_lookup[descriptor & 4095];
 }
 
+// The character numbers of a few cells in one row.
+static inline void cells(const unsigned short *grid, int x, int y, int count, unsigned *out)
+{
+    if ((unsigned)y >= (unsigned)map_height*12) {
+        while (count--) *out++ = 0;
+        return;
+    }
+    unsigned my = (unsigned)y/12, mx = (unsigned)x/12, column = (unsigned)x - mx*12;
+    const unsigned short *tiles = act_metatiles() + ((unsigned)y - my*12)*12;
+    const unsigned short *source = grid + my*map_width, *row = 0;
+    for (; count--; x++) {
+        if ((unsigned)x >= (unsigned)map_width*12) {
+            // Left of the map x turns up at 0 again.
+            mx = 0;
+            column = 0;
+            row = 0;
+            *out++ = 0;
+            continue;
+        }
+        if (!row) row = tiles + source[mx]*144;
+        *out++ = terrain_lookup[row[column] & 4095] & 4095;
+        if (++column == 12) {
+            column = 0;
+            mx++;
+            row = 0;
+        }
+    }
+}
+
 static void put(unsigned address, unsigned value);
 
 static void strip(int x, int y, int w, int h)

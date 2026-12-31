@@ -234,6 +234,7 @@ static void scene_draw(StageView *view)
             set_sprite_color(BOOST_PALETTE * 16 + i, scene_glow[scene_glow_line][i]);
     }
     sprite_begin();
+    oam_scan(view, object_left, object_top);
     unsigned base = sizeof actor_tiles / 128, room = (VDC_MAX_PATTERNS - base) / 2;
     draw_objects(view, 0, 0, 0, base + (fields & 1) * room, room, 0);
 }

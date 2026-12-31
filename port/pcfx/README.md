@@ -233,6 +233,9 @@ the act window stages the floor read from screens.bin.
 
 Run these from port/pcfx with pcfx-headless on PATH. The emulator tests
 use temporary save directories. Pass --bios to override ~/.mednafen/pcfx.rom.
+`python3 tests/run.py` runs and jumps through Leaf Forest on the normal disc and
+fails if more than 6 of 1245 fields pass without a game tick. With `--colors`, on
+the PCFX_TEST_CAMPAIGN disc, it compares the sprite palettes after an act change.
 Touching main.c forces the changed test flags into the next disc.
 
 ```sh
@@ -264,3 +267,8 @@ path.
 
 `src/cdda.c` is libgamefx's music manager with Rusty's hand-over: a command
 goes to the drive in steps, so asking for the disc position misses no field.
+
+Every screen fades its sprites with its backgrounds, as `BLDCNT` asks. Base colors
+stay in `sprite_pal` and `menu_pal`, and the faded copies are written in vertical
+blank. The engine no longer copies tilemaps to the GBA screen blocks, which the
+port never shows. `src/memory.c` replaces the SDK's byte-wise memset and memcpy.

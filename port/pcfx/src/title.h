@@ -66,14 +66,18 @@ static void fade_prepare(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
     }
     if (key == title_last_fade) return;
     title_last_fade = key;
-    fade_ready = 256;
+    fade_ready = 512;
 
+    unsigned mode = (unsigned)key >> 16;
+    unsigned amt = (unsigned)key & 31u;
+    // The labels and birds fade with the picture when the game says so.
+    unsigned dim = mode >= 2u && (bldCnt & 0x10) ? amt : 0;
+    for (int i = 0; i < 256; i++)
+        fade_pal[256 + i] = blend_yuv(sprite_pal[i], mode == 2u ? 0xfd88u : 0x0088u, dim);
     if (key == 0) {
         for (int i = 0; i < 256; i++) fade_pal[i] = title_base_pal[i];
         return;
     }
-    unsigned mode = (unsigned)key >> 16;
-    unsigned amt = (unsigned)key & 31u;
     if (mode == 2u) {
         /* Lighten (white flash on lens flare transition). */
         for (int i = 0; i < 256; i++) fade_pal[i] = blend_yuv(title_base_pal[i], 0xfd88u, amt);
@@ -92,6 +96,7 @@ static void fade_prepare(unsigned bldCnt, unsigned bldAlpha, unsigned bldY)
 /* Defined in charsel.h / coursesel.h (included right after title.h). */
 static u16 menu_backdrop;
 static int charsel_active, coursesel_active, menu_active, cutscene_active;
+static int menu_screen(void) { return charsel_active || coursesel_active || menu_active; }
 static void charsel_begin_frame(void);
 static void charsel_end_frame(void);
 static void coursesel_begin_frame(void);
@@ -197,10 +202,8 @@ static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
         title_mode_logo8 = (depth == 8);
         title_last_fade = -1;
     } else {
-        for (int i = 0; i < 256; i++) {
-            title_base_pal[i] = palette[i];
-            tetsu_set_palette(i, palette[i]);
-        }
+        // The next fade commit writes these in vertical blank.
+        for (int i = 0; i < 256; i++) title_base_pal[i] = palette[i];
         if (id == TM_INTRO_WATER) {
             king_set_bg_size(KING_BG3, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
         } else {
@@ -264,8 +267,8 @@ static void scene_commit(void);
 void PcfxVBlankCommit(void)
 {
     if (scene_active) scene_commit();
-    if (!in_title) fade_commit();
-    if (!in_title || !pending_title_valid || charsel_active || coursesel_active || menu_active)
+    if (!in_title || menu_screen()) fade_commit();
+    if (!in_title || !pending_title_valid || menu_screen())
         return;
     pending_title_valid = 0;
     title_write_microprogram_key(pending_title_mode_key);
@@ -299,8 +302,15 @@ void PcfxTitleBackground(unsigned tilemapId)
     } else if (tilemapId == TM_LENS_FLARE_BG) {
         title_load_screen(tilemapId, 1, 0);
     } else if (tilemapId == TM_SA2_LOGO_EN || tilemapId == TM_SA2_LOGO_JP) {
-        if (title_bg3_id == TM_INTRO_WATER)
+        if (title_bg3_id == TM_INTRO_WATER) {
+            // RUN cut the intro short. Wait out the picture, then load
+            // behind the white the title fades in from.
+            game_screen_wait_frame();
+            king_disable_microprogram();
+            blank_sprites();
+            tetsu_set_palette(0, 0xfd88);
             title_load_screen(TM_TITLE_SCREEN_BG, 0, 0);
+        }
         title_load_screen(tilemapId, 1, 1);
     }
     title_bg_mode = -1;
@@ -310,7 +320,7 @@ static int load_title_sprites(int intro)
 {
     if (!load_bank(BINARY_LBA_TITLE_BIN, level_start, level_start + TITLE_BYTES)) return 0;
     const u16 *data = (const u16 *)level_start;
-    for (int i = 0; i < 256; i++) tetsu_set_palette(256 + i, data[i]);
+    for (int i = 0; i < 256; i++) set_sprite_color(i, data[i]);
     /* Keep piece table safely inside screen_bank+8192 (16 KiB unused until act loads). */
     unsigned piece_bytes = TITLE_PAT_OFFSET - TITLE_PIECE_OFFSET;
     if (piece_bytes > 16384) return 0;
@@ -460,10 +470,10 @@ static int title_menu(Controls *state, int entry)
         pending_title_bldY = bldY;
         pending_title_fade_valid = 1;
         pending_title_valid = 1;
-        // On the very first frame (before title_bg_mode is initialized), commit now
-        // so the initial microprogram is live before the next frame's active display.
+        // A new screen has no microprogram yet. Start it between two pictures.
         if (title_bg_mode < 0) {
             fade_prepare(bldCnt, bldAlpha, bldY);
+            game_screen_wait_frame();
             PcfxVBlankCommit();
         }
         // Switch the water page before the two slow SAT transfers.

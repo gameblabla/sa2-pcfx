@@ -19,8 +19,10 @@ if steps:
 name = f'act{index}'
 prefix = f'build/{name}'
 Path(prefix+'.txt').write_text('\n'.join(commands)+'\n')
+# The Hammer Tank is in full view for its first two seconds only.
+extra = -320 if index == 2 else 0
 subprocess.run([emulator, '--bios-dir', bios, '--pcfx', '--auto-run',
-                '--frames', str(3550 + 240*steps), '--commands', prefix+'.txt',
+                '--frames', str(3550 + 240*steps + extra), '--commands', prefix+'.txt',
                 '--screenshot', prefix+'.png', '--dump', 'ram', prefix+'.ram',
                 'build/sa2fx.cue'], check=True)
 subprocess.run([sys.executable, 'tests/boot.py', name], check=True)

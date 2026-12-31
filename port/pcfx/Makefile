@@ -1,6 +1,6 @@
 NAME := sa2fx
 CORE := ../../build/pcfx/sa2/core.o
-OBJECTS := build/main.o build/backup.o build/floor.o build/cdda.o $(CORE)
+OBJECTS := build/main.o build/backup.o build/floor.o build/cdda.o build/memory.o $(CORE)
 DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common

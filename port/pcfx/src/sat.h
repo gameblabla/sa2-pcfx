@@ -5,7 +5,7 @@ static u16 sprite_sat[2][64][4];
 static unsigned sprite_count[2];
 // Entries past this one can still move in front of the player on VDC0.
 static unsigned sprite_front;
-static u8 sprite_lines[2][HEIGHT];
+static u8 sprite_lines[2][HEIGHT] __attribute__((aligned(4)));
 
 // Emulator checks can count what a field failed to show, by cause.
 enum { DROP_SAT, DROP_PATTERN, DROP_PALETTE, DROP_CLIP, DROP_PLAYER, DROP_SHARED, DROP_CAUSES };
@@ -49,6 +49,25 @@ static void sprite_begin(void)
     sprite_front = 0;
 }
 
+// Take width cells on every line, or none if one of them is full. Four lines
+// share a word: adding 111 to a count above 16 sets the top bit of its byte.
+static int lines_reserve(u8 *first, u8 *end, unsigned width)
+{
+    typedef unsigned __attribute__((may_alias)) Lines;
+    u8 *p = first;
+    for (; p < end && ((unsigned long)p & 3); p++)
+        if (*p + width > 16) return 0;
+    unsigned step = width * 0x01010101u, test = step + 111u * 0x01010101u;
+    for (; p + 4 <= end; p += 4)
+        if ((*(Lines *)p + test) & 0x80808080u) return 0;
+    for (; p < end; p++)
+        if (*p + width > 16) return 0;
+    for (p = first; p < end && ((unsigned long)p & 3); p++) *p += width;
+    for (; p + 4 <= end; p += 4) *(Lines *)p += step;
+    for (; p < end; p++) *p += width;
+    return 1;
+}
+
 // Supports all 6 valid HuC6270 sprite shapes: 16x16, 32x16, 16x32, 32x32, 16x64, 32x64.
 // A 32-wide sprite consumes two 16-pixel fetches on each covered scanline.
 static int sprite_queue(int chip, int x, int y, unsigned pattern, unsigned attr)
@@ -59,9 +78,7 @@ static int sprite_queue(int chip, int x, int y, unsigned pattern, unsigned attr)
     if (sprite_count[chip] >= 64) return 0;
     int first = y < 0 ? 0 : y;
     int end = y + height > HEIGHT ? HEIGHT : y + height;
-    for (int line = first; line < end; line++)
-        if (sprite_lines[chip][line] + width > 16) return 0;
-    for (int line = first; line < end; line++) sprite_lines[chip][line] += width;
+    if (!lines_reserve(sprite_lines[chip] + first, sprite_lines[chip] + end, (unsigned)width)) return 0;
     u16 *out = sprite_sat[chip][sprite_count[chip]++];
     out[0] = y + 64;
     out[1] = x + 32;
