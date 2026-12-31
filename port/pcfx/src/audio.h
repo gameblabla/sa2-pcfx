@@ -21,7 +21,6 @@ enum {
 
 static int audio_cdda_ok;
 static int audio_sfx_ok;
-static int audio_cur_track = -1;
 static unsigned audio_last_ring_field = -3u;
 
 static inline void audio_king_reg16(u16 reg, u16 val)
@@ -178,9 +177,8 @@ void PcfxAudioTrigger(unsigned song_id)
         for (unsigned i = 0; i < sizeof cdda_tracks / sizeof cdda_tracks[0]; i++) {
             if (cdda_tracks[i].song_id == song_id) {
                 int track = cdda_tracks[i].track;
-                if (track != audio_cur_track && track <= eris_cdda_last_track()) {
-                    audio_cur_track = track;
-                    eris_cdda_music_play(track, 1);
+                if (track <= eris_cdda_last_track()) {
+                    eris_cdda_music_play(track, cdda_tracks[i].loop);
                 }
                 return;
             }

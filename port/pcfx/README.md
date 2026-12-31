@@ -205,7 +205,8 @@ sprite palettes left after VDC0's fixed allocations. Frame selection follows
 extended OAM. Rotation and scaling still need native variants.
 
 The PC-FX build links all 507 song identities and player assignments.
-The music driver routes 47 of those IDs to CD-DA tracks 03 through 49.
+The music driver routes 54 of those IDs to CD-DA tracks 03 through 56.
+Tracks 50 through 56 play once for stage clears and time attack results.
 All 187 non-dummy effects and voice IDs from 102 through 333 follow
 the original m4a start and stop calls. The PC-FX driver checks active
 channels for continuous effects such as grinding. The game still sees

@@ -17,6 +17,8 @@ SOURCE = Path(os.environ.get('SA2_SF2', '/usr/share/soundfonts/General_User.sf2'
 ORDER = [1, 2, 3, 4, 7, 9, 66, 13, 14, 15, 17, 19, 21, 23, 25, 32, 51, 41,
          16, 18, 20, 22, 24, 26, 27, 28, 37, 5, 6, 33, 34, 35, 36, 38,
          42, 43, 44, 45, 46, 48, 49, 52, 55, 57, 58, 61, 64]
+CLEAR_CUES = [401, 402, 403, 404, 54, 405, 406]
+ORDER += CLEAR_CUES
 ARRANGEMENTS = {
     1: 'SonicAdvance2_Intro_GMv3', 13: 'SAdv2_LeafForestA1XG',
     14: 'Sonic_Advance_2_-_Leaf_Forest_Zone_2', 15: 'SAdv2_HotCrater1',
@@ -31,6 +33,13 @@ ARRANGEMENTS = {
 # GM voicings by source part, in SA2 MIDI track order. D is the rhythm kit.
 D = -1
 PARTS = {
+    401: [61, 38, 62, D],
+    402: [D, 61, 38, 29, 29, 62, 62, 81],
+    403: [61, 48, 38, 29, 62, 80, 81, D, 36],
+    404: [61, 48, 29, 38, 80, 62, D],
+    54: [D, 38, 61, 10, 80, 81],
+    405: [38, D, D, 2, 12, 61, 62, 80],
+    406: [38, D, D, 115, 1, 12, 61, 62, 80],
     2: [D, 61, 81, 18, 62, 39, 80],
     3: [D, 38, 108],
     4: [11, 38, 80, 4, 80, 26, 5, D],
@@ -145,7 +154,7 @@ def build_music(tmp):
         name = f'{index:02}_{stem.removeprefix("mus_").replace("__act_", "_")}'
         src = ROOT / 'music' / (ARRANGEMENTS[song] + '.mid') if song in ARRANGEMENTS else MIDI / (stem + '.mid')
         jobs.append((song, src, name, tmp))
-        mapping.append(f'    {{ {song}, {index + 2} }}, /* {name} */')
+        mapping.append(f'    {{ {song}, {index + 2}, {int(song not in CLEAR_CUES)} }}, /* {name} */')
     expected = {name + '.wav' for _, _, name, _ in jobs}
     extra = {path.name for path in OUTPUT.glob('*.wav')} - expected
     # Retire only outputs listed by the previous generator.
