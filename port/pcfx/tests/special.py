@@ -7,6 +7,8 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
 
+from saves import seed
+
 from PIL import Image
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -33,7 +35,7 @@ def check(zone, buttons):
         # The held buttons pick the zone. Drive and turn once play starts.
         commands.write_text(f'1690 {buttons}\n2100 NONE\n2300 UP\n2500 UP+RIGHT\n' if buttons else '')
         with TemporaryDirectory() as saves:
-            subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', saves, '--pcfx',
+            subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', seed(saves), '--pcfx',
                             '--no-fxbmp', '--auto-run', '--frames', '2650' if buttons else '4600',
                             '--commands', commands, '--screenshot', picture, '--ram-csv', trace,
                             *words, directory/'sa2fx.cue'], check=True, stdout=subprocess.DEVNULL,

@@ -10,6 +10,8 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+from saves import seed
+
 
 def symbols(directory):
     watch = {'_campaign_count', '_campaign_mask', '_errors', '_fields', '_in_title',
@@ -74,7 +76,7 @@ if __name__ == '__main__':
         with TemporaryDirectory() as saves:
             trace = directory/'campaign.csv'
             words = [arg for address in addresses.values() for arg in ('--ram-word', hex(address))]
-            subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', saves, '--pcfx',
+            subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', seed(saves), '--pcfx',
                             '--no-fxbmp', '--auto-run', '--frames', '29000' if args.extra else '65000',
                             *([] if args.extra else ['--commands', 'tests/story.txt']),
                             '--ram-csv', trace, *words, directory/'sa2fx.cue'], check=True)

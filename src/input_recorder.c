@@ -34,11 +34,7 @@ void InputRecorderLoadTape(void)
     gInputRecorderTapeBuffer = EwramMalloc(TAPE_LENGTH * sizeof(u16));
 
     // Load the playback tape into the recorder
-#if PLATFORM_PCFX && !TAS_TESTING
-    CpuCopy16(gInputPlaybackData, gInputRecorderTapeBuffer, TAPE_LENGTH * sizeof(u16));
-#else
     LZ77UnCompWram(gInputPlaybackData, gInputRecorderTapeBuffer);
-#endif
 #if !TAS_TESTING
     TaskCreate(Task_InputRecorder, 0, 0x2000, 0, InputRecorderEject);
 #endif

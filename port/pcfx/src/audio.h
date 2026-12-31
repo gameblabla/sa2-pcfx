@@ -36,10 +36,6 @@ enum {
 
 static int audio_cdda_ok;
 static unsigned audio_music_song;
-/* The 1-Up plays over the music, which stays loaded: the CD-DA track runs on in
- * silence, and a chiptune waits at its place. */
-static unsigned audio_jingle;
-static PeBoxPlace audio_jingle_place;
 static int audio_sfx_ok;
 static unsigned audio_last_ring_field = -3u;
 
@@ -106,6 +102,17 @@ static void audio_psg_tick(unsigned ch)
 }
 
 #include "chip_pcm.h"
+
+/* Invincibility, drowning and the 1-Up play over the music, which stays loaded:
+ * the CD-DA track runs on in silence, and a chiptune waits at its place. */
+static unsigned audio_jingle;
+static PeBoxPlace audio_jingle_place;
+static __typeof__(chip_lane) audio_jingle_lane;     /* the music's, set aside */
+static unsigned audio_jingle_kram;
+/* Where each resident jingle's clips are, and the rate they were loaded at. */
+enum { JINGLE_SAMPLED = 3 };
+static unsigned audio_jingle_clips[JINGLE_SAMPLED], audio_jingle_half = ~0u;
+static const u16 audio_jingle_songs[JINGLE_SAMPLED] = { CHIP_INVINCIBILITY, CHIP_DROWNING, CHIP_FANFARE };
 
 /* Assert reset across -HSYNC. Reset the common nibble phase only
  * when idle, otherwise preserve the other channel's predictor. */
@@ -239,21 +246,45 @@ static void audio_jingle_end(void)
     if (!audio_jingle) return;
     audio_jingle = 0;
     pe_soundbox_stop();
+    chip_pcm_stop(0);
+    chip_pcm_stop(1);
+    chip_lane = audio_jingle_lane;
+    chip_kram = audio_jingle_kram;
     if (chip_song) pe_soundbox_start(chip_data, &audio_jingle_place, 2);
     else if (audio_cdda_ok) eris_cdda_music_set_volume(SA2_CDDA_VOLUME);
 }
 
-static void audio_jingle_start(void)
+static const u8 *audio_jingle_data(unsigned song)
+{
+    return song == CHIP_ONE_UP ? chip_one_up : song == CHIP_DROWNING ? chip_drowning
+        : song == CHIP_INVINCIBILITY ? chip_invincibility : song == CHIP_FANFARE ? chip_fanfare
+        : song == CHIP_VS_SUCCESS ? chip_vs_success : song == CHIP_VS_MISS ? chip_vs_miss : 0;
+}
+
+static void audio_jingle_start(unsigned song)
 {
     audio_jingle_end();
-    if (chip_song) {
-        pe_soundbox_place(&audio_jingle_place);
-        chip_pcm_stop(0);
-        chip_pcm_stop(1);
-    } else if (audio_cdda_ok) eris_cdda_music_set_volume(0);
-    audio_jingle = CHIP_ONE_UP;
-    pe_soundbox_start(chip_one_up, 0, 2);
+    if (chip_song) pe_soundbox_place(&audio_jingle_place);
+    else if (audio_cdda_ok) eris_cdda_music_set_volume(0);
+    chip_pcm_stop(0);
+    chip_pcm_stop(1);
+    audio_jingle_lane = chip_lane;
+    audio_jingle_kram = chip_kram;
+    chip_lane_stop();
+    audio_jingle = song;
+    pe_soundbox_start(audio_jingle_data(song), 0, 2);
+    unsigned half = audio_rate == 2;
+    if (!audio_sfx_ok || audio_jingle_half != half) return;
+    for (unsigned n = 0; n < JINGLE_SAMPLED; n++)
+        for (unsigned i = 0; i < sizeof chip_tracks / sizeof chip_tracks[0]; i++) {
+            if (song != audio_jingle_songs[n] || chip_tracks[i].song != song || !audio_jingle_clips[n]) continue;
+            chip_kram = audio_jingle_clips[n];
+            chip_lane_start(audio_jingle_data(song) + chip_tracks[i].pcm, half);
+        }
 }
+
+// The game asks for its music again: the loaded one may still be running.
+void PcfxAudioResume(void) { audio_jingle_end(); }
 
 /* Zero is the dummy song, reserved here for m4aMPlayAllStop. */
 static void audio_stop_psg(unsigned song)
@@ -303,6 +334,34 @@ int PcfxAudioPlaying(unsigned song)
     return 0;
 }
 
+// A stage load: fetch the jingles' clips while the drive is ours anyway.
+static COLD void audio_jingle_load(void)
+{
+    audio_jingle_end();
+    audio_jingle_half = ~0u;
+    if (!audio_sfx_ok || !BINARY_LBA_CHIP_BIN) return;
+    if (chip_song) { chip_music_stop(); audio_music_song = 0; } // chip_data stages
+    unsigned half = audio_rate == 2, kram = KRAM_JINGLE_ADDR;
+    for (unsigned n = 0; n < JINGLE_SAMPLED; n++) {
+        audio_jingle_clips[n] = 0;
+        unsigned fanfare = audio_jingle_songs[n] == CHIP_FANFARE;
+        if (fanfare && !PcfxLocal) continue; // The objects' patterns are there.
+        for (unsigned i = 0; i < sizeof chip_tracks / sizeof chip_tracks[0]; i++) {
+            if (chip_tracks[i].song != audio_jingle_songs[n]) continue;
+            unsigned sectors = chip_tracks[i].clips[half];
+            unsigned at = fanfare ? KRAM_FANFARE_ADDR : kram;
+            unsigned end = fanfare ? KRAM_FANFARE_ADDR + KRAM_FANFARE_WORDS : KRAM_JINGLE_ADDR + KRAM_JINGLE_WORDS;
+            if (at + sectors * 1024 > end
+                || !audio_stage(BINARY_LBA_CHIP_BIN + chip_tracks[i].sector + chip_tracks[i].count
+                                + (half ? chip_tracks[i].clips[0] : 0), sectors, at, chip_data, CHIP_SECTORS))
+                return;
+            audio_jingle_clips[n] = at;
+            if (!fanfare) kram += sectors * 1024;
+        }
+    }
+    audio_jingle_half = half;
+}
+
 static COLD void chip_play(unsigned i)
 {
     unsigned song = chip_tracks[i].song, title = song == 1 || song == 2;
@@ -330,8 +389,8 @@ static COLD void chip_play(unsigned i)
 
 void PcfxAudioTrigger(unsigned song_id)
 {
-    if (song_id == CHIP_ONE_UP) {
-        audio_jingle_start();
+    if (audio_jingle_data(song_id)) {
+        audio_jingle_start(song_id);
         return;
     }
     if (!chip_mode && audio_cdda_ok) {
@@ -387,7 +446,7 @@ void PcfxAudioTrigger(unsigned song_id)
 
 static inline void audio_pump(void)
 {
-    if (!audio_jingle) chip_lane_tick();
+    chip_lane_tick();
     pe_soundbox_tick();
     if (audio_jingle && pe_soundbox_over()) audio_jingle_end();
     for (unsigned ch = 0; ch < 6; ch++) audio_psg_tick(ch);

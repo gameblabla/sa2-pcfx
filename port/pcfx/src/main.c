@@ -250,6 +250,7 @@ static void blank_sprites(void)
 static void begin_screen_load(void)
 {
     audio_stop_psg(0);
+    audio_jingle_half = ~0u; // The next screen may take their KRAM.
     pending_title_valid = 0;
     // The new screen's colors start unfaded, whatever the last one ended on.
     stage_fade = 0;
@@ -270,6 +271,9 @@ static void begin_screen_load(void)
 
 static int load_racers(unsigned index);
 static int load_race_art(void);
+static int load_clouds(void);
+// The name and records screens reuse the buffer the stages' clouds sit in.
+static int clouds_resident;
 
 COLD int PcfxPrepareStage(unsigned level)
 {
@@ -305,6 +309,8 @@ COLD int PcfxPrepareStage(unsigned level)
         errors |= 0x200;
         return 0;
     }
+    if (!clouds_resident && !load_clouds()) { errors |= 0x400; return 0; }
+    audio_jingle_load();
     // Course select can start an act without returning through title_menu.
     // Its KING program skips BG2 and its sprite palettes replace both VDCs'.
     install_stage_fetch();
@@ -359,6 +365,7 @@ static COLD int load_screen(unsigned id)
     if (id >= sizeof screens / sizeof screens[0]) return 0;
     unsigned bytes = screens[id].bytes;
     if (bytes < 544 || bytes > sizeof screen_bank || (bytes & 2047)) return 0;
+    clouds_resident = 0;
     if (!load_bank(BINARY_LBA_SCREENS_BIN + screens[id].sector,
                    screen_bank, screen_bank+bytes)) return 0;
     unsigned w = read32(screen_bank), h = read32(screen_bank+4);
@@ -378,6 +385,7 @@ static COLD int load_clouds(void)
     panel_bytes = read32(screen_bank+28);
     if (panel_bytes <= 2058 || cloud_bytes + 2464 + panel_bytes > screens[TM_STAGE_1_BG_0_COPY].bytes) return 0;
     panel = cloud_tiles + cloud_bytes/2;
+    clouds_resident = 1;
     return 1;
 }
 
@@ -388,6 +396,7 @@ extern void run_game_frame(unsigned *, unsigned *, unsigned *);
 extern int take_reset_request(void);
 extern void PcfxRunDemo(void);
 extern void PcfxStopTasks(void);
+extern void CreateNewProfileScreen(void);
 
 void wait_pcfx_field(void);
 #ifdef PCFX_TEST_CAMPAIGN
@@ -443,7 +452,7 @@ void wait_pcfx_field(void)
 static int stage_active(void)
 {
     return !in_title && !title_request && !cutscene_active && !coursesel_active && !charsel_active
-        && !special_active && !scene_active;
+        && !special_active && !scene_active && !menu_active;
 }
 
 static void stage_background(unsigned frame);
@@ -610,8 +619,9 @@ int main(void)
     contrlr_pad_init(1);
     if (!select_boot_option(0) || !select_boot_option(1)) { errors = 0x10000; return 1; }
     show_loading();
-    PcfxInitGameState();
+    unsigned has_profile = PcfxInitGameState();
 #ifdef PCFX_TEST_UNLOCK
+    has_profile = 1;
     LoadCompletedSaveGame();
 #endif
     audio_init();
@@ -647,10 +657,18 @@ int main(void)
     PcfxLinkMode = PCFX_TEST_RACE < 0 ? LINK_RING_HUNT : LINK_ZONE_RACE;
     race_begin();
 #else
-    if (!title_menu(&state, 0)) { errors |= 0x800; return 1; }
-    /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE
-     * selected in the title / character select flow. */
-    start_from_title();
+    if (!has_profile) {
+        // As on the GBA without a save: language, then name. The name
+        // screen's way out asks for the title.
+        boot_loading = 0;
+        audio_load_bank(SFX_MENU);
+        CreateNewProfileScreen();
+    } else {
+        if (!title_menu(&state, 0)) { errors |= 0x800; return 1; }
+        /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE
+         * selected in the title / character select flow. */
+        start_from_title();
+    }
 #endif
     if (errors) return 1;
     for (;;) {
@@ -675,6 +693,7 @@ int main(void)
             camera = paused = 0;
             PcfxStopTasks();
             PcfxLocal = 0;
+            menu_active = 0;
             PcfxCutsceneExit();
             PcfxSpecialStageExit();
             begin_screen_load();
@@ -683,6 +702,14 @@ int main(void)
             if (!title_menu(&state, entry)) { errors |= 0x800; return 1; }
             start_from_title();
             if (errors) return 1;
+            continue;
+        }
+        // The first profile's screens, which run outside title_menu.
+        if (menu_active) {
+            unsigned generation = screen_generation;
+            menus_begin_frame();
+            run_game_frame(&state.held, &state.pressed, &state.released);
+            if (generation == screen_generation) menus_end_frame();
             continue;
         }
         if (coursesel_active) {
@@ -782,7 +809,8 @@ int main(void)
         const u16 *frame = terrain_update(player.ticks);
         if (frame) upload(0x2000 + animation[0]*16, frame, animation[1]);
         update(x,y);
-        stage_background(PcfxIntroFrame);
+        // The inspector can freeze an act before its intro has faded it in.
+        stage_background(camera || paused ? 200 : PcfxIntroFrame);
         unsigned player_end = VDC0_PLAYER + active_layout[4] + 2 * active_layout[5]
             + (active_layout[12] ? 8 : 0);
         if (!stage_brightness || player.level == 29) {

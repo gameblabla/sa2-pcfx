@@ -15,6 +15,8 @@ from struct import unpack_from
 import subprocess
 from tempfile import TemporaryDirectory
 
+from saves import seed
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--bios', default=str(Path.home()/'.mednafen/pcfx.rom'))
 parser.add_argument('--colors', action='store_true')
@@ -29,6 +31,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
 
 def emulate(frames, commands, *options):
     with TemporaryDirectory() as saves:
+        seed(saves)
         path = Path(saves)/'commands.txt'
         path.write_text(commands)
         subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', saves, '--pcfx', '--no-fxbmp', '--auto-run',
@@ -59,14 +62,14 @@ else:
         steps = [line for line in story.splitlines() if int(line.split()[0]) < 2820]
         steps += ['2820 SELECT', '2830 NONE', '2850 START', '2860 NONE']
         for i in range(act):
-            steps += [f'{2880 + 240*i} DOWN', f'{2915 + 240*i} NONE']
-        return '\n'.join(steps + [f'{2820 + 240*act} START', f'{2850 + 240*act} NONE']) + '\n'
+            steps += [f'{2880 + 300*i} DOWN', f'{2915 + 300*i} NONE']
+        return '\n'.join(steps + [f'{2820 + 300*act} START', f'{2850 + 300*act} NONE']) + '\n'
 
     def dropped(run):
         name, act = run
         # Bosses past the middle of the list are nearer going UP.
         steps, way = (act, 'DOWN') if act <= 11 else (23 - act, 'UP')
-        start = 3610 + 240*steps
+        start = 3610 + 300*steps
         lines = menu(steps).replace('DOWN', way).splitlines()
         moves = ('RIGHT', 50), ('RIGHT+A', 16), ('RIGHT', 14), ('RIGHT+A', 10), ('RIGHT', 30), ('LEFT+A', 12), ('LEFT', 22)
         at = start
@@ -109,8 +112,8 @@ else:
     moves = ['3850 RIGHT'] + [f'{t} RIGHT+A\n{t+15} RIGHT' for t in range(4000, 5000, 90)]
     runs = [('Leaf Forest 1', story + '\n'.join(moves) + '\n', 3850, 1245, 0, 6)]
     for name, act in ('Leaf Forest boss', 2), ('Hot Crater 1', 3), ('Hot Crater 2', 4):
-        start = 3610 + 240*act
-        runs.append((name, menu(act) + f'{start} RIGHT\n', start + 40, 599, 2911 + 240*act, 4))
+        start = 3610 + 300*act
+        runs.append((name, menu(act) + f'{start} RIGHT\n', start + 40, 599, 2911 + 300*act, 4))
     with ThreadPoolExecutor() as pool:
         for line in pool.map(lambda run: shown(*run), runs):
             print(line)

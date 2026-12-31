@@ -130,8 +130,8 @@ static COLD int load_racers(unsigned index)
     pose_extent(0, KRAM_PAGE1_BASE, KRAM_PAGE1_BASE + KRAM_PAGE1_WORDS);
     pose_extent(1, KRAM_TERRAIN_CG_ADDR + act_tiles[index].terrain/2, KRAM_MUSIC_ADDR);
     pose_extent(2, KRAM_BG0_CG_ADDR + (index < 3 || index == RING_HUNT_ACT ? (cloud_bytes + 1)/2 : 0), KRAM_BG3_CG_ADDR);
-    pose_extent(3, KRAM_BG3_CG_ADDR + act_tiles[index].scenery/2, KRAM_VDC1_OVERFLOW_ADDR);
-    pose_extent(4, KRAM_VDC1_OVERFLOW_ADDR + overflow*64, KRAM_PAGE0_WORDS);
+    pose_extent(3, KRAM_BG3_CG_ADDR + act_tiles[index].scenery/2, KRAM_JINGLE_ADDR);
+    pose_extent(4, KRAM_VDC1_OVERFLOW_ADDR + overflow*64, KRAM_FANFARE_ADDR);
     pose_extent(5, (unsigned)level_start + acts[index].bytes, (unsigned)level_start + 0x54000);
     memset(pose_tags, 255, sizeof pose_tags);
     memset(pose_used, 0, sizeof pose_used);

@@ -43,3 +43,25 @@ void run_game_frame(unsigned *held, unsigned *pressed, unsigned *released)
 }
 
 #endif
+
+// The title demos' tapes stay compressed: RAM is short.
+void LZ77UnCompWram(const void *src, void *dest)
+{
+    const u8 *in = src;
+    u8 *out = dest;
+    u8 *end = out + (in[1] | in[2] << 8 | in[3] << 16);
+    in += 4;
+    while (out < end) {
+        unsigned flags = *in++;
+        for (unsigned bit = 0; bit < 8 && out < end; bit++, flags <<= 1) {
+            if (!(flags & 0x80)) {
+                *out++ = *in++;
+                continue;
+            }
+            unsigned length = (in[0] >> 4) + 3;
+            const u8 *from = out - (((in[0] & 15) << 8 | in[1]) + 1);
+            in += 2;
+            while (length-- && out < end) *out++ = *from++;
+        }
+    }
+}

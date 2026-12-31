@@ -43,7 +43,15 @@ PCM_HALF = 57
 SCALE = 1024 * 10**(-1.5*(63 - PCM_HALF)/20) / 256  # GBA units (FIFO = +-512) to those
 # KRAM words for clips: the title's water leaves only the end of the SFX bank.
 TITLE_SONGS = {1, 2}
+# Invincibility, drowning and the 1-Up start in the middle of play: they stay
+# in the program, so that they cost no CD read.
+# Their clips are loaded with the stage. Split screen adds the fanfare and the
+# winner's and loser's cues.
 ONE_UP = 407
+RESIDENT = {29: 'INVINCIBILITY', 31: 'DROWNING', ONE_UP: 'ONE_UP',
+            411: 'FANFARE', 413: 'VS_SUCCESS', 414: 'VS_MISS'}
+# KRAM words for invincibility's clips, which share the stage's gap with drowning's.
+RESIDENT_ROOM = {29: 0x5800}
 ROOM, TITLE_ROOM = 0x8000, 0x6400
 PREMIX_ROOM = 0xF000    # beside the 7.9 kHz effects
 # Techno Base: the tracks each ADPCM channel mixes.
@@ -640,7 +648,7 @@ def clip_key(n, instrument):
 def choose_clips(song, notes, instruments):
     """What becomes samples: everything without a pitch, then as much of what
     a wave imitates badly as the memory holds."""
-    room = TITLE_ROOM if song in TITLE_SONGS else ROOM
+    room = TITLE_ROOM if song in TITLE_SONGS else RESIDENT_ROOM.get(song, ROOM)
     groups = defaultdict(list)
     for n in notes:
         groups[clip_key(n, instruments[n.wave])].append(n)
@@ -892,7 +900,7 @@ def build_song(song, reach=1500):
     if song in PREMIX:
         notes, slices, clips, unheard = premix(song, notes, instruments, len(frames))
     else:
-        # The resident 1-Up has no clips: every note goes to the PSG.
+        # The 1-Up can come anywhere, so it has no clips: all PSG.
         clips = {} if song == ONE_UP else choose_clips(song, notes, instruments)
     sampled = slices
     for n in notes:
@@ -977,12 +985,12 @@ if __name__ == '__main__':
     songs = [int(s) for s in sys.argv[1:]] or ORDER + CHIP_ONLY
     log_songs(names, songs)
     bank, rows = bytearray(), []
-    largest, one_up = 0, b''
+    largest, resident = 0, {}
     with ProcessPoolExecutor(os.cpu_count()) as pool:
         for song, data, pcm, banks, note in pool.map(build_song, songs):
             print(note, names[song], flush=True)
-            if song == ONE_UP:
-                one_up = data[:pcm]     # the PSG channels alone
+            if song in RESIDENT:
+                resident[song] = data
             sectors = [(len(x) + 2047) // 2048 for x in (data, *banks)]
             largest = max(largest, sectors[0])
             rows.append(f'    {{ {song}, {len(bank)//2048}, {pcm}, {sectors[0]}, {{ {sectors[1]}, {sectors[2]} }} }}, /* {names[song]} */')
@@ -990,10 +998,9 @@ if __name__ == '__main__':
                 bank += x.ljust(n * 2048, b'\0')
     Path('build/chip.bin').write_bytes(bank)
     Path('build/chip.h').write_text(f'#define CHIP_SECTORS {largest}\n'
-        '/* The 1-Up comes in the middle of play: resident, so the drive is left alone. */\n'
-        f'enum {{ CHIP_ONE_UP = {ONE_UP} }};\n'
-        'static const unsigned char chip_one_up[] __attribute__((aligned(4))) = {\n    '
-        + ', '.join(map(str, one_up)) + '\n};\n'
-        '/* The song and its ADPCM lane at `pcm`, then the clips at 15.7 and 7.9 kHz. */\n'
+        + ''.join(f'enum {{ CHIP_{name} = {song} }};\n'
+                  f'static const unsigned char chip_{name.lower()}[] __attribute__((aligned(4))) = {{\n    '
+                  + ', '.join(map(str, resident[song])) + '\n};\n' for song, name in RESIDENT.items())
+        + '/* The song and its ADPCM lane at `pcm`, then the clips at 15.7 and 7.9 kHz. */\n'
         'static const struct { u16 song, sector, pcm; u8 count, clips[2]; } chip_tracks[] = {\n'
         + '\n'.join(rows) + '\n};\n')

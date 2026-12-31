@@ -1293,6 +1293,11 @@ void CreateNewProfileScreen(void)
 #endif
     }
 
+#if PLATFORM_PCFX
+    // Without the options menu, nothing else has picked the art's language.
+    sOptionsLanguage = languageScreen->menuCursor;
+#endif
+
     ResetProfileScreensVram();
 
     LanguageScreenInitRegisters(languageScreen);
@@ -1343,6 +1348,9 @@ void CreateNewProfileNameScreen(s16 mode)
     ProfileNameScreenCreateUIText(profileNameScreen);
     ProfileNameScreenCreateUIContextElements(profileNameScreen);
     ProfileNameScreenCreateInputDisplayUI(profileNameScreen);
+#if PLATFORM_PCFX
+    sOptionsLanguage = profileNameScreen->language;
+#endif
 }
 
 static void ReadProfileData(OptionsScreen *optionsScreen)

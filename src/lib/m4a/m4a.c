@@ -149,11 +149,13 @@ void m4aSoundMain(void) { SoundMain(); }
 __attribute__((weak)) void PcfxAudioTrigger(unsigned song_id) { (void)song_id; }
 __attribute__((weak)) int PcfxAudioPlaying(unsigned song_id) { (void)song_id; return 0; }
 __attribute__((weak)) void PcfxAudioStop(unsigned song_id) { (void)song_id; }
+__attribute__((weak)) void PcfxAudioResume(void) {}
 
 static void PcfxStartSong(struct MP2KPlayerState *player, unsigned song, int restart)
 {
     // Two linked consoles share one speaker. The first picks the music.
     if (PcfxRunner && player == &gMPlayInfo_BGM) return;
+    if (player == &gMPlayInfo_BGM) PcfxAudioResume();
     unsigned track = pcfxJingle ? pcfxJingle : pcfxBgm;
     if (track && !PcfxAudioPlaying(track)) track = 0;
     if (restart || !PcfxAudioPlaying(song)) PcfxAudioTrigger(song);

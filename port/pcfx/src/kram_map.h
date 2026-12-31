@@ -35,6 +35,13 @@
 #define KRAM_VDC1_OVERFLOW_ADDR 0x32000u  /* Free tail of Page 0: VDC1 overflow pool */
 #define KRAM_VDC1_OVERFLOW_WORDS 0x0E000u /* 57,344 words = 112 KiB (896 patterns) */
 
+/* A stage's resident jingle clips, in the gap above the longest scenery (below
+ * 0x2C000). Split screen keeps its player poses out of both. */
+#define KRAM_JINGLE_ADDR        0x2C000u
+#define KRAM_JINGLE_WORDS       0x06000u
+#define KRAM_FANFARE_ADDR       0x3E400u  /* Split screen only */
+#define KRAM_FANFARE_WORDS      0x01C00u
+
 _Static_assert(KRAM_BG1_BAT_ADDR + KRAM_BG1_BAT_WORDS <= KRAM_BG2_BAT_ADDR, "BG1/BG2 BAT overlap");
 _Static_assert(KRAM_BG2_BAT_ADDR + KRAM_BG2_BAT_WORDS <= KRAM_TERRAIN_CG_ADDR, "BG2 BAT/terrain CG overlap");
 _Static_assert(KRAM_TERRAIN_CG_ADDR + KRAM_TERRAIN_CG_WORDS <= KRAM_MUSIC_ADDR, "terrain CG/music overlap");
