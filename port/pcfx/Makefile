@@ -74,6 +74,12 @@ build/leaf.h build/player.bin &: tools/pack.py tools/tiling.py build/objects.idx
 build/race.bin build/race.h &: tools/race.py tools/pack.py tools/tiling.py build/objects.bin build/objects.idx
 	python3 tools/race.py
 build/main.o: build/race.h src/race.h build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
+# Place the hot code so that it does not evict itself from the 1 KB icache.
+# Retrain after changing hot code, then `make cd` relinks with the new icache.ld.
+.PHONY: icache-train
+icache-train: cd
+	python3 tools/icache.py "$(PCFX_TOOLKIT_ROOT)" "$(PCFX_BIOS_DIR)"
+
 .PHONY: check
 check: build/sfx.h build/sfx.bin build/title.bin build/charsel.bin build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	cd ../.. && cc $(HOST_FLAGS) -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include port/pcfx/tests/backup.c port/pcfx/src/backup.c src/game/sa2/save.c src/malloc_ewram.c -Wl,--gc-sections -o $(HOST_DIR)/check-backup

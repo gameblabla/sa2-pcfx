@@ -110,6 +110,11 @@ against both planes while keeping the HUD visible. Only partial overlaps use
 scratch patterns. If those run out, the affected pieces are hidden for that field. Full sprite and HUD output, menus,
 campaign progression, sound and persistence remain unfinished.
 
+`port/pcfx/icache.ld` places the hot functions so that they do not evict each
+other from the 1 KB instruction cache. After changing hot code, run
+`make icache-train` and then `make cd`. It traces gameplay in the emulator
+(`tools/icache.py`) and takes a few minutes.
+
 ## Game code in the disc build
 
 The disc build invokes `make -f port/pcfx/core.mk core` at the repository
