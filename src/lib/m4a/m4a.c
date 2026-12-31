@@ -128,6 +128,7 @@ void m4aSoundMain(void) { SoundMain(); }
 
 #if PLATFORM_PCFX
 __attribute__((weak)) void PcfxAudioTrigger(unsigned song_id) { (void)song_id; }
+__attribute__((weak)) void PcfxAudioStop(unsigned song_id) { (void)song_id; }
 #endif
 
 void m4aSongNumStart(u16 n)
@@ -192,6 +193,9 @@ void m4aSongNumStop(u16 n)
     const struct Song *songTable = gSongTable;
     const struct Song *song = &songTable[n];
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
+#if PLATFORM_PCFX
+    if (n) PcfxAudioStop(n);
+#endif
 
     if (mplay->info->songHeader == song->header)
         MPlayStop(mplay->info);
@@ -211,6 +215,9 @@ void m4aSongNumContinue(u16 n)
 void m4aMPlayAllStop(void)
 {
     s32 i;
+#if PLATFORM_PCFX
+    PcfxAudioStop(0);
+#endif
 
     for (i = 0; i < NUM_MUSIC_PLAYERS; i++)
         MPlayStop(gMPlayTable[i].info);

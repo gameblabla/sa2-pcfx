@@ -206,16 +206,39 @@ extended OAM. Rotation and scaling still need native variants.
 
 The PC-FX build links all 507 song identities and player assignments.
 The music driver routes 47 of those IDs to CD-DA tracks 03 through 49.
-Short effects use the separate ADPCM bank. Unmapped IDs retain the game’s
-player bookkeeping and immediate completion behavior.
+The 24 mapped effects follow the original m4a start and stop calls.
+`tools/sfx.py` reads the MIDI events, group and gain rules in
+`sa2_songs.mk`, and the corresponding voicegroup entries. Five Direct Sound
+AIFF samples serve seven IDs. The build resamples them to 15,734 Hz and
+encodes low-nibble-first HuC6230 ADPCM into a 64 KiB bank on KRAM page 0
+at word 0x12000. Rings and player samples have independent decoders.
+The remaining 17 effects use four SoundBox pulse duties and two noise
+channels. Their pitch, gain and envelope writes are computed offline at
+60 Hz. Noise pitch is approximate and the sequencer omits modulation
+and release tails. Effects sharing a channel interrupt one another.
+Unmapped IDs retain the game’s player bookkeeping and immediate completion
+behavior.
 
 Run `make disc-check` here to build the disc, then `python3 tests/cdda.py`
 to compare each linked track with its WAV in `music/`. Rendering requires
-FluidSynth, FFmpeg, Python mido, NumPy and soundfile, GeneralUser GS 1.471
-by S. Christian Collins (`SA2_SF2=/usr/share/soundfonts/General_User.sf2`)
-and FluidR3 GM for the effects. Set `SA2_SF2` to the location of that bank
-if installed elsewhere. To force a fresh render run `python3 tools/audio.py`
+FluidSynth, FFmpeg, Python mido, NumPy, SciPy, soundfile and GeneralUser GS
+1.471 by S. Christian Collins. Set `SA2_SF2` if the bank is installed outside
+`/usr/share/soundfonts/General_User.sf2`. To force a fresh render run
+`python3 tools/audio.py` for music or `python3 tools/sfx.py` for effects
 after creating the build directory.
+
+`make check` decodes the ADPCM bank and checks it against the source AIFFs.
+To check pulse, noise and overlapping samples through the emulator, run
+the following from `port/pcfx`. The last two commands restore the game build.
+
+```sh
+touch src/main.c
+make cd EXTRA_CFLAGS=-DPCFX_TEST_SFX
+pcfx-headless --bios-dir ~/.mednafen/pcfx.rom --pcfx --auto-run --frames 2000 --wav build/sfx.wav build/sa2fx.cue
+python3 tests/sfx_capture.py
+touch src/main.c
+make cd
+```
 
 `tools/remaster.py` selects 19 supplied arrangements from the repository’s
 top-level music directory and maps the remaining 28 cues by part from the

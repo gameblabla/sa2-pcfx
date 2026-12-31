@@ -5,7 +5,7 @@
  *
  * KING owns 1 MiB of KRAM: two pages of 262,144 x 16-bit words (512 KiB each).
  * On real hardware, keep SCSI/CD DMA on the opposite page from active BG/CG
- * fetches (page 0 = BG/CG, page 1 = resident player bank / SCSI DMA / ADPCM).
+ * fetches (page 0 = BG/CG and ADPCM, page 1 = resident player bank / SCSI DMA).
  */
 
 /* --- KING KRAM Page 0 (BG/CG fetches, 262,144 words = 512 KiB) --- */

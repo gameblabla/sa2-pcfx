@@ -33,9 +33,13 @@ SA2_SF2 ?= /usr/share/soundfonts/General_User.sf2
 export SA2_SF2
 AUDIO_SOURCES := $(wildcard ../../music/*.mid ../../sound/sa2/songs/midi/*.mid ../../sound/sa2/voicegroups/*.inc \
     ../../sound/sa2/direct_sound_samples/*/*.aif ../../sound/shared/direct_sound_samples/*.aif)
-build/audio_map.h build/sfx.bin &: tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
+build/audio_map.h: tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
     ../../sound/sa2/song_table.inc ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) | build
 	python3 tools/audio.py
+build/sfx.h build/sfx.bin &: tools/sfx.py ../../sa2_songs.mk ../../sound/sa2/song_table.inc \
+    ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) $(wildcard ../../sound/shared/direct_sound_samples/sfx/*.aif) | build
+	python3 tools/sfx.py
+build/main.o: build/sfx.h src/kram_map.h
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h build/audio_map.h src/audio.h
 build/actors.h build/actors.bin &: tools/actors.py tools/tiling.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
@@ -56,11 +60,12 @@ build/leaf.h build/player.bin &: tools/pack.py tools/tiling.py build/objects.idx
 	python3 $< $(LEAF) build/leaf.h
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
 .PHONY: check
-check: build/title.bin build/charsel.bin build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
+check: build/sfx.h build/sfx.bin build/title.bin build/charsel.bin build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	cd ../.. && cc $(HOST_FLAGS) -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include port/pcfx/tests/backup.c port/pcfx/src/backup.c src/game/sa2/save.c src/malloc_ewram.c -Wl,--gc-sections -o $(HOST_DIR)/check-backup
 	build/check-backup
 	cd ../.. && cc $(HOST_FLAGS) -iquote build/pcfx/sa2 port/pcfx/tests/audio.c src/lib/m4a/m4a.c -Wl,--gc-sections -o $(HOST_DIR)/check-audio
 	build/check-audio
+	PYTHONPATH=tools python3 tests/check_sfx.py
 	cd ../.. && cc $(HOST_FLAGS) -O2 port/pcfx/tests/tasks.c src/task.c -Wl,--gc-sections -o $(HOST_DIR)/check-tasks
 	build/check-tasks
 	cd ../.. && cc $(HOST_FLAGS) -DL_CpuSet=1 -DL_CpuFastSet=1 -DL_ArcTan2=1 -DL_Sqrt=1 port/pcfx/tests/syscalls.c libagbsyscall/libagbsyscall.c -o $(HOST_DIR)/check-syscalls

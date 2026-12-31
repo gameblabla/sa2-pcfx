@@ -97,7 +97,7 @@ static COLD void display(void)
 {
     king_init();
     king_set_kram_mode(1);
-    king_set_kram_pages(1,0,0,1);
+    king_set_kram_pages(1,0,0,0);
     king_disable_microprogram();
     for (unsigned i=0; i<4; i++)
         put(((i&2)<<30) | ((i&1)<<17), 0x5310+i);
@@ -502,6 +502,20 @@ int main(void)
     }
     display();
     audio_init();
+#ifdef PCFX_TEST_SFX
+    for (;;) {
+        game_screen_wait_frame();
+        audio_pump();
+        fields++;
+        switch (fields) {
+        case 20: PcfxAudioTrigger(116); break;
+        case 80: case 140: case 235: case 247: PcfxAudioTrigger(102); break;
+        case 220: PcfxAudioTrigger(109); break;
+        case 280: PcfxAudioStop(109); break;
+        case 320: PcfxAudioTrigger(110); break;
+        }
+    }
+#endif
     contrlr_pad_init(0);
 #ifdef PCFX_TEST_LEVEL
     // Emulator checks boot straight into one level ID.
