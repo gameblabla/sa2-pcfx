@@ -26,9 +26,14 @@ def add_frame(anim, variant, width, height, palette, cells):
 
 # The port's credit joins the copyright notice, above "Licensed by Nintendo" and
 # drawn as that is: dark strokes, a white rim and a soft edge.
-CREDIT, CREDIT_RIGHT, CREDIT_ROWS = 'Port by gameblabla', 232, 8
+CREDIT, CREDIT_RIGHT, CREDIT_ROWS = 'PC-FX port by gameblabla', 232, 8
 GLYPHS = {
     'P': '####. #...# #...# ####. #.... #.... #.... ..... .....',
+    'C': '.###. #...# #.... #.... #.... #...# .###. ..... .....',
+    'F': '##### #.... #.... ####. #.... #.... #.... ..... .....',
+    'X': '#...# #...# .#.#. ..#.. .#.#. #...# #...# ..... .....',
+    '-': '... ... ... ### ... ... ... ... ...',
+    'p': '..... ..... ####. #...# #...# #...# ####. #.... #....',
     'o': '..... ..... .###. #...# #...# #...# .###. ..... .....',
     'r': '.... .... #.## ##.. #... #... #... .... ....',
     't': '.#. .#. ### .#. .#. .#. .## ... ...',
