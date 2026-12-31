@@ -1,3 +1,5 @@
+<h1 align="center">Sonic Advance 2 for PC-FX</h1>
+
 This repo is for the PC-FX port of Sonic Advance 2.
 
 The chaos garden and stuff are not available but other than this, the full game (mostly) works.
@@ -10,10 +12,11 @@ Features :
 - Has been made easier, including the requirement for emeralds has been reduced
 
 To build a legal copy from your own GBA roms (dumped from cartridges or other means like Wii U VC), see link below :
+
 [**Web builder**](https://gameblabla.github.io/sa2-pcfx-web)
 
-#############
 
+<h1 align="center"></h1>
 
 <h1 align="center">Sonic Advance Trilogy</h1>
 <p align="center">
