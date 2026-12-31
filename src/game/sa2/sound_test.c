@@ -14,6 +14,20 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+extern void PcfxOptDisplaySprite(Sprite *);
+extern void PcfxSpeaker(unsigned frame, int x, int y, int scrollX, int scrollY);
+#define DisplaySprite PcfxOptDisplaySprite
+// Keep the original center and give the controls and ticker an extra
+// 16 pixels below the speaker at its largest size.
+#undef DISPLAY_WIDTH
+#undef DISPLAY_HEIGHT
+#define DISPLAY_WIDTH 240
+#define DISPLAY_HEIGHT 176
+#undef DISPLAY_CENTER_Y
+#define DISPLAY_CENTER_Y 80
+#endif
+
 #define MAX_SOUND_NAME_LENGTH     16
 #define NUM_SPEAKER_CONE_SECTIONS 4
 
@@ -593,6 +607,12 @@ static void SoundTestScreenRenderUI(void)
     DisplaySprite(sprStage);
     SPRITE_FLAG_CLEAR(sprStage, X_FLIP);
 
+#if PLATFORM_PCFX
+    // CD audio has no GBA mixer registers. Pulse with the dance beat.
+    unsigned phase = soundTestScreen->animFrame % 30;
+    unsigned pulse = soundTestScreen->state != SOUND_TEST_SCREEN_PLAYING ? 0 : phase < 3 ? 2 : phase < 8;
+    PcfxSpeaker(pulse, speakerConeEffects[0].x, speakerConeEffects[0].y, gBgScrollRegs[0][0], gBgScrollRegs[0][1]);
+#else
     if (soundTestScreen->state == SOUND_TEST_SCREEN_PLAYING) {
         u8 numChangeElements = 0;
         u16 amplification = 0;
@@ -685,6 +705,7 @@ static void SoundTestScreenRenderUI(void)
         DisplaySprite(&speakerConeElement[i]);
     }
 
+#endif
     DisplaySprite(sprCream);
 
     scrollArrows->x = ((COS((soundTestScreen->scrollArrowAnimFrame & 15) * 0x10) >> 6) * 5 >> 7) + (DISPLAY_WIDTH / 4) + 34;

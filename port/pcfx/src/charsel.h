@@ -132,6 +132,7 @@ static void charsel_enter(int language)
     vdc_set_satb_address(VDC1, 0xff00);
 
     coursesel_active = 0;
+    menu_active = 0;
     charsel_active = 1;
     start_game = 0;
 }

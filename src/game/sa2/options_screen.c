@@ -23,17 +23,23 @@
 #include "constants/sa2/text.h"
 
 #if PLATFORM_PCFX
-extern void PcfxMenuEnter(unsigned id);
+extern void PcfxOptionsPage(unsigned background, unsigned language);
+extern void PcfxNamePage(unsigned row);
+extern void PcfxRecordLayer(unsigned id, unsigned layer);
+extern void PcfxRecordScroll(int bg, int portrait);
+static unsigned sOptionsLanguage;
 extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
                            unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
 extern void PcfxReenterTitle(void);
-static inline void PcfxOptDisplaySprite(Sprite *s)
+void PcfxOptDisplaySprite(Sprite *s)
 {
     const SpriteOffset *d = s->dimensions;
-    int has_dim = d && d != (const void *)-1;
-    PcfxMenuSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
-                   has_dim ? d->offsetX : 0, has_dim ? d->offsetY : 0,
-                   has_dim ? d->width : 0, has_dim ? d->height : 0, has_dim);
+    if (!d || d == (const void *)-1) return;
+    // Variants can animate, share frames or be blank (notably the name font).
+    unsigned anim = s->graphics.anim;
+    unsigned frame = d - gRefSpriteTables->dimensions[anim];
+    unsigned flags = (s->frameFlags & 0xFFFF) | ((unsigned)s->palId << 16);
+    PcfxMenuSprite(anim, frame, s->x, s->y, flags, d->offsetX, d->offsetY, d->width, d->height, 1);
 }
 #undef DisplaySprite
 #define DisplaySprite(s) PcfxOptDisplaySprite(s)
@@ -1197,9 +1203,6 @@ void CreateOptionsScreen(u16 p1)
     s16 i;
 
     m4aSongNumStart(MUS_OPTIONS);
-#if PLATFORM_PCFX
-    PcfxMenuEnter(2);
-#endif
 
     t = TaskCreate(Task_OptionsScreenShow, sizeof(OptionsScreen), 0x1000, TASK_x0004, OptionsScreenTaskDestroyHandler);
     optionsScreen = TASK_DATA(t);
@@ -1357,7 +1360,11 @@ static void ReadProfileData(OptionsScreen *optionsScreen)
     profile->multiplayerLoses = saveGame->multiplayerLoses;
     profile->multiplayerDraws = saveGame->multiplayerDraws;
 
+#if PLATFORM_PCFX
+    profile->buttonConfig = saveGame->buttonConfig;
+#else
     memcpy(&profile->buttonConfig, &saveGame->buttonConfig, 8);
+#endif
 
     optionsScreen->difficultyLevel = saveGame->difficultyLevel;
     optionsScreen->timeLimitDisabled = saveGame->timeLimitDisabled;
@@ -1428,6 +1435,9 @@ static void StoreProfileData(OptionsScreen *optionsScreen)
 // OptionsScreenInitRegistersAndFadeIn
 static void OptionsScreenInitRegisters(OptionsScreen *optionsScreen, s16 state)
 {
+#if PLATFORM_PCFX
+    sOptionsLanguage = optionsScreen->language;
+#endif
     ScreenFade *fade = &optionsScreen->unk774;
 
     gDispCnt = 0x1740;
@@ -1829,9 +1839,6 @@ static void Task_OptionsScreenWaitForSoundTestExit(void)
     fade->bldCnt = (BLDCNT_TGT1_ALL | BLDCNT_EFFECT_DARKEN);
 
     m4aSongNumStart(MUS_OPTIONS);
-#if PLATFORM_PCFX
-    PcfxMenuEnter(2);
-#endif
     gCurTask->main = Task_OptionsScreenFadeInFromSoundTest;
 }
 
@@ -1866,9 +1873,6 @@ static void Task_OptionsScreenWaitForDeleteScreenExit(void)
 
     if (optionsScreen->state == OPTIONS_SCREEN_STATE_ACTIVE) {
         m4aSongNumStart(MUS_OPTIONS);
-#if PLATFORM_PCFX
-    PcfxMenuEnter(2);
-#endif
     }
 
     optionsScreen->state = OPTIONS_SCREEN_STATE_ACTIVE;
@@ -1884,6 +1888,10 @@ static void OptionsScreenRenderUI(void)
     Sprite *playerNameDisplayChar = optionsScreen->playerNameDisplay;
     s16 i;
 
+#if PLATFORM_PCFX
+    // The GBA window covers the parent while a child owns the screen.
+    if (optionsScreen->subMenuXPos <= -108) return;
+#endif
     DisplaySprite(title);
 
     for (i = 0; i < NUM_OPTIONS_MENU_ITEMS; i++, menuItem++) {
@@ -3809,6 +3817,9 @@ static void ProfileNameScreenRenderUI(void)
         DisplaySprite(controls);
     }
 
+#if PLATFORM_PCFX
+    PcfxNamePage(profileNameScreen->matrixPageIndex / NAME_CHAR_MATRIX_NUM_COLS);
+#endif
     if (profileNameScreen->cursorCol < PROFILE_NAME_SCREEN_CONTROLS_COLUMN) {
         // background
         focusedCell->graphics.anim = 0x3BA;
@@ -4716,6 +4727,9 @@ static void Task_TimeRecordsScreenFadeToPrevious(void)
 
 static void TimeRecordsScreenRenderCoursesViewUI(u16 a)
 {
+#if PLATFORM_PCFX
+    PcfxRecordScroll(gBgScrollRegs[1][0], gBgScrollRegs[2][0]);
+#endif
     struct TimeRecordsScreen *timeRecordsScreen = TASK_DATA(gCurTask);
     struct TimeRecordDisplay *timeRecord = timeRecordsScreen->timeDisplays;
     Sprite *timeRecordDisplay = timeRecordsScreen->timeRecordDisplays;
@@ -6188,6 +6202,11 @@ static void Task_MultiplayerRecordsScreenFadeOutAndExit(void)
 
 void OptionsInitBackground(Background *background, u32 a, u32 b, u8 tilemapId, u16 d, u16 e, u16 f, u8 bg_id, u16 scrollX, u16 scrollY)
 {
+#if PLATFORM_PCFX
+    if (!bg_id) PcfxOptionsPage(tilemapId, sOptionsLanguage);
+    else PcfxRecordLayer(tilemapId, bg_id);
+    return;
+#endif
     background->graphics.dest = (void *)BG_CHAR_ADDR(a);
     background->graphics.anim = 0;
     background->layoutVram = (void *)BG_SCREEN_ADDR(b);

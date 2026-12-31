@@ -3,6 +3,9 @@ from math import cos, pi, sin
 from pathlib import Path
 from struct import iter_unpack, pack, unpack_from
 import re
+from pack import color
+from objects import patterns
+from PIL import Image
 
 
 archive = Path('build/objects.bin').read_bytes()
@@ -11,7 +14,16 @@ records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
 MENU_SPECS = [
     ('timeattack',  (1057, 1058, 1059, 1060, 1061, 1062)),
     ('multiplayer', (1073, 1094, 1095, 1096, 1097, 1098)),
-    ('options',     (956, 975, 976, 977, 978, 979)),
+]
+# The language picker previews all six headers. The rest of the text
+# follows the profile language, one VDC bank at a time.
+for lang in range(6):
+    common = {950, 952, 953, 954, 955, 957, 958, 962, 963, 1119, *range(995, 1000), *range(1010, 1015)}
+    local = range(950, 962) if not lang else range(974 + lang, 1029 + lang, 5)
+    MENU_SPECS.append((f'options{lang}', sorted(common.union(local))))
+MENU_SPECS += [
+    ('records', (950, 959, 962, *range(1015, 1020), 1047, 1048, 1049, 1050, 1063, 1064, 1065)),
+    ('sound', (*range(965, 975), *range(1030, 1044), 1119)),
 ]
 
 
@@ -58,7 +70,36 @@ def wedge_maps(name):
     return pack(f'<{len(bats)}H', *bats) + b''.join(tiles)
 
 
-def pack_menu(anims):
+def menu_layers(anim, frame, width, options):
+    # VDC1 draws values and cursors in front of the wide VDC0 rows.
+    row = anim == 956 or 975 <= anim <= 979
+    back = (row or (anim == 953 and frame < 6) or (anim == 954 and frame in (0, 7))
+            or ((anim == 957 or 1005 <= anim <= 1009) and frame < 4)
+            or anim in (969, 972, 974))
+    idle = 15 if row else 14 if options and (back or width == 64) else 0
+    return (back << 7) | idle
+
+
+def menu_images(anim, options):
+    if anim == 974:
+        # GBA rotates one padded 40x40 quadrant about its bottom right.
+        # Bake the full speaker and beat sizes for the VDC.
+        with Image.open('../../graphics/sa2/obj_tiles/4bpp/anim_0974/f000.png') as source:
+            quarter = source.crop((0, 0, 40, 40))
+        circle = Image.new('P', (80, 80))
+        for turn, xy in enumerate(((0, 0), (40, 0), (40, 40), (0, 40))):
+            circle.paste(quarter.rotate(-90 * turn), xy)
+        off = next(r[1] for r in records if r[3] == anim)
+        for frame, size in enumerate((80, 88, 96)):
+            yield frame, off, size, size, patterns(circle.resize((size, size), Image.Resampling.NEAREST))
+        return
+    for frame, (_, off, size, _, w, h, _) in enumerate(r for r in records if r[3] == anim):
+        if options and anim == 1119 and not 16 <= frame <= 25:
+            continue
+        yield frame, off, w, h, archive[off + 32:off + 32 + size]
+
+
+def pack_menu(anims, options=False):
     palettes = {}
 
     def pal_id(offset):
@@ -66,13 +107,10 @@ def pack_menu(anims):
 
     frame_raw = []
     for anim in anims:
-        var = 0
-        for _, off, size, num, w, h, _ in records:
-            if num != anim:
-                continue
+        for var, off, w, h, image in menu_images(anim, options):
             pal = pal_id(off)
             cw, ch = (w + 15) // 16, (h + 15) // 16
-            grid = [[archive[off + 32 + (r * cw + c) * 128:off + 32 + (r * cw + c + 1) * 128]
+            grid = [[image[(r * cw + c) * 128:(r * cw + c + 1) * 128]
                      for c in range(cw)] for r in range(ch)]
             used = [[False] * cw for _ in range(ch)]
             items = []
@@ -88,7 +126,6 @@ def pack_menu(anims):
                     if not used[r][c] and any(grid[r][c]):
                         items.append(('S', grid[r][c], c * 16, r * 16))
             frame_raw.append((anim, var, w, h, pal, items))
-            var += 1
 
     pmap, smap = {}, {}
     pats = []
@@ -121,13 +158,27 @@ def pack_menu(anims):
                 pieces_out.append((smap[data], x, y, 0))
         frames_out.append((anim, var, w, h, first, len(pieces_out) - first, pal))
 
-    pal_block = b''.join(palettes).ljust(512, b'\0')
-    frame_data = b''.join(pack('<HHHHHHBB', a, v, w, h, f, c, p, 0) for a, v, w, h, f, c, p in frames_out)
+    pal_block = b''.join(palettes)
+    if options:
+        # Animation 964 supplies two idle palettes without graphics.
+        assert len(palettes) <= 14
+        pal_block = pal_block.ljust(14 * 32, b'\0')
+        for number in (698, 699):
+            lines = Path(f'../../graphics/sa2/obj_palettes/pal_{number}.pal').read_text().splitlines()
+            # Increase idle label contrast on the blue checks.
+            colors = lines[3:19]
+            colors[6] = '8 32 64'
+            colors[7] = '12 44 76'
+            colors[15] = '104 211 228' if number == 698 else '80 181 208'
+            pal_block += pack('<16H', *(color(line) for line in colors))
+    pal_block = pal_block.ljust(512, b'\0')
+    frame_data = b''.join(pack('<HHHHHHBB', a, v, w, h, f, c, p, menu_layers(a, v, w, options))
+                          for a, v, w, h, f, c, p in frames_out)
     piece_data = b''.join(pack('<HBBBB', p, x, y, cg, 0) for p, x, y, cg in pieces_out)
     header = pack('<4I', len(frames_out), len(pieces_out), len(pats) * 128, 0)
     desc = header + frame_data + piece_data
     desc += bytes(-len(desc) % 4)
-    assert len(desc) <= 24576, f'menu desc overflow: {len(desc)}'
+    assert len(desc) <= 16384, f'menu desc overflow: {len(desc)}'
     pat_bytes = b''.join(pats)
     blob = pal_block + desc + pat_bytes
     blob += bytes(-len(blob) % 2048)
@@ -152,7 +203,7 @@ def build():
     all_blob = bytearray()
     table = []
     for name, anims in MENU_SPECS:
-        blob, nframes, npieces, desc_bytes, pat_bytes, npats = pack_menu(anims)
+        blob, nframes, npieces, desc_bytes, pat_bytes, npats = pack_menu(anims, name.startswith("options"))
         wedge = len(blob)
         if name in WEDGES:
             blob += wedge_maps(name)

@@ -34,7 +34,7 @@ build/charsel.h build/charsel.bin &: tools/charsel.py build/objects.bin build/ob
 	python3 tools/charsel.py
 build/coursesel.h build/coursesel.bin &: tools/coursesel.py build/objects.bin build/objects.idx
 	python3 tools/coursesel.py
-build/menus.h build/menus.bin &: tools/menus.py build/objects.bin build/objects.idx build/screens.h build/screens.bin
+build/menus.h build/menus.bin &: tools/menus.py tools/pack.py tools/objects.py ../../graphics/sa2/obj_palettes/pal_698.pal ../../graphics/sa2/obj_palettes/pal_699.pal build/objects.bin build/objects.idx build/screens.h build/screens.bin
 	python3 tools/menus.py
 build/scenes.h build/scenes.bin &: ../../src/game/sa2/special_stage/data.c tools/scenes.py tools/actors.py tools/pack.py build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
 	python3 tools/scenes.py
@@ -178,3 +178,7 @@ frames-check: cd
 .PHONY: race-check
 race-check: cd
 	python3 tests/race.py "$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless" "$(PCFX_BIOS_DIR)" $(if $(findstring -DPCFX_TEST_SWAP_PADS,$(EXTRA_CFLAGS)),1,0)
+
+.PHONY: options-check
+options-check: cd
+	python3 tests/options.py "$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless" "$(PCFX_BIOS_DIR)"

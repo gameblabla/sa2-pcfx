@@ -123,6 +123,7 @@ static void coursesel_enter(int character)
     vdc_set_satb_address(VDC1, 0xff00);
 
     charsel_active = 0;
+    menu_active = 0;
     coursesel_active = 1;
     start_game = 0;
 }

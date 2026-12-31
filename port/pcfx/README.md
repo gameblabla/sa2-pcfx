@@ -110,8 +110,9 @@ against both planes while keeping the HUD visible. Only partial overlaps use
 scratch patterns. If those run out, the affected pieces are hidden for that field. Full sprite and HUD output, menus,
 campaign progression, sound and persistence remain unfinished.
 
-`port/pcfx/icache.ld` places the hot functions so that they do not evict each
-other from the 1 KB instruction cache. After changing hot code, run
+`port/pcfx/icache.ld` places hot functions to reduce conflicts in the
+1 KB instruction cache. The trained build splits split-screen rendering,
+sprite emission and ring processing into smaller passes. After changing hot code, run
 `make icache-train` and then `make cd`. It traces gameplay in the emulator
 (`tools/icache.py`) and takes a few minutes.
 
@@ -370,7 +371,15 @@ PC-FX save code uses two BIOS-managed files in /SRAM/SA2 with the
 game's original version and checksum. It never formats storage. Host
 tests simulate short reads, a damaged record and a failed write. The
 boot loop initializes the game state and reads any existing profile.
-Profile screens and gameplay save writes remain untested.
+The BIOS filesystem uses an 8 KiB work area. Run `make options-check`
+with `PCFX_BIOS_DIR` set to test the Options menu in an isolated emulator
+save directory. The test checks visible labels, changes difficulty, time
+limit, language and buttons, then boots a fresh process to check the save.
+
+Options uses the original tasks with six language banks and separate
+records and Sound Test graphics. Sound Test retains the game's unlock
+condition. Its speaker uses three sizes assembled offline from the original
+quadrant and pulses with the dance animation during CD playback.
 
 ## Pictures drawn for the taller screen
 
