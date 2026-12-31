@@ -134,6 +134,13 @@ def arrange(song, src, dest):
     out.save(dest)
 
 
+def loops(sequence):
+    # The original sequence controls playback even for replacement arrangements.
+    markers = {x.text for track in mido.MidiFile(sequence).tracks
+               for x in track if x.type == 'marker'}
+    return {'[', ']'} <= markers
+
+
 def render(job):
     song, src, name, tmp = job
     mid, raw = tmp / (name + '.mid'), tmp / (name + '.wav')
@@ -147,15 +154,21 @@ def render(job):
     if synth.returncode or 'fluidsynth: error:' in synth.stderr:
         raise RuntimeError(synth.stderr)
     eq = 'highpass=f=32,bass=g=1.6:f=95,equalizer=f=360:t=q:w=1:g=-1.3,treble=g=1.2:f=7400'
-    meter = subprocess.run(['ffmpeg', '-nostats', '-i', raw, '-af', eq + ',ebur128=framelog=verbose',
+    meter = subprocess.run(['ffmpeg', '-nostats', '-i', raw, '-af', eq + ',silencedetect=n=-80dB:d=0.01,ebur128=framelog=verbose',
                             '-f', 'null', '-'], capture_output=True, text=True, check=True)
     loudness = float(re.findall(r'I:\s+(-?[\d.]+) LUFS', meter.stderr)[-1])
     if loudness < -60:
         raise ValueError(f'{src}: silent render')
-    filters = f'{eq},volume={-16-loudness}dB,alimiter=limit=0.84:attack=5:release=100:level=0:latency=1'
+    # Only cut silence starting at frame zero. Keep 5 ms before the attack.
+    start = re.search(r'silence_start: ([\d.]+)', meter.stderr)
+    end = re.search(r'silence_end: ([\d.]+)', meter.stderr)
+    skip = 0
+    if start and end and float(start[1]) == 0:
+        skip = max(0, round((float(end[1]) - .005) * 44100))
+    filters = f'{eq},atrim=start_sample={skip},asetpts=PTS-STARTPTS,volume={-16-loudness}dB,alimiter=limit=0.84:attack=5:release=100:level=0:latency=1'
     # Leave room for release, fade only after the last event and end
     # on a whole CD sector. Some synth voices otherwise linger for 30s.
-    frames = round((mido.MidiFile(mid).length + 1.25) * 75) * 588
+    frames = round((mido.MidiFile(mid).length + 1.25 - skip / 44100) * 75) * 588
     filters += f',apad=whole_len={frames},atrim=end_sample={frames},afade=t=out:ss={frames-44100}:ns=44100'
     dest = OUTPUT / (name + '.wav')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af', filters, '-ar', '44100',
@@ -174,7 +187,7 @@ def build_music(tmp):
         name = f'{index:02}_{stem.removeprefix("mus_").replace("__act_", "_")}'
         src = ROOT / 'music' / (ARRANGEMENTS[song] + '.mid') if song in ARRANGEMENTS else MIDI / (stem + '.mid')
         jobs.append((song, src, name, tmp))
-        mapping.append(f'    {{ {song}, {index + 2}, {int(song not in CLEAR_CUES + JINGLES)} }}, /* {name} */')
+        mapping.append(f'    {{ {song}, {index + 2}, {int(loops(MIDI / (stem + ".mid")))} }}, /* {name} */')
     expected = {name + '.wav' for _, _, name, _ in jobs}
     extra = {path.name for path in OUTPUT.glob('*.wav')} - expected
     # Retire only outputs listed by the previous generator.

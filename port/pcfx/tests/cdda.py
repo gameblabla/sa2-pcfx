@@ -11,7 +11,7 @@ assert len(files) == len(routes) + 1 and len(routes) == len(set(r[0] for r in ro
 songs = re.findall(r'song C_DECL\((\w+)\)', Path('../../sound/sa2/song_table.inc').read_text())
 assert {i for i, name in enumerate(songs) if name.startswith('mus_')} == {int(r[0]) for r in routes}
 assert {int(song) for song, _, loop, _ in routes if loop == "0"} == {
-    31, 50, 53, 54, 56, *range(401, 409), *range(410, 416), 504, 505, 506
+    1, 2, 31, 41, 42, 43, 44, 50, 53, 54, 56, 59, *range(401, 409), *range(410, 416), 504, 505, 506
 }
 total = 0
 for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
@@ -22,6 +22,7 @@ for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
         total += wav.getnframes()
         pcm = wav.readframes(wav.getnframes())
     samples = np.frombuffer(pcm, '<i2').reshape(-1, 2)
+    assert np.abs(samples[:882]).max() > 3, stem  # audible onset within 20 ms
     assert samples.min() > -32768 and samples.max() < 32767, stem
     assert (samples.max(axis=0) > 1024).all(), stem
     with (Path('build') / binary).open('rb') as disc:

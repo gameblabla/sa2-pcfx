@@ -206,8 +206,10 @@ extended OAM. Rotation and scaling still need native variants.
 
 The PC-FX build links all 507 song identities and player assignments.
 The music driver routes all 71 music IDs to CD-DA tracks 03 through 73.
-Stage clears, results jingles, extra lives and the character unlock cue play
-once. The stage manager sees a pending seek as active and can restore the
+The exporter uses the original MIDI loop markers even for replacement
+arrangements. The 29 unmarked cues play once. It trims leading silence
+before sector alignment and keeps 5 ms of silence before the first sound
+when available. The stage manager sees a pending seek as active and can restore the
 act after a jingle finishes. Explicit starts seek to the beginning even
 on the same track. Start-or-continue preserves an active track.
 All 187 non-dummy effects and voice IDs from 102 through 333 follow
