@@ -31,6 +31,7 @@ static u8 active_palettes[DYN_PALETTES];
 static u16 pal_gen[DYN_PALETTES];
 static int resident_actors_sector = -1;
 static int boss_flash_pal_loaded = -1;
+static unsigned overflow_end = KRAM_VDC1_OVERFLOW_ADDR; // Free KRAM starts here
 
 #include "patterns.h"
 
@@ -87,6 +88,7 @@ static COLD int install_objects(const u8 *bank, unsigned bytes, int resident)
     vdc_vram_stream(VDC1);
     const u16 *tiles = (const u16 *)(bank+desc);
     fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
+    overflow_end = KRAM_VDC1_OVERFLOW_ADDR + (resident ? 0 : ((patterns - fixed_count) * 64 + 255) & ~255u);
     if (resident) {
         overflow_ram = tiles + FIXED_OBJECTS * 64;
     } else if (patterns > fixed_count) {
@@ -262,7 +264,9 @@ static void draw_object_list(const StageView *view)
         const ObjectFrame *f = object_frame(key);
         if (projected && f) {
             unsigned matrix = (entry[2] >> 8) & 31;
-            int center = matrix == 31 ? 64 : 16;
+            // DisplaySprite has already left out the border of the GBA's doubled
+            // box for the robot and its arrow. The rings' own writer has not.
+            int center = matrix == 31 ? 32 : matrix == 30 ? 8 : 16;
             x += center - f->width / 2;
             y += center - f->height / 2;
         }

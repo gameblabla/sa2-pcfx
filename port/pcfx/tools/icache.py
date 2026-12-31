@@ -15,7 +15,7 @@ sys.path.insert(0, 'tests')
 from saves import seed  # noqa: E402  without a profile the scripts stop at the name screen
 
 toolkit, bios = Path(sys.argv[1]), sys.argv[2]
-if not Path(bios).exists():  # without it every run traces a blank machine
+if not bios or not Path(bios).exists():  # without it every run traces a blank machine
     sys.exit('set PCFX_BIOS_DIR to the BIOS')
 build = Path('build').resolve()
 work = build / 'icache'

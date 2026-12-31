@@ -9,7 +9,8 @@ $(OBJ_DIR)/terrain.o: port/pcfx/src/terrain.c port/pcfx/src/play.h $(C_HEADERS)
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 FX := $(PCFX_TOOLKIT_ROOT)/toolchain
 LLVM := $(FX)/v810-llvm/bin
-FXCC := $(LLVM)/clang --target=v810-unknown-pcfx -isystem $(FX)/v810-sysroot/include
+# The game counts on integers that wrap, as CalcRoboCollision's square root does.
+FXCC := $(LLVM)/clang --target=v810-unknown-pcfx -fwrapv -isystem $(FX)/v810-sysroot/include
 FXFLAGS := -iquote include -DEUROPE -DGAME=GAME_SA2 -DPORTABLE=1 -DPLATFORM_PCFX=1 -DPLATFORM_GBA=0 -DPLATFORM_SDL=0 -DPLATFORM_WIN32=0 -DCPU_ARCH_X86=0 -DCPU_ARCH_ARM=0
 # What runs every tick is built for speed, and what runs once a screen for size.
 HOT := src/platform/pcfx/link.c src/sprite.c src/core.c src/task.c src/background.c src/platform/shared/dma.c port/pcfx/src/terrain.c \

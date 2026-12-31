@@ -68,7 +68,11 @@ COLD void PcfxSpecialStageEnter(unsigned character, unsigned zone)
     upload(0x2000, (const u16 *)(floor + 512 + 32768), chars);
     special_sky((const u16 *)(floor + 512 + 32768 + chars), special_zones[zone].tiles);
     // KRAM has the floor. Only its palette stays.
-    audio_jingle_load(floor + 2048);
+    audio_jingle_load(floor + 2048, 1);
+    // The sprites' patterns are in RAM, so their KRAM is free.
+    static const u8 songs[] = { 52, 54, 0 };
+    AudioSpace kram = { KRAM_VDC1_OVERFLOW_ADDR, KRAM_VDC1_OVERFLOW_ADDR + KRAM_VDC1_OVERFLOW_WORDS };
+    audio_load_ready(songs, &kram, 1, floor + 2048 + AUDIO_SPECIAL_BYTES, level_start + 0x54000);
     special_ready = 1;
 }
 
@@ -202,6 +206,7 @@ void PcfxSpecialStageExit(void)
     special_stop();
     if (special_active) {
         audio_jingle_end();
+        audio_forget_ready();
         audio_special = 0;
         // The sky's map took the place of the first shared patterns.
         vdc_set_vram_write(VDC0, 0);

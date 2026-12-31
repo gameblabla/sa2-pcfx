@@ -344,13 +344,14 @@ int PcfxAudioPlaying(unsigned song)
 }
 
 // A stage load: fetch the jingles' clips while the drive is ours anyway.
-static COLD void audio_jingle_load(u8 *special)
+static COLD void audio_jingle_load(u8 *special, int wanted)
 {
     audio_jingle_end();
     audio_special = 0;
     audio_jingle_half = ~0u;
     if (!audio_sfx_ok || !BINARY_LBA_CHIP_BIN) return;
     if (chip_song) { chip_music_stop(); audio_music_song = 0; } // chip_data stages
+    if (!wanted) return;
     unsigned half = audio_rate == 2, kram = KRAM_JINGLE_ADDR;
     for (unsigned n = 0; n < JINGLE_SAMPLED; n++) {
         audio_jingle_clips[n] = 0;
@@ -382,24 +383,108 @@ static COLD void audio_jingle_load(u8 *special)
     audio_special = special;
 }
 
+/* The chiptunes that can start during play, read with the stage: a read would stop
+ * the raster effects and hold the game. The clips wait in spare KRAM or, if they do
+ * not fit there, in RAM. */
+enum { READY_SONGS = 4 };
+static struct { unsigned song, kram; const u8 *program, *clips; } audio_ready[READY_SONGS];
+static unsigned audio_ready_count, audio_ready_half;
+static unsigned chip_room = CHIP_SECTORS;   /* chip_data's sectors below the waiting programs */
+
+typedef struct { unsigned at, end; } AudioSpace;
+
+/* The next screen may take their memory. */
+static COLD void audio_forget_ready(void)
+{
+    if (audio_ready_count && chip_song && !chip_clips) {
+        chip_lane_stop();
+        chip_pcm_stop(0);
+        chip_pcm_stop(1);
+    }
+    audio_ready_count = 0;
+    chip_room = CHIP_SECTORS;
+}
+
+static int audio_cdda_index(unsigned song_id);
+
+static COLD void audio_load_ready(const u8 *songs, AudioSpace *kram, unsigned spaces, u8 *ram, u8 *ram_end)
+{
+    audio_forget_ready();
+    if (!audio_sfx_ok || !BINARY_LBA_CHIP_BIN) return;
+    unsigned half = audio_ready_half = audio_rate == 2;
+    for (; *songs && audio_ready_count < READY_SONGS; songs++) {
+        /* Clear and result songs are numbered from 401. Bytes hold them from 201. */
+        unsigned song = *songs > 200 ? *songs + 200u : *songs, i = 0, s = 0;
+        if (audio_cdda_index(song) >= 0) continue;
+        while (i < sizeof chip_tracks / sizeof chip_tracks[0] && chip_tracks[i].song != song) i++;
+        if (i == sizeof chip_tracks / sizeof chip_tracks[0]) continue;
+        unsigned lba = BINARY_LBA_CHIP_BIN + chip_tracks[i].sector, count = chip_tracks[i].count;
+        unsigned sectors = chip_tracks[i].clips[half];
+        u8 *program = ram, *clips = 0;
+        unsigned room = chip_room;
+        if (ram + count * 2048 <= ram_end) ram += count * 2048;
+        else if (room > count) program = chip_data + (room -= count) * 2048;
+        else continue;
+        while (s < spaces && kram[s].at + sectors * 1024 > kram[s].end) s++;
+        if (s < spaces) {
+            if (!audio_stage(lba + count + (half ? chip_tracks[i].clips[0] : 0), sectors, kram[s].at, chip_data, room)) return;
+        } else {
+            clips = ram;
+            if (ram + sectors * 2048 > ram_end) continue;
+            ram += sectors * 2048;
+            if (!load_bank(lba + count + (half ? chip_tracks[i].clips[0] : 0), clips, ram)) return;
+        }
+        if (!load_bank(lba, program, program + count * 2048)) return;
+        chip_room = room;
+        audio_ready[audio_ready_count].song = song;
+        audio_ready[audio_ready_count].kram = s < spaces ? kram[s].at : 0;
+        audio_ready[audio_ready_count].program = program;
+        audio_ready[audio_ready_count++].clips = clips;
+        if (s < spaces) kram[s].at += sectors * 1024;
+    }
+}
+
+static COLD int chip_play_ready(unsigned i)
+{
+    unsigned song = chip_tracks[i].song, count = chip_tracks[i].count, n = 0;
+    while (n < audio_ready_count && audio_ready[n].song != song) n++;
+    if (n == audio_ready_count || audio_ready_half != (audio_rate == 2) || count > chip_room) return 0;
+    chip_music_stop();
+    /* The next screen takes the program's place, and may do so before the song ends. */
+    memcpy(chip_data, audio_ready[n].program, count * 2048);
+    chip_clips = 0;
+    chip_kram = audio_ready[n].kram;
+    if (audio_ready[n].clips) {
+        chip_kram = KRAM_MUSIC_ADDR;
+        upload(chip_kram, (const u16 *)audio_ready[n].clips, chip_tracks[i].clips[audio_ready_half] * 2048);
+        chip_clips = song;
+    }
+    if (!pe_soundbox_start(chip_data, 0, 2)) return 0;
+    chip_lane_start(chip_data + chip_tracks[i].pcm, audio_ready_half);
+    audio_music_song = chip_song = song;
+    return 1;
+}
+
 static COLD void chip_play(unsigned i)
 {
+    if (chip_play_ready(i)) return;
     unsigned song = chip_tracks[i].song, title = song == 1 || song == 2;
     unsigned lba = BINARY_LBA_CHIP_BIN + chip_tracks[i].sector, count = chip_tracks[i].count;
     if (!BINARY_LBA_CHIP_BIN) return;
     chip_music_stop();
     /* Techno Base only comes at 7.9 kHz; the Sound Test plays it as well. */
     if (!chip_tracks[i].clips[0] && audio_rate != 2)
-        audio_switch_bank(audio_bank == SFX_MENU ? SFX_MENU_LOW : SFX_STAGE_LOW, chip_data, CHIP_SECTORS);
+        audio_switch_bank(audio_bank == SFX_MENU ? SFX_MENU_LOW : SFX_STAGE_LOW, chip_data, chip_room);
     else if (chip_tracks[i].clips[0] && audio_bank == SFX_MENU_LOW)
-        audio_switch_bank(SFX_MENU, chip_data, CHIP_SECTORS);
+        audio_switch_bank(SFX_MENU, chip_data, chip_room);
     unsigned half = audio_rate == 2, sectors = chip_tracks[i].clips[half];
     int sampled = audio_sfx_ok && (!title || audio_bank == SFX_MENU);
+    if (count > chip_room) audio_forget_ready();
+    if (sampled) chip_kram = title ? KRAM_TITLE_MUSIC_ADDR : KRAM_MUSIC_ADDR;
     if (sampled && chip_clips != song) {
         chip_clips = 0;
-        chip_kram = title ? KRAM_TITLE_MUSIC_ADDR : KRAM_MUSIC_ADDR;
         sampled = audio_stage(lba + count + (half ? chip_tracks[i].clips[0] : 0), sectors,
-                              chip_kram, chip_data, CHIP_SECTORS);
+                              chip_kram, chip_data, chip_room);
         if (sampled) chip_clips = song;
     }
     if (!load_bank(lba, chip_data, chip_data + count * 2048) || !pe_soundbox_start(chip_data, 0, 2)) return;

@@ -685,8 +685,16 @@ void HandleRoboPlayerCollision(struct SpecialStage *stage)
     s32 guardRoboY = guardRobo->y;
 
     s16 result = CalcRoboCollision((playerX - guardRoboX) >> 4, (playerY - guardRoboY) >> 4);
-    player->q16SpeedX = ((playerX - guardRoboX) * 32) / result;
-    player->q16SpeedY = ((playerY - guardRoboY) * 32) / result;
+#if PLATFORM_PCFX
+    // The GBA's division by zero gives 0. The V810's raises an exception.
+    if (result == 0) {
+        player->q16SpeedX = player->q16SpeedY = 0;
+    } else
+#endif
+    {
+        player->q16SpeedX = ((playerX - guardRoboX) * 32) / result;
+        player->q16SpeedY = ((playerY - guardRoboY) * 32) / result;
+    }
 
     player->unkB8 = 768;
 }

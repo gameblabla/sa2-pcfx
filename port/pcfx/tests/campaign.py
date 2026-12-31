@@ -3,6 +3,8 @@
 Use a PCFX_TEST_CAMPAIGN disc. Act clears are injected after 230 game
 ticks. Course selection, rescues, saves, endings and credits run normally.
 The extra-route build also needs PCFX_TEST_LEVEL=29 and PCFX_TEST_UNLOCK.
+With PCFX_TEST_CHIP it plays the chiptunes, with the
+bosses' second songs, and fails if one of them is read during a stage.
 """
 import argparse
 import csv
@@ -21,7 +23,9 @@ def symbols(directory):
         parts = line.split()
         if parts and parts[-1] in watch:
             result[parts[-1]] = int(parts[0], 16)
-    assert result.keys() == watch, 'Build with PCFX_TEST_CAMPAIGN'
+        if parts and parts[-1] == '_stage_reads':
+            result['_stage_reads'] = int(parts[0], 16)
+    assert result.keys() >= watch, 'Build with PCFX_TEST_CAMPAIGN'
     return result
 
 
@@ -37,6 +41,8 @@ def verify(traces, addresses, extra):
                     return int(row[f'ram_0x{addresses[name]:x}'])
 
                 assert not read('_errors'), (path, row)
+                if '_stage_reads' in addresses:
+                    assert not read('_stage_reads'), ('disc read during level', read('_gCurrentLevel') & 255)
                 count = read('_campaign_count')
                 if not count:
                     continue
@@ -75,9 +81,13 @@ if __name__ == '__main__':
     else:
         with TemporaryDirectory() as saves:
             trace = directory/'campaign.csv'
+            commands = Path('tests/story.txt')
+            if args.extra:  # Only choose the music. The disc boots into the act.
+                commands = Path(saves)/'commands.txt'
+                commands.write_text('1250 A\n1258 NONE\n')
             words = [arg for address in addresses.values() for arg in ('--ram-word', hex(address))]
             subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', seed(saves), '--pcfx',
                             '--no-fxbmp', '--auto-run', '--frames', '29000' if args.extra else '65000',
-                            *([] if args.extra else ['--commands', 'tests/story.txt']),
+                            '--commands', commands,
                             '--ram-csv', trace, *words, directory/'sa2fx.cue'], check=True)
             verify([trace], addresses, args.extra)

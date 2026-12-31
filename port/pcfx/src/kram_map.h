@@ -42,6 +42,10 @@
 #define KRAM_FANFARE_ADDR       0x3E400u  /* Split screen only */
 #define KRAM_FANFARE_WORDS      0x01C00u
 
+/* Behind the clouds and the zone card, which are one bank of 8 KiB. */
+#define KRAM_READY_ADDR         0x25000u  /* Samples of a chiptune that follows */
+#define KRAM_READY_END          0x2A000u
+
 _Static_assert(KRAM_BG1_BAT_ADDR + KRAM_BG1_BAT_WORDS <= KRAM_BG2_BAT_ADDR, "BG1/BG2 BAT overlap");
 _Static_assert(KRAM_BG2_BAT_ADDR + KRAM_BG2_BAT_WORDS <= KRAM_TERRAIN_CG_ADDR, "BG2 BAT/terrain CG overlap");
 _Static_assert(KRAM_TERRAIN_CG_ADDR + KRAM_TERRAIN_CG_WORDS <= KRAM_MUSIC_ADDR, "terrain CG/music overlap");

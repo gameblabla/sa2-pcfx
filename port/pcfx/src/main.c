@@ -162,6 +162,10 @@ extern u8 level_start[], graphics_start[], graphics_end[];
 void bind_act(unsigned index);
 
 static int load_bank(unsigned lba, u8 *start, u8 *end);
+#ifdef PCFX_TEST_CHIP
+static int stage_active(void);
+volatile unsigned stage_reads; // Disc reads that took the raster effects from a running stage
+#endif
 #include "stage_bank.h"
 #include "occlusion.h"
 #include "effects.h"
@@ -251,6 +255,7 @@ static void blank_sprites(void)
 static void begin_screen_load(void)
 {
     audio_stop_psg(0);
+    audio_forget_ready();
     audio_jingle_half = ~0u; // The next screen may take their KRAM.
     pending_title_valid = 0;
     // The new screen's colors start unfaded, whatever the last one ended on.
@@ -275,6 +280,30 @@ static int load_race_art(void);
 static int load_clouds(void);
 // The name and records screens reuse the buffer the stages' clouds sit in.
 static int clouds_resident;
+
+// These have no item boxes and no water, so no jingle but the 1-Up.
+static int boss_level(unsigned level) { return level >= 28 || level % 4 == 2; }
+
+// What the music manager and the results can start before the next load.
+static COLD void load_stage_songs(unsigned level, unsigned index)
+{
+    enum { ACT_CLEAR = 201, BOSS_CLEAR, FINAL_CLEAR, EXTRA_CLEAR, TIME_ATTACK_2, TIME_ATTACK_3 }; // 401 on
+    extern u8 gGameMode[]; // An array, as it lies outside the small data
+    static const u8 act[] = { ACT_CLEAR, 0 }, boss[] = { 33, BOSS_CLEAR, 0 }, boss_7[] = { 36, BOSS_CLEAR, 0 };
+    static const u8 xx[] = { 37, 38, FINAL_CLEAR, 0 }, extra[] = { 28, 48, 49, EXTRA_CLEAR, 0 };
+    static const u8 timed[] = { TIME_ATTACK_3, TIME_ATTACK_2, 0 };
+    static const u8 timed_boss[] = { 33, TIME_ATTACK_3, TIME_ATTACK_2, 0 }, timed_boss_7[] = { 36, TIME_ATTACK_3, TIME_ATTACK_2, 0 };
+    int bosses = boss_level(level), race = gGameMode[0] == 1 || gGameMode[0] == 2;
+    const u8 *songs = level == 28 ? xx : level == 29 ? extra
+        : !bosses ? race ? timed : act
+        : level == 26 ? race ? timed_boss_7 : boss_7 : race ? timed_boss : boss;
+    AudioSpace kram[] = {
+        { KRAM_READY_ADDR, KRAM_READY_END },
+        { overflow_end, KRAM_VDC1_OVERFLOW_ADDR + KRAM_VDC1_OVERFLOW_WORDS },
+        { KRAM_JINGLE_ADDR, KRAM_JINGLE_ADDR + KRAM_JINGLE_WORDS },
+    };
+    audio_load_ready(songs, kram, bosses ? 3 : 2, level_start + acts[index].bytes, level_start + 0x54000);
+}
 
 COLD int PcfxPrepareStage(unsigned level)
 {
@@ -311,7 +340,8 @@ COLD int PcfxPrepareStage(unsigned level)
         return 0;
     }
     if (!clouds_resident && !load_clouds()) { errors |= 0x400; return 0; }
-    audio_jingle_load(0);
+    audio_jingle_load(0, PcfxLocal || !boss_level(level));
+    if (!PcfxLocal) load_stage_songs(level, index);
     // Course select can start an act without returning through title_menu.
     // Its KING program skips BG2 and its sprite palettes replace both VDCs'.
     install_stage_fetch();
@@ -352,6 +382,11 @@ static int load_bank(unsigned lba, u8 *start, u8 *end)
 {
     unsigned bytes = (unsigned)end - (unsigned)start;
     int ok;
+#ifdef PCFX_TEST_CHIP
+    extern signed char gCurrentLevel[];
+    // Every fourth ID is the way to course select, which starts faded out.
+    if (raster_running && stage_active() && gCurrentLevel[0] % 4 != 3) stage_reads++;
+#endif
     effects_timer_stop(); // The BIOS polls KING's SCSI side.
     audio_stop_psg(0);
     pe_soundbox_hush();
@@ -606,6 +641,9 @@ static COLD int select_boot_options(void)
         PcfxSelectCard(card);
     }
     chip_mode = boot_choice(music, &last);
+#ifdef PCFX_TEST_CHIP
+    chip_mode = 1;
+#endif
     king_disable_microprogram();
     return 1;
 }
@@ -817,6 +855,13 @@ int main(void)
                 campaign_count++;
                 campaign_ticks = 0;
             }
+    #ifdef PCFX_TEST_CHIP
+            // What a boss tells the music manager, for its second song and XX's third.
+            extern u8 gMusicManagerState[];
+            if (campaign_ticks == 120 && boss_level(player.level) && player.level != 29)
+                gMusicManagerState[1] = player.level == 28 ? 0x12 : 0x11;
+            if (campaign_ticks == 170 && player.level == 28) gMusicManagerState[1] = 0x13;
+#endif
             if (++campaign_ticks == 230) PcfxStartScene(9);
         }
 #endif

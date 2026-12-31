@@ -67,8 +67,9 @@ with character m if `-DPCFX_TEST_CHARACTER=m` is given,
 between characters m/5 and m%5, `-DPCFX_TEST_WARP=x,y` moves player 1 there,
 `-DPCFX_TEST_EFFECTS` gives both trails and plays a lap bonus at field 900,
 `-DPCFX_TEST_SCENE` opens the scene picked by the buttons held at field 300
-(see `PcfxStartScene`), `-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, and `-DPCFX_TEST_STATS` counts
-dropped sprites by cause in `sprite_drops`. Remove build/main.o when the flags
+(see `PcfxStartScene`), `-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, `-DPCFX_TEST_CHIP` always
+plays the chiptunes and counts disc reads during a stage in `stage_reads`, and
+`-DPCFX_TEST_STATS` counts dropped sprites by cause in `sprite_drops`. Remove build/main.o when the flags
 change.
 
 The original ending and credits tasks drive a centered 240×160 picture.
@@ -295,6 +296,12 @@ host and logs every voice in every GBA frame. `tools/chip.py` turns that log int
 - A song loops from the first field that is the same in the first and second
   pass, so notes that ring over the jump are kept.
 
+No chiptune is read during a stage: a read stops the raster effects, which flattened
+Hot Crater's lava, and holds the game. The songs that can follow (act clear, a boss's
+second song, the time attack results, a special stage's last 30 seconds) are read
+with the stage by `audio_load_ready()`. Their clips wait in spare KRAM, or in RAM
+behind the act.
+
 The SoundBox plays FXM3 with one addition, `F2`, which repeats an earlier phrase.
 Clips use KRAM 0xA000 to 0x12000 (`src/kram_map.h`). An effect takes a channel and
 the music returns to it. `make chip-render` writes `build/chip-render`, which plays
@@ -486,6 +493,10 @@ make cd EXTRA_CFLAGS=-DPCFX_TEST_CAMPAIGN
 python3 tests/campaign.py
 
 touch src/main.c
+make cd EXTRA_CFLAGS='-DPCFX_TEST_CAMPAIGN -DPCFX_TEST_CHIP'
+python3 tests/campaign.py
+
+touch src/main.c
 make cd EXTRA_CFLAGS='-DPCFX_TEST_CAMPAIGN -DPCFX_TEST_LEVEL=29 -DPCFX_TEST_UNLOCK'
 python3 tests/campaign.py --extra
 
@@ -525,6 +536,10 @@ arrives a field after them. The engine no longer copies tilemaps to the GBA scre
 port never shows. `src/memory.c` replaces the SDK's byte-wise memset and memcpy.
 
 ## Speed and memory
+
+The decomp is compiled with `-fwrapv`, as agbcc's integers wrap and the game counts on
+it. Without it clang took `CalcRoboCollision` for 0 or 1 and dropped the division by
+it, so the special stages' robot threw the player across the map.
 
 A stage tick has one field, some 358,000 cycles. A tick that runs over starts the
 next one at once, so one picture repeats and the clock keeps its pace.
