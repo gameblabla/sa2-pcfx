@@ -1,8 +1,5 @@
 #pragma once
 
-// Open air is tile 0, whose mask is empty unless an animation starts there.
-static int blank_tile;
-
 // KING and both VDCs share one OBJ priority. Keep that above the HUD's
 // backdrop and remove only the pixels hidden by higher-priority terrain.
 static const u8 *coverage(unsigned tile)
@@ -20,17 +17,43 @@ static unsigned reverse_row(unsigned v)
     return (v << 8) | (v >> 8);
 }
 
-static void cover_rows(u16 *rows, const u16 *grid, int x, int y)
+// Which layers have covering tiles in a block of loaded cells.
+static unsigned covered(int x, int y, int w, int h)
 {
+    int right = x + w, bottom = y + h;
+    if (x < left) x = left;
+    if (y < top) y = top;
+    if (right > left + COLS) right = left + COLS;
+    if (bottom > top + ROWS) bottom = top + ROWS;
+    unsigned found = 0;
+    for (; y < bottom; y++) {
+        const unsigned char *row = world_cover + (y & 63) * 64;
+        for (int i = x; i < right; i++) found |= row[i & 63];
+    }
+    return found;
+}
+
+static void cover_rows(u16 *rows, int layer, int x, int y)
+{
+    static const u8 open_air[8];
     int tx = x >> 3;
     for (int line = 0; line < 16;) {
-        unsigned tiles[3];
-        cells(grid, tx, (y + line) >> 3, 3, tiles);
-        if (!(tiles[0] | tiles[1] | tiles[2]) && blank_tile) {
+        const u8 *part[3] = { open_air, open_air, open_air };
+        int ty = (y + line) >> 3, found = 0;
+        if (ty >= top && ty < top + ROWS) {
+            unsigned row = (unsigned)(ty & 63) * 64;
+            for (int i = 0; i < 3; i++) {
+                unsigned at = row + (unsigned)((tx + i) & 63);
+                if (tx + i < left || tx + i >= left + COLS || !(world_cover[at] >> layer & 1)) continue;
+                part[i] = coverage(world_tiles[layer][at]);
+                found = 1;
+            }
+        }
+        if (!found) {
             line += 8 - ((y + line) & 7);
             continue;
         }
-        const u8 *a = coverage(tiles[0]), *b = coverage(tiles[1]), *c = coverage(tiles[2]);
+        const u8 *a = part[0], *b = part[1], *c = part[2];
         for (int r = (y + line) & 7; r < 8 && line < 16; r++, line++)
             rows[line] |= ((a[r] << 16) | (b[r] << 8) | c[r]) >> (8 - (x & 7));
     }
@@ -38,13 +61,10 @@ static void cover_rows(u16 *rows, const u16 *grid, int x, int y)
 
 // VDC patterns are four planes of 16 rows. Only boundary crossings
 // need a private copy. Never edit a shared pose or the preceding SAT's bank.
+// VDC0 takes the copies from the arena, VDC1 from the slots at base.
 static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
 {
-    unsigned used = 0, solid = 0;
-    const u8 *air = coverage(0);
-    for (int r = 0; r < 8; r++) solid |= air[r];
-    blank_tile = !solid;
-    const u16 *front = Map_zone_1_act_1_fg0, *back = Map_zone_1_act_1_fg1;
+    unsigned used = 0;
     for (unsigned i = 0; i < sprite_count[chip]; i++) {
         u16 *s = sprite_sat[chip][i];
         unsigned priority = (s[3] >> 4) & 3;
@@ -53,6 +73,10 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
         int x = cx + (int)s[1] - 32, y = cy + (int)s[0] - 64;
         unsigned w = sat_width_cells(s[3]);
         unsigned h = sat_height_cells(s[3]);
+        // Most sprites are in open air.
+        unsigned layers = covered(x >> 3, y >> 3, (int)((x & 7) + w*16 + 7) >> 3, (int)((y & 7) + h*16 + 7) >> 3)
+            & (priority == 3 ? 3 : 1);
+        if (!layers) continue;
         unsigned count = w * h;
         unsigned flip = (s[3] >> 11 & 1) | (s[3] >> 14 & 2);
         u16 masks[8][16];
@@ -60,21 +84,30 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
         unsigned any = 0, all = 65535;
         for (unsigned j = 0; j < count; j++) {
             int dx = x + (int)(j % w) * 16, dy = y + (int)(j / w) * 16;
-            cover_rows(masks[j], front, dx, dy);
-            if (priority == 3) cover_rows(masks[j], back, dx, dy);
+            if (layers & 1) cover_rows(masks[j], 0, dx, dy);
+            if (layers & 2) cover_rows(masks[j], 1, dx, dy);
             for (int r = 0; r < 16; r++) {
                 any |= masks[j][r];
                 all &= masks[j][r];
             }
         }
         if (!any) continue;
-        unsigned slot = ((base + used + count - 1) & ~(count - 1)) - base;
-        if (all == 65535 || slot + count > room) {
-            if (all != 65535) DROP(DROP_CLIP);
+        if (all == 65535) {
             s[0] = 0;
             continue;
         }
-        used = slot + count;
+        int slot, held;
+        if (chip == VDC0) slot = arena_take(ARENA_NONE, count, &held);
+        else {
+            unsigned next = (base + used + count - 1) & ~(count - 1);
+            slot = next + count > base + room ? -1 : (int)next;
+            if (slot >= 0) used = next + count - base;
+        }
+        if (slot < 0) {
+            DROP(DROP_CLIP);
+            s[0] = 0;
+            continue;
+        }
         for (unsigned j = 0; j < count; j++) {
             u16 data[64], keep[16];
             unsigned jx = (flip & 1) ? (w - 1 - (j % w)) : (j % w);
@@ -85,11 +118,12 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
                 keep[r] = ~(flip & 1 ? reverse_row(v) : v);
             }
             vdc_set_vram_read(chip, (s[2]/2 + j)*64);
-            for (int k = 0; k < 64; k++) data[k] = vdc_vram_read(chip) & keep[k & 15];
-            vdc_set_vram_write(chip, (base + slot + j)*64);
+            vdc_vram_stream(chip);
+            for (int k = 0; k < 64; k++) data[k] = vdc_vram_get(chip) & keep[k & 15];
+            vdc_set_vram_write(chip, ((unsigned)slot + j)*64);
             vdc_vram_stream(chip);
             for (int k = 0; k < 64; k++) vdc_vram_put(chip, data[k]);
         }
-        s[2] = (base + slot)*2;
+        s[2] = (unsigned)slot*2;
     }
 }

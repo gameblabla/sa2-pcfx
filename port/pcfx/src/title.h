@@ -41,7 +41,9 @@ static u16 fade_pal[512]; // fade_ready counts the colors to write.
 static void fade_commit(void)
 {
     if (!fade_ready) return;
+    palette_busy = 1;
     tetsu_set_palette_n(0, fade_pal, (unsigned)fade_ready);
+    palette_busy = 0;
     fade_ready = 0;
 }
 

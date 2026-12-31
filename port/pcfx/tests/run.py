@@ -1,9 +1,12 @@
-"""Check that Leaf Forest keeps 60 fps, or that act changes keep sprite colors.
+"""Check that busy acts keep 60 fps, or that act changes keep sprite colors.
 
-Without options this runs and jumps through Act 1 on the normal disc.
+Without options this runs and jumps through Act 1 on the normal disc, then
+runs through the Leaf Forest boss and Hot Crater, whose title cards must show.
+It counts the pictures that reached the screen, not the game's ticks.
 With --colors it follows an act clear on a PCFX_TEST_CAMPAIGN disc.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from pathlib import Path
 from struct import unpack_from
@@ -48,12 +51,32 @@ if args.colors:
         assert chip[256 + p*16:272 + p*16] == wanted[p*16:p*16 + 16], f'sprite palette {p}'
     print(f'{len(used)} sprite palettes intact after an act change')
 else:
-    first, last = 3850, 5095
+    def menu(act):
+        # Course select, SELECT held for every act, then DOWN once per act.
+        steps = [line for line in story.splitlines() if int(line.split()[0]) < 2820]
+        steps += ['2820 SELECT', '2830 NONE', '2850 START', '2860 NONE']
+        for i in range(act):
+            steps += [f'{2880 + 240*i} DOWN', f'{2915 + 240*i} NONE']
+        return '\n'.join(steps + [f'{2820 + 240*act} START', f'{2850 + 240*act} NONE']) + '\n'
+
+    def shown(name, commands, first, count, card, allowed):
+        with TemporaryDirectory() as directory:
+            trace, ram = Path(directory)/'trace.csv', Path(directory)/'ram'
+            emulate(first + count + 5, commands, '--ram-csv', trace, '--ram-word', hex(symbols['_raster_shown']))
+            pages = [int(list(row.values())[-1]) for row in csv.DictReader(trace.open())]
+            if card:
+                emulate(card, commands, '--dump', 'ram', ram)
+                sprites = sum(unpack_from('<2I', ram.read_bytes(), symbols['_sprite_count']))
+                assert sprites > 20, f'{name}: {sprites} sprites in the title card'
+        missed = count - sum(a != b for a, b in zip(pages[first:first + count], pages[first + 1:]))
+        assert missed <= allowed, f'{name}: {missed} of {count} pictures missed'
+        return f'{name}: {count} fields, {missed} missed'
+
     moves = ['3850 RIGHT'] + [f'{t} RIGHT+A\n{t+15} RIGHT' for t in range(4000, 5000, 90)]
-    with TemporaryDirectory() as directory:
-        trace = Path(directory)/'trace.csv'
-        emulate(5100, story + '\n'.join(moves) + '\n', '--ram-csv', trace, '--ram-word', hex(symbols['_fields']))
-        ticks = [int(list(row.values())[-1]) for row in csv.DictReader(trace.open())]
-    missed = (last - first) - (ticks[last] - ticks[first])
-    print(f'Leaf Forest: {last - first} fields, {missed} missed')
-    assert missed <= 6
+    runs = [('Leaf Forest 1', story + '\n'.join(moves) + '\n', 3850, 1245, 0, 6)]
+    for name, act in ('Leaf Forest boss', 2), ('Hot Crater 1', 3), ('Hot Crater 2', 4):
+        start = 3610 + 240*act
+        runs.append((name, menu(act) + f'{start} RIGHT\n', start + 40, 599, 2911 + 240*act, 4))
+    with ThreadPoolExecutor() as pool:
+        for line in pool.map(lambda run: shown(*run), runs):
+            print(line)

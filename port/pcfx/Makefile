@@ -1,6 +1,6 @@
 NAME := sa2fx
 CORE := ../../build/pcfx/sa2/core.o
-OBJECTS := build/main.o build/backup.o build/floor.o build/cdda.o build/memory.o $(CORE)
+OBJECTS := build/main.o build/backup.o build/floor.o build/raster.o build/cdda.o build/memory.o $(CORE)
 DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
@@ -8,7 +8,8 @@ CDDA_DIR := music
 APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin build/charsel.bin build/coursesel.bin build/menus.bin build/scenes.bin build/sfx.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
-LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections --undefined=_AgbMain
+# Low RAM tables end below the special stage floor's page at 0x7BC0.
+LDFLAGS := -Tresident.ld $(LDFLAGS) --defsym __zdalimit=0x7BC0 --gc-sections --undefined=_AgbMain
 $(ELF): resident.ld
 boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
@@ -134,3 +135,7 @@ title-check: cd
 	    $(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames $${pair#*:} --commands tests/story.txt --screenshot build/$${pair%:*}.png build/sa2fx.cue || exit 1; \
 	done
 	python3 tests/title.py
+
+.PHONY: frames-check
+frames-check: cd
+	python3 tests/frames.py

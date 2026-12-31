@@ -22,6 +22,8 @@ for sector, length, name in records:
         assert address == size == 0
         continue
     lookup = unpack_from('<4096H', data, address-base)
+    covers = [v >> 15 for v in lookup]
+    lookup = [v & 4095 for v in lookup]
     patterns = address-base+8192
     assert patterns+size <= len(data)
     image = Image.open(root / 'tileset.png').convert('L')
@@ -43,6 +45,8 @@ for sector, length, name in records:
         if key & 2048:
             tile = tile.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         assert actual == [15-v//17 for v in tile.tobytes()], (name, key)
+        moves = (root / 'tileset_anim.png').exists() and (key & 1023)*8 < Image.open(root / 'tileset_anim.png').width
+        assert covers[key] == (any(actual) or moves), (name, key)
     checked += len(used)
     scene = patterns + size
     length = unpack_from('<I', data, scene)[0]

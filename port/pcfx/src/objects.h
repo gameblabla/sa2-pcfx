@@ -44,9 +44,10 @@ static inline void decode_object_shape(unsigned raw, int *w, int *h, unsigned *s
 }
 
 // Unpack a sprite bank: directory to RAM, patterns to VDC1 and spare KRAM.
-static int install_objects(const u8 *bank, unsigned bytes, int resident)
+static COLD int install_objects(const u8 *bank, unsigned bytes, int resident)
 {
     overflow_ram = 0;
+    arena_forget();
     unsigned frames = read32(bank), pieces = read32(bank+4);
     unsigned palettes = read32(bank+8), patterns = read32(bank+12);
     if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
@@ -95,7 +96,7 @@ static int install_objects(const u8 *bank, unsigned bytes, int resident)
 
 // Borrow the act window only before switching levels. The first 8 KiB of
 // the screen buffer holds the cloud map, followed by 16 KiB for objects and 24 KiB for player poses.
-static int load_objects(unsigned index)
+static COLD int load_objects(unsigned index)
 {
     if (index >= PLAYABLE_ACTS) return 0;
     // Act 1 and Act 2 share the exact same sector in actors.bin: skip CD read and
@@ -117,13 +118,42 @@ static int load_objects(unsigned index)
 
 static const ObjectFrame *object_frame(unsigned key)
 {
+    // The same few frames come back every tick.
+    static LOW_RAM u16 recent[128];
+    u16 *memo = recent + ((key ^ (key >> 7)) & 127);
+    if (*memo < frame_count && object_frames[*memo].key == key) return object_frames + *memo;
     unsigned lo = 0, hi = frame_count;
     while (lo < hi) {
         unsigned mid = (lo+hi)/2;
         if (object_frames[mid].key < key) lo = mid+1;
         else hi = mid;
     }
-    return lo < frame_count && object_frames[lo].key == key ? object_frames+lo : NULL;
+    if (lo >= frame_count || object_frames[lo].key != key) return NULL;
+    *memo = (u16)lo;
+    return object_frames + lo;
+}
+
+static void palette_blank(void)
+{
+    unsigned queue = palette_queue;
+    palette_queue = 0;
+    for (unsigned p = 0; queue; p++, queue >>= 1) {
+        if (!(queue & 1)) continue;
+        for (unsigned i = 256 + p*16; i < 272 + p*16; i++)
+            tetsu_set_palette(i, stage_faded(sprite_pal[i - 256]));
+    }
+}
+
+static void write_sprite_palette(unsigned p, const u16 *palette)
+{
+    if (!raster_running) {
+        for (unsigned j = 0; j < 16; j++) set_sprite_color(p * 16 + j, palette[j]);
+        return;
+    }
+    irq_disable();
+    for (unsigned j = 0; j < 16; j++) sprite_pal[p * 16 + j] = palette[j];
+    palette_queue |= 1u << p;
+    irq_enable();
 }
 
 // LRU palette slot lookup: avoids re-uploading and reshuffling Tetsu palettes
@@ -153,8 +183,7 @@ static int bind_object_palette(unsigned pal)
     // Don't clobber a palette already bound on this frame.
     if (!found_empty && best_age == 0)
         return -1;
-    for (int j = 0; j < 16; j++)
-        set_sprite_color((FIXED_PALETTES + victim) * 16 + j, object_colors[pal * 16 + j]);
+    write_sprite_palette(FIXED_PALETTES + victim, object_colors + pal * 16);
     active_palettes[victim] = (u8)pal;
     pal_gen[victim] = cache_gen;
     return (int)(FIXED_PALETTES + victim);
@@ -173,16 +202,9 @@ static int active_boss_index(int level)
     return -1;
 }
 
-static void draw_objects(const StageView *view, int camera, int cx, int cy, unsigned arena_base, unsigned arena_room, unsigned fx_used)
+static void draw_objects(const StageView *view, int camera, int cx, int cy)
 {
     vram_cache_begin_frame();
-    // Share the remainder of this field's double-buffered VDC0 arena between
-    // VDC1 spill (bosses/heavy scenes) and VDC0 terrain clipping.
-    unsigned spill_start = arena_base + fx_used;
-    unsigned avail = (fx_used < arena_room) ? (arena_room - fx_used) : 0u;
-    spill_base = spill_start;
-    spill_limit = avail;
-    spill_used = 0;
 #ifdef PCFX_TEST_STATS
     sprite_peak[0] = sprite_count[0]; sprite_peak[1] = sprite_count[1];
 #endif
@@ -190,8 +212,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
     unsigned flash_mask = (boss_idx >= 0 || scene_active) ? view->boss_flash_mask : 0u;
     if (boss_idx >= 0 && flash_mask && boss_flash_pal_loaded != boss_idx) {
         boss_flash_pal_loaded = boss_idx;
-        for (int j = 0; j < 16; j++)
-            set_sprite_color(BOOST_PALETTE * 16 + j, boss_hit_palettes[boss_idx][j]);
+        write_sprite_palette(BOOST_PALETTE, boss_hit_palettes[boss_idx]);
     }
 
     // The GBA sorts by priority, then by display order. VDC1 always wins, but
@@ -265,7 +286,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             if (pattern >= VDC_PATTERNS) { DROP(DROP_PATTERN); continue; }
             unsigned attr = (unsigned)hw_pal | terrain_priority(entry) | shape_attr
                 | (((flip & 1) << 11) ^ (p->pattern & 0x800)) | ((flip & 2) << 14);
-            if (!sprite_queue(VDC1, sx, sy, pattern, attr) && avail)
+            if (!sprite_queue(VDC1, sx, sy, pattern, attr))
             {
                 unsigned before = sprite_count[VDC0], prio = terrain_priority(entry);
                 spill_object(sx, sy, pattern, attr);
@@ -275,14 +296,12 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             }
         }
     }
-    unsigned clip_base = spill_base + spill_used;
-    unsigned clip_room = (spill_used < avail) ? (avail - spill_used) : 0u;
     if (scene_active) {
         // No terrain to hide behind. Drop the priority notes.
         for (int chip = 0; chip < 2; chip++)
             for (unsigned i = 0; i < sprite_count[chip]; i++) sprite_sat[chip][i][3] &= ~0x30;
     } else {
-        clip_sat(VDC0, clip_base, clip_room, cx, cy);
+        clip_sat(VDC0, 0, 0, cx, cy);
         clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
     }
     raster_avoid_blank();

@@ -2,8 +2,16 @@
 #include <pcfx/vdc.h>
 #include "play.h"
 #include "entities.h"
-#include "sat.h"
 #include "kram_map.h"
+
+// Next word of a VRAM read, after vdc_set_vram_read and vdc_vram_stream.
+static inline u16 vdc_vram_get(int chip)
+{
+    unsigned v;
+    __asm__ volatile ("in.h 4[%1], %0" : "=r"(v) : "r"(0x400u + ((unsigned)chip << 8)) : "memory");
+    return (u16)v;
+}
+#include "sat.h"
 
 enum {
     BOOST_PALETTE = sizeof actor_colors / (16 * sizeof(u16)),
@@ -37,7 +45,7 @@ static void set_sprite_color(unsigned i, u16 color)
     tetsu_set_palette(256 + i, stage_faded(color));
 }
 
-static void init_actors(void)
+static COLD void init_actors(void)
 {
     vdc_init_5MHz(VDC0);
     vdc_init_5MHz(VDC1);
@@ -66,7 +74,7 @@ static unsigned terrain_priority(const u16 *entry) { return (entry[4] >> 6) & 0x
 
 // Entries that can be on screen, in display order. Every pass below reads
 // this list instead of all 128 slots. Most of those are empty.
-static struct { const u16 *entry; unsigned key; } oam_list[128];
+static LOW_RAM struct { const u16 *entry; unsigned key; } oam_list[128];
 static unsigned oam_count;
 
 static void oam_scan(const StageView *view, int left, int top)
@@ -99,8 +107,12 @@ static int draw_hud(void)
             unsigned candidate = f[0] | ((unsigned)f[1] << 16);
             if (candidate > key) break;
             if (candidate != key) continue;
-            for (int k = 0; k < f[5] && n < 48; k++) {
-                n += shared_sprite(1, x + 16*(k%f[4]), y + 16*(k/f[4]), f[2]+k, f[3]);
+            for (int k = 0, column = 0, row = 0; k < f[5] && n < 48; k++) {
+                n += shared_sprite(1, x + 16*column, y + 16*row, f[2]+k, f[3]);
+                if (++column == f[4]) {
+                    column = 0;
+                    row++;
+                }
             }
             break;
         }
@@ -216,17 +228,15 @@ static int find_player_frame(unsigned rel_key)
 // Render secondary player-animation OAM entries: boost afterimages (palId == 1,
 // using the offline-baked boost palette), Sonic's double-jump blue Insta-Shield
 // (anim 17), boost attack (anim 15), trick FX (anim 51), and Knuckles attack FX.
-// Copies only overflow patterns (>= fixed) into the per-field VDC0 dynamic arena,
-// deduplicating repeated patterns within the same field.
-static unsigned draw_player_fx_oam(const StageView *view, unsigned fx_base, unsigned fx_room)
+// Copies only overflow patterns (>= fixed) into the VDC0 arena.
+static void draw_player_fx_oam(const StageView *view)
 {
     unsigned key_base = active_layout[9];
     unsigned fixed = active_layout[4];
     unsigned base_count = active_layout[6];
-    if (!base_count) return 0;
+    if (!base_count) return;
     unsigned max_rel = player_frames[2 * (base_count - 1)];
-    unsigned fx_used = 0;
-    unsigned fx_src[32];
+    unsigned copies = 0;
 
     for (unsigned i = 0; i < oam_count; i++) {
         const unsigned short *entry = oam_list[i].entry;
@@ -281,26 +291,23 @@ static unsigned draw_player_fx_oam(const StageView *view, unsigned fx_base, unsi
             if (pattern < fixed) {
                 vdc_pat = sizeof actor_tiles / 128 + pattern;
             } else {
-                // Reuse already-staged overflow pattern within this field.
-                unsigned s = 0;
-                while (s < fx_used && fx_src[s] != pattern) s++;
-                if (s == fx_used) {
-                    if (fx_used >= fx_room || fx_used >= 32u) continue;
+                // Leave the objects some of the arena.
+                int held, slot = copies < 32 ? arena_take(ARENA_PLAYER | pattern, 1, &held) : -1;
+                if (slot < 0) continue;
+                if (!held) {
+                    copies++;
                     king_set_kram_read(0x80000000u + (pattern - fixed) * 64u, 1);
                     king_kram_stream();
-                    vdc_set_vram_write(VDC0, (fx_base + fx_used) * 64u);
+                    vdc_set_vram_write(VDC0, (unsigned)slot * 64u);
                     vdc_vram_stream(VDC0);
                     for (int k = 0; k < 64; k++) vdc_vram_put(VDC0, king_kram_get());
-                    fx_src[fx_used] = pattern;
-                    s = fx_used++;
                 }
-                vdc_pat = fx_base + s;
+                vdc_pat = (unsigned)slot;
             }
             sprite_queue(VDC0, ax + dx, ay + dy, vdc_pat,
                          pal | prio | (((hw_fx ^ pfx) & 1u) << 11) | (((hw_fy ^ pfy) & 1u) << 15));
         }
     }
-    return fx_used;
 }
 
 static int draw_companion_oam(int n)
@@ -364,11 +371,9 @@ static void draw_rings_oam(void)
     }
 }
 
-// Returns number of dynamic VDC0 arena slots consumed by secondary player FX.
-static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned arena_base, unsigned arena_room)
+static void draw(const StageView *p, const Controls *c, int camera)
 {
     int n = 0;
-    unsigned fx_used = 0;
 
     sprite_begin();
     oam_scan(p, 0, 0);
@@ -407,7 +412,7 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
         // Draw Cream's companion Cheese if active.
         n = draw_companion_oam(n);
         // Draw boost afterimages and double-jump / attack FX.
-        fx_used = draw_player_fx_oam(p, arena_base, arena_room);
+        draw_player_fx_oam(p);
         // Draw static, scattered, and magnetic rings from live SA2 OAM (exact offsetX=8, offsetY=16).
         draw_rings_oam();
     } else {
@@ -419,5 +424,4 @@ static unsigned draw(const StageView *p, const Controls *c, int camera, unsigned
             }
         }
     }
-    return fx_used;
 }

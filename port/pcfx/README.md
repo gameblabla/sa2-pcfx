@@ -173,7 +173,10 @@ integration work. The normal disc build also retains AgbMain.
 
 ## Object archive and silent audio
 
-The European object manifest selects 7431 PNG frames. objects.idx uses
+The European object manifest selects 7431 PNG files. Seven animations, listed in
+`tools/objects.py`, keep all their frames in one tall PNG, so the archive holds 7515
+frames. `make frames-check` draws every frame the animation scripts can show from
+both the GBA tables and these records and compares the pixels. objects.idx uses
 20-byte little-endian records with three 32-bit values (original tile
 index, byte offset into objects.bin and pattern size), then four 16-bit
 values (animation ID, width, height and reserved zero). Each object
@@ -234,7 +237,9 @@ the act window stages the floor read from screens.bin.
 Run these from port/pcfx with pcfx-headless on PATH. The emulator tests
 use temporary save directories. Pass --bios to override ~/.mednafen/pcfx.rom.
 `python3 tests/run.py` runs and jumps through Leaf Forest on the normal disc and
-fails if more than 6 of 1245 fields pass without a game tick. With `--colors`, on
+fails if more than 6 of 1245 pictures are missed. It also runs through the Leaf
+Forest boss and both Hot Crater acts, allows 4 missed pictures in 599 fields, and
+checks that their title cards appear. With `--colors`, on
 the PCFX_TEST_CAMPAIGN disc, it compares the sprite palettes after an act change.
 Touching main.c forces the changed test flags into the next disc.
 
@@ -272,3 +277,22 @@ Every screen fades its sprites with its backgrounds, as `BLDCNT` asks. Base colo
 stay in `sprite_pal` and `menu_pal`, and the faded copies are written in vertical
 blank. The engine no longer copies tilemaps to the GBA screen blocks, which the
 port never shows. `src/memory.c` replaces the SDK's byte-wise memset and memcpy.
+
+## Speed and memory
+
+A stage tick has one field, some 358,000 cycles. A tick that runs over starts the
+next one at once, so one picture repeats and the clock keeps its pace.
+`src/raster.S` writes the BG3 scroll bands from a raw raster interrupt, which the
+Hot Crater heat haze takes on every second line. Vertical blank goes on to
+`raster_blank()`. Sprite palettes that change during play are queued for it too,
+since a palette write inside the picture shows as dots.
+
+Sprites that do not fit on VDC1 are copied to VDC0. The two pattern banks alternate
+and keep their contents, so a sprite that was already copied costs nothing
+(`arena_take()` in `src/sat.h`). `tools/acts.py` marks the terrain tiles that can
+hide a sprite in bit 15 of the tile lookup.
+
+`LOW_RAM` puts a table in the 30 KB below the program, from 0x400 to 0x7BC0. The
+special stage floor and the BIOS use what follows. `core.mk` builds the files that
+run every tick with -O2 and menus, cutscenes and multiplayer with -Oz. `COLD` in
+`src/memory.h` does the latter for a single function.

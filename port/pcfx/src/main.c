@@ -46,6 +46,13 @@ static void put(unsigned address, unsigned value)
     king_kram_write(value);
 }
 
+static void put_run(unsigned address, int step, const u16 *data, int count)
+{
+    king_set_kram_write(address, step);
+    king_kram_stream();
+    while (count--) king_kram_put(*data++);
+}
+
 static void upload(unsigned addr, const u16 *data, unsigned bytes)
 {
     unsigned count = bytes / 2;
@@ -82,7 +89,7 @@ static void place_layers(void)
     }
 }
 
-static void display(void)
+static COLD void display(void)
 {
     king_init();
     king_set_kram_mode(1);
@@ -147,7 +154,7 @@ void PcfxSpecialStageExit(void);
 void PcfxCutsceneExit(void);
 void PcfxSceneExit(void);
 
-static int load_player(unsigned ch)
+static COLD int load_player(unsigned ch)
 {
     if (ch >= 5) ch = 0;
     select_player_layout(ch);
@@ -230,6 +237,7 @@ static void begin_screen_load(void)
     // Turning the layers off during the picture would cut it in half.
     game_screen_wait_frame();
     screen_generation++;
+    arena_forget();
     menu_pending = 1;
     king_disable_microprogram();
     place_layers();
@@ -239,7 +247,7 @@ static void begin_screen_load(void)
     sprite_begin();
 }
 
-int PcfxPrepareStage(unsigned level)
+COLD int PcfxPrepareStage(unsigned level)
 {
     unsigned index = level - level/4;
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
@@ -313,7 +321,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end)
     return ok;
 }
 
-static int load_screen(unsigned id)
+static COLD int load_screen(unsigned id)
 {
     if (id >= sizeof screens / sizeof screens[0]) return 0;
     unsigned bytes = screens[id].bytes;
@@ -326,7 +334,7 @@ static int load_screen(unsigned id)
         && size && size <= bytes-544 && w*h*2 <= bytes-544-size;
 }
 
-static int load_clouds(void)
+static COLD int load_clouds(void)
 {
     if (!load_screen(TM_STAGE_1_BG_0_COPY) || read32(screen_bank) != 32
         || read32(screen_bank+4) != 30 || read32(screen_bank+8) != 4) return 0;
@@ -386,7 +394,10 @@ void wait_pcfx_field(void)
     }
     else if (in_title && pending_title_valid && pending_title_fade_valid)
         fade_prepare(pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY);
+    // Palettes may only change in the blank.
+    if (stage_active() && !fade_ready && tick_is_late()) return;
     game_screen_wait_frame();
+    tick_begins();
 }
 
 static int stage_active(void)
@@ -425,8 +436,10 @@ static void stage_background(unsigned frame)
             king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
             king_set_bg_mode(player.level / 4 == 0 ? mode : 0, mode, mode, mode);
         }
+        palette_busy = 1;
         for (unsigned i = 0; i < 256; i++)
             tetsu_set_palette(i, blend_yuv(0x0088, colors[i], brightness));
+        palette_busy = 0;
     }
     stage_brightness = brightness;
 }
@@ -618,18 +631,19 @@ int main(void)
                 loaded_character = -1;
             }
         }
-        unsigned arena_room = (player_end < VDC_MAX_PATTERNS) ? (VDC_MAX_PATTERNS - player_end) / 2 : 0;
-        unsigned arena_base = player_end + (fields & 1) * arena_room;
+        arena_begin(player_end, fields & 1);
         if (!stage_brightness) {
             effects_timer_stop();
             sprite_begin();
-            draw_objects(&player, camera, x, y, arena_base, arena_room, 0);
+            oam_scan(&player, 0, 0);
+            draw_objects(&player, camera, x, y);
             continue;
         }
-        unsigned fx_used = draw(&player, &state, camera, arena_base, arena_room);
+        // The pattern banks alternate, so the last frame has to be on screen first.
         raster_wait_shown();
+        draw(&player, &state, camera);
         present_scroll(&player, x, y);
-        draw_objects(&player, camera, x, y, arena_base, arena_room, fx_used);
+        draw_objects(&player, camera, x, y);
         raster_pending = 1;
     }
 }

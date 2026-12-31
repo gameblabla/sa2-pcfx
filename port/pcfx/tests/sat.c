@@ -14,13 +14,14 @@ static u16 vram[2][65536];
 static unsigned wr[2], rd;
 static void vdc_set_vram_write(int chip, unsigned addr) { wr[chip] = addr; }
 static void vdc_set_vram_read(int chip, unsigned addr) { rd = addr; }
-static u16 vdc_vram_read(int chip) { return vram[chip][rd++]; }
+static u16 vdc_vram_get(int chip) { return vram[chip][rd++]; }
 static void vdc_vram_put(int chip, u16 value)
 {
     assert(wr[chip] < 65536);
     vram[chip][wr[chip]++] = value;
 }
 
+#include "kram_map.h"
 #include "sat.h"
 
 #include <stdio.h>
@@ -45,7 +46,7 @@ static const u16 *table(int offset)
 }
 const u16 *act_metatiles(void) { return table(8); }
 const u16 *act_grid(int layer) { return table(12+4*layer); }
-static void put(unsigned a, unsigned v) {}
+static void put_run(unsigned a, int step, const u16 *data, int count) {}
 #include "occlusion.h"
 
 static void check_raise(void)
@@ -75,14 +76,16 @@ static void check_occlusion(void)
     assert(sprite_queue(0, 109, 102, 0, 0x10));
     for (int i = 0; i < 7; i++)
         assert(sprite_queue(0, i == 6 ? 125 : 93 + i%3*16, 118 - i/3*16, 0, 0x8020));
-    clip_sat(0, 984, 10, 7989, 1687);
+    arena_begin(1020 - 2*22, 0);
+    clip_sat(0, 0, 0, 7989, 1687);
     assert(sprite_sat[0][0][0] == 166 && !sprite_sat[0][0][3]);
     for (int i = 1; i <= 7; i++) assert(!sprite_sat[0][i][0]);
 
     // A wide VDC1 spill can land in a VDC0 bank with an odd base.
+    arena_begin(981, 0);
     sprite_begin();
     assert(sprite_queue(0, 21, 81, 0, 0x1120));
-    clip_sat(0, 981, 11, 7989, 1687);
+    clip_sat(0, 0, 0, 7989, 1687);
     assert(sprite_sat[0][0][2] == 984*2);
 
     // Compare a flipped piece spanning the grassy edge with KING pixels.
@@ -119,16 +122,48 @@ int main(void)
     assert(!sprite_queue(VDC1, 0, 30, 2, 0));
     assert(sprite_queue(VDC1, 0, 31, 2, 0));
     for (int i = 0; i < 1024; i++) vram[VDC1][i] = i;
-    spill_base = 1012;
+    // Two banks of 10 from 1000. Repeats share a copy and blocks are aligned.
+    arena_begin(1000, 0);
     spill_object(0, 0, 2, 0);
     spill_object(16, 0, 2, 0);
-    assert(spill_used == 1);
     spill_object(32, 0, 4, 0x1100);
-    assert(spill_used == 8);
-    assert(!memcmp(vram[0] + 1016*64, vram[1] + 4*64, 512));
-    spill_object(64, 0, 10, 0);
-    assert(sprite_count[0] == 3);
+    assert(!memcmp(vram[0] + 1009*64, vram[1] + 2*64, 128));
+    assert(!memcmp(vram[0] + 1000*64, vram[1] + 4*64, 512));
+    // Another block fits. The third does not.
+    spill_object(64, 0, 8, 0x1100);
+    spill_object(96, 0, 12, 0x1100);
+    assert(sprite_count[0] == 4);
+    assert(!memcmp(vram[0] + 1004*64, vram[1] + 8*64, 512));
     sprite_commit_sat(VDC0);
-    assert(vram[0][0xff02] == 2024 && vram[0][0xff0a] == 2032);
+    assert(vram[0][0xff02] == 2018 && vram[0][0xff06] == 2018 && vram[0][0xff0a] == 2000);
+    // The other bank has to be filled. The first one still holds everything.
+    sprite_begin();
+    arena_begin(1000, 1);
+    unsigned before = wr[VDC0];
+    spill_object(0, 0, 2, 0);
+    assert(sprite_sat[0][0][2] == 1019*2 && wr[VDC0] != before);
+    sprite_begin();
+    arena_begin(1000, 0);
+    before = wr[VDC0];
+    spill_object(0, 0, 4, 0x1100);
+    spill_object(32, 0, 2, 0);
+    assert(sprite_sat[0][0][2] == 2000 && sprite_sat[0][1][2] == 2018 && wr[VDC0] == before);
+    // A cached VDC1 slot may hold something else next time.
+    spill_object(48, 0, VDC1_FIXED_OBJECTS, 0);
+    sprite_begin();
+    arena_begin(1000, 0);
+    before = wr[VDC0];
+    spill_object(48, 0, VDC1_FIXED_OBJECTS, 0);
+    assert(wr[VDC0] != before);
+    // Any other screen can overwrite it all.
+    arena_forget();
+    sprite_begin();
+    arena_begin(1000, 0);
+    assert(arena_take(2, 1, &(int){0}) == 1009 && arena_tags[0][0] == ARENA_NONE);
+    sprite_begin();
+    sprite_queue(VDC0, 0, 0, 1012, 0);
+    sprite_queue(VDC0, 0, 0, 1016, 0);
+    sprite_queue(VDC0, 0, 0, 1016, 0);
+    sprite_commit_sat(VDC0);
     for (int i = 0xff0c; i < 65536; i++) assert(!vram[0][i]);
 }

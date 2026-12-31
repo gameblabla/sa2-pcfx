@@ -38,25 +38,38 @@ def manifest():
             yield (Path('../..') / re.fullmatch(r'\.incbin "([^"]+)"', line)[1]).with_suffix('.png')
 
 
+# These animations keep all their square frames in one tall PNG.
+STRIPS = (707, 714, 727, 848, 853, 854, 882)
+
+
+def frames():
+    for path in manifest():
+        with Image.open(path) as image:
+            assert image.mode == 'P' and image.getextrema()[1] < 16
+            w, h = image.size
+            assert not (w%8 or h%8)
+            anim = int(path.parent.name[5:9])
+            step = w if anim in STRIPS else h
+            assert not h%step
+            for y in range(0, h, step):
+                yield anim, image.crop((0, y, w, y+step))
+
+
 def build():
     archive = bytearray()
     directory = []
     tile = 0
     previous = None
-    for path in manifest():
-        anim = int(path.parent.name[5:9])
+    for anim, image in frames():
         if anim != previous:
             archive += bytes(-len(archive) % 2048)
             previous = anim
-        with Image.open(path) as image:
-            assert image.mode == 'P' and image.getextrema()[1] < 16
-            w, h = image.size
-            assert not (w%8 or h%8)
-            data = patterns(image)
-            directory.append(pack('<IIIHHHH', tile, len(archive), len(data), anim, w, h, 0))
-            archive += palette(tuple(image.getpalette()[:48])) + data
-            tile += w*h//64
-    assert tile*32 == 0x579460 and len(directory) == 7431
+        w, h = image.size
+        data = patterns(image)
+        directory.append(pack('<IIIHHHH', tile, len(archive), len(data), anim, w, h, 0))
+        archive += palette(tuple(image.getpalette()[:48])) + data
+        tile += w*h//64
+    assert tile*32 == 0x579460 and len(directory) == 7515
     index = b''.join(directory)
     Path('build/objects.bin').write_bytes(archive + bytes(-len(archive)%2048))
     Path('build/objects.idx').write_bytes(index)

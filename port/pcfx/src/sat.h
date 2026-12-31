@@ -1,11 +1,11 @@
 #pragma once
 
 // Keep the previous SATs intact while the engine runs tasks and loads backgrounds.
-static u16 sprite_sat[2][64][4];
+static LOW_RAM u16 sprite_sat[2][64][4];
 static unsigned sprite_count[2];
 // Entries past this one can still move in front of the player on VDC0.
 static unsigned sprite_front;
-static u8 sprite_lines[2][HEIGHT] __attribute__((aligned(4)));
+static LOW_RAM u8 sprite_lines[2][HEIGHT];
 
 // Emulator checks can count what a field failed to show, by cause.
 enum { DROP_SAT, DROP_PATTERN, DROP_PALETTE, DROP_CLIP, DROP_PLAYER, DROP_SHARED, DROP_CAUSES };
@@ -99,40 +99,85 @@ static void sprite_raise(void)
     memcpy(sprite_sat[VDC0][sprite_front++], entry, sizeof entry);
 }
 
-// Copy native patterns only when VDC1 runs out of entries or line fetches.
-// Uses a double-buffered dynamic arena above the live player and companion slots
-// so the preceding SAT can still finish scanning. Repeated pieces (e.g. boss
-// chain links, projectiles, explosions) reuse the exact same copy.
-enum { SPILL_SIZE = 8, SPILL_MAX = 64 };
-static unsigned spill_base, spill_used, spill_limit = SPILL_SIZE;
-static unsigned spill_src[SPILL_MAX];
+// Spare VDC0 patterns above the live player and companion slots: afterimages,
+// objects that did not fit on VDC1 and clipped copies. Two banks alternate so
+// the preceding SAT can still finish scanning. Each bank remembers what its
+// slots hold, since most copies are the same from one tick to the next.
+enum { ARENA_MAX = 96, ARENA_NONE = 0xffff, ARENA_PLAYER = 0x8000 };
+enum { SLOT_IDLE, SLOT_USED, SLOT_RECENT };
+static LOW_RAM u16 arena_tags[2][ARENA_MAX];
+static LOW_RAM u8 arena_slots[2][ARENA_MAX];
+static unsigned arena_start = ~0u, arena_bank, arena_base, arena_room;
 
+// Something else wrote to VDC0, or the source patterns changed.
+static void arena_forget(void) { arena_start = ~0u; }
+
+static void arena_begin(unsigned start, unsigned bank)
+{
+    if (start != arena_start) {
+        memset(arena_tags, 255, sizeof arena_tags);
+        memset(arena_slots, SLOT_IDLE, sizeof arena_slots);
+        arena_start = start;
+        arena_room = start < VDC_MAX_PATTERNS ? (VDC_MAX_PATTERNS - start) / 2 : 0;
+        if (arena_room > ARENA_MAX) arena_room = ARENA_MAX;
+    }
+    arena_bank = bank;
+    arena_base = start + bank * arena_room;
+    u8 *slots = arena_slots[bank];
+    for (unsigned i = 0; i < arena_room; i++) slots[i] = slots[i] == SLOT_USED ? SLOT_RECENT : SLOT_IDLE;
+}
+
+// Find count aligned patterns that already hold tag, or else some to fill.
+// Returns a VDC0 pattern number, or -1.
+static int arena_take(unsigned tag, unsigned count, int *held)
+{
+    u16 *tags = arena_tags[arena_bank];
+    u8 *slots = arena_slots[arena_bank];
+    unsigned first = -arena_base & (count - 1u);
+    *held = 0;
+    if (tag != ARENA_NONE) {
+        for (unsigned i = first; i + count <= arena_room; i += count) {
+            if (tags[i] != tag) continue;
+            unsigned j = 1;
+            while (j < count && tags[i + j] == tag + j) j++;
+            // The VDC1 cache slots change what they hold. Trust those copies
+            // for this field only.
+            if (j < count || (slots[i] != SLOT_USED && tag < ARENA_PLAYER && tag >= VDC1_FIXED_OBJECTS)) continue;
+            for (j = 0; j < count; j++) slots[i + j] = SLOT_USED;
+            *held = 1;
+            return (int)(arena_base + i);
+        }
+    }
+    // Keep what the last use of this bank needed as long as there is room.
+    // Single patterns fill from the end so that large blocks stay free.
+    for (int recent = 0; recent < 2; recent++) {
+        for (unsigned n = first; n + count <= arena_room; n += count) {
+            unsigned i = count > 1 ? n : arena_room - 1 - n, j = 0;
+            while (j < count && (slots[i + j] == SLOT_IDLE || (recent && slots[i + j] == SLOT_RECENT))) j++;
+            if (j < count) continue;
+            for (j = 0; j < count; j++) {
+                slots[i + j] = SLOT_USED;
+                tags[i + j] = (u16)(tag == ARENA_NONE ? tag : tag + j);
+            }
+            return (int)(arena_base + i);
+        }
+    }
+    return -1;
+}
+
+// Copy native patterns only when VDC1 runs out of entries or line fetches.
+// Repeated pieces (e.g. boss chain links, projectiles, explosions) share one.
 static void spill_object(int x, int y, unsigned pattern, unsigned attr)
 {
     unsigned count = sat_width_cells(attr) * sat_height_cells(attr);
-    unsigned limit = spill_limit ? spill_limit : SPILL_SIZE;
-    if (limit > SPILL_MAX) limit = SPILL_MAX;
-    unsigned slot = 0;
-    for (; slot + count <= spill_used; ) {
-        unsigned abs_s = spill_base + slot;
-        if ((abs_s & (count - 1u)) == 0) {
-            unsigned i = 0;
-            while (i < count && spill_src[slot + i] == pattern + i) i++;
-            if (i == count) break;
-        }
-        slot++;
-    }
-    if (slot + count > spill_used) {
-        unsigned abs_slot = (spill_base + spill_used + count - 1u) & ~(count - 1u);
-        slot = abs_slot - spill_base;
-    }
-    if (slot + count > limit) { DROP(DROP_PATTERN); return; }
-    if (!sprite_queue(VDC0, x, y, spill_base + slot, attr)) { DROP(DROP_SAT); return; }
-    if (slot + count <= spill_used) return;
-    while (spill_used < slot) spill_src[spill_used++] = ~0u;
-    for (unsigned i = 0; i < count; i++) spill_src[spill_used++] = pattern + i;
+    if (!sprite_queue(VDC0, x, y, 0, attr)) { DROP(DROP_SAT); return; }
+    int held, slot = arena_take(pattern, count, &held);
+    if (slot < 0) { sprite_count[VDC0]--; DROP(DROP_PATTERN); return; }
+    sprite_sat[VDC0][sprite_count[VDC0] - 1][2] = (u16)(slot * 2);
+    if (held) return;
     vdc_set_vram_read(VDC1, pattern * 64);
-    vdc_set_vram_write(VDC0, (spill_base + slot) * 64);
+    vdc_vram_stream(VDC1);
+    vdc_set_vram_write(VDC0, (unsigned)slot * 64);
     vdc_vram_stream(VDC0);
-    for (unsigned i = 0; i < count * 64; i++) vdc_vram_put(VDC0, vdc_vram_read(VDC1));
+    for (unsigned i = 0; i < count * 64; i++) vdc_vram_put(VDC0, vdc_vram_get(VDC1));
 }

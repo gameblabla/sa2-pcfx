@@ -1,4 +1,6 @@
 #pragma once
+
+#include "memory.h"
 #include "leaf.h"
 
 #ifdef PCFX_DISC
@@ -19,54 +21,76 @@ enum { WIDTH = 256, HEIGHT = 240,
 #define MAX_X (map_width*96-WIDTH)
 #define MAX_Y (map_height*96-HEIGHT)
 
-static unsigned cell(const unsigned short *grid, int x, int y)
+static inline unsigned cell(const unsigned short *grid, int x, int y)
 {
     if ((unsigned)x >= (unsigned)map_width*12 || (unsigned)y >= (unsigned)map_height*12)
         return 0;
     unsigned tile = grid[y/12*map_width + x/12];
     unsigned descriptor = act_metatiles()[tile*144 + y%12*12 + x%12];
-    return (descriptor & 0xf000) | terrain_lookup[descriptor & 4095];
+    return (descriptor & 0xf000) | (terrain_lookup[descriptor & 4095] & 4095);
 }
 
-// The character numbers of a few cells in one row.
-static inline void cells(const unsigned short *grid, int x, int y, int count, unsigned *out)
+// Writes a run of cells to KING's maps. Provided by the renderer.
+static void put_run(unsigned address, int step, const unsigned short *data, int count);
+// The loaded characters, laid out like KING's maps. In world_cover, bit n tells
+// whether the cell on layer n can hide a sprite.
+static LOW_RAM unsigned short world_tiles[2][64*64];
+static LOW_RAM unsigned char world_cover[64*64];
+
+// One row or column of a layer, up to COLS cells long.
+static void run(int layer, int x, int y, int vertical, int count)
 {
-    if ((unsigned)y >= (unsigned)map_height*12) {
-        while (count--) *out++ = 0;
-        return;
-    }
-    unsigned my = (unsigned)y/12, mx = (unsigned)x/12, column = (unsigned)x - mx*12;
-    const unsigned short *tiles = act_metatiles() + ((unsigned)y - my*12)*12;
-    const unsigned short *source = grid + my*map_width, *row = 0;
-    for (; count--; x++) {
-        if ((unsigned)x >= (unsigned)map_width*12) {
-            // Left of the map x turns up at 0 again.
-            mx = 0;
-            column = 0;
-            row = 0;
-            *out++ = 0;
-            continue;
+    const unsigned short *grid = layer ? Map_zone_1_act_1_fg1 : Map_zone_1_act_1_fg0;
+    const unsigned short *metatiles = act_metatiles(), *source = 0;
+    unsigned width = (unsigned)map_width*12, height = (unsigned)map_height*12;
+    unsigned address = (unsigned)(y&63)*64 + (unsigned)(x&63), in_metatile = 0;
+    int step = vertical ? 64 : 1, stride = vertical ? 12 : 1;
+    unsigned char bit = (unsigned char)(1 << layer), *cover = world_cover + address;
+    unsigned short *tile = world_tiles[layer] + address;
+    // Cells until the map wraps back to its first row or column.
+    int before_wrap = 64 - ((vertical ? y : x) & 63);
+    unsigned short data[COLS];
+    for (int i = 0; i < count; i++) {
+        unsigned value = 0, covers = 0;
+        if ((unsigned)x < width && (unsigned)y < height) {
+            if (!source) {
+                unsigned mx = (unsigned)x/12, my = (unsigned)y/12;
+                unsigned cx = (unsigned)x - mx*12, cy = (unsigned)y - my*12;
+                source = metatiles + grid[my*(unsigned)map_width + mx]*144 + cy*12 + cx;
+                in_metatile = 12 - (vertical ? cy : cx);
+            }
+            unsigned descriptor = *source;
+            unsigned found = terrain_lookup[descriptor & 4095];
+            value = (descriptor & 0xf000) | (found & 4095);
+            covers = found >> 15; // Worked out by tools/acts.py
+            source += stride;
+            if (!--in_metatile) source = 0;
         }
-        if (!row) row = tiles + source[mx]*144;
-        *out++ = terrain_lookup[row[column] & 4095] & 4095;
-        if (++column == 12) {
-            column = 0;
-            mx++;
-            row = 0;
+        data[i] = (unsigned short)value;
+        if (i == before_wrap) {
+            cover -= 64*step;
+            tile -= 64*step;
         }
+        *tile = value & 4095;
+        tile += step;
+        *cover = covers ? *cover | bit : *cover & ~bit;
+        cover += step;
+        if (vertical) y++;
+        else x++;
     }
+    address += (unsigned)layer*4096;
+    if (count > before_wrap) {
+        put_run(address, step, data, before_wrap);
+        put_run(address + (unsigned)(before_wrap*step) - 64u*(unsigned)step, step, data + before_wrap, count - before_wrap);
+    } else
+        put_run(address, step, data, count);
 }
-
-static void put(unsigned address, unsigned value);
 
 static void strip(int x, int y, int w, int h)
 {
-    for (int j = y; j < y+h; ++j) {
-        for (int i = x; i < x+w; ++i) {
-            unsigned addr = (j&63)*64 + (i&63);
-            put(addr, cell(Map_zone_1_act_1_fg0, i, j));
-            put(4096+addr, cell(Map_zone_1_act_1_fg1, i, j));
-        }
+    for (int layer = 0; layer < 2; layer++) {
+        if (w < h) for (int i = 0; i < w; i++) run(layer, x + i, y, 1, h);
+        else for (int j = 0; j < h; j++) run(layer, x, y + j, 0, w);
     }
 }
 

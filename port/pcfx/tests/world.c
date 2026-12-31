@@ -11,6 +11,11 @@ static void put(unsigned address, unsigned value)
     writes++;
 }
 
+static void put_run(unsigned address, int step, const unsigned short *data, int count)
+{
+    for (; count--; address += step) put(address, *data++);
+}
+
 static void check(int x, int y)
 {
     writes = 0;
@@ -20,6 +25,10 @@ static void check(int x, int y)
             int addr = (j&63)*64+(i&63);
             assert(bat[addr] == cell(Map_zone_1_act_1_fg0,i,j));
             assert(bat[4096+addr] == cell(Map_zone_1_act_1_fg1,i,j));
+            for (int k=0; k<2; k++) {
+                assert(world_tiles[k][addr] == (bat[4096*k+addr] & 4095));
+                assert(!(world_cover[addr] >> k)); // leaf.h has no cover bits
+            }
         }
     }
 }

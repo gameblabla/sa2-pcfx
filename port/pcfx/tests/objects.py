@@ -4,14 +4,14 @@ from struct import iter_unpack
 import sys
 from PIL import Image, ImageChops
 sys.path.insert(0, 'tools')
-from objects import manifest
+from objects import frames as source_frames
 
 archive = Path('build/objects.bin').read_bytes()
 records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
 tile = end = 0
 prev = None
-for path, (first, offset, size, anim, w, h, _) in zip(manifest(), records, strict=True):
-    assert first == tile and anim == int(path.parent.name[5:9])
+for (number, source), (first, offset, size, anim, w, h, _) in zip(source_frames(), records, strict=True):
+    assert first == tile and anim == number
     if anim != prev:
         end += -end%2048
         prev = anim
@@ -31,10 +31,9 @@ for path, (first, offset, size, anim, w, h, _) in zip(manifest(), records, stric
             piece = ImageChops.add(piece, bits.convert('L').point([0]*255+[1<<p]))
         cols = (w+15)//16
         out.paste(piece, (j//128%cols*16, j//128//cols*16))
-    with Image.open(path) as source:
-        assert out.tobytes() == source.tobytes(), path
-assert tile*32 == 0x579460 and len(records) == 7431
-print('Verified all 7431 VDC object frames')
+    assert out.tobytes() == source.tobytes(), (anim, first)
+assert tile*32 == 0x579460 and len(records) == 7515
+print('Verified all 7515 VDC object frames')
 
 # Reassemble each resident body pose from the dictionary and its draw list.
 header = Path('build/leaf.h').read_text()
