@@ -22,7 +22,7 @@ prefix = f'build/{name}'
 Path(prefix+'.txt').write_text('\n'.join(commands)+'\n')
 # The Hammer Tank is in full view for its first two seconds only.
 extra = -320 if index == 2 else 0
-subprocess.run([emulator, '--bios-dir', bios, '--pcfx', '--auto-run',
+subprocess.run([emulator, '--bios-dir', bios, '--pcfx', '--no-fxbmp', '--auto-run',
                 '--frames', str(3550 + 240*steps + extra + (80 if steps else 0)), '--commands', prefix+'.txt',
                 '--screenshot', prefix+'.png', '--dump', 'ram', prefix+'.ram',
                 'build/sa2fx.cue'], check=True)

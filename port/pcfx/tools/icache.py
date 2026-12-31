@@ -41,7 +41,7 @@ def trace(job):
     with TemporaryDirectory() as tmp:
         base = ['--pcfx', '--bios-dir', bios, '--save-dir', tmp]
         state, pad = Path(tmp, 'state'), Path(tmp, 'pad.txt')
-        subprocess.run([emulator, *base, '--auto-run', '--commands', script, '--frames', str(start),
+        subprocess.run([emulator, *base, '--no-fxbmp', '--auto-run', '--commands', script, '--frames', str(start),
                         '--state-out', state, cue], check=True, stdout=subprocess.DEVNULL)
         pad.write_text(shifted(script, start))
         subprocess.run([tracer, *base, '--commands', pad, '--state-in', state, '--frames', str(FIELDS), cue],

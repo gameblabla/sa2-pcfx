@@ -300,7 +300,7 @@ the following from `port/pcfx`. The last two commands restore the game build.
 ```sh
 touch src/main.c
 make cd EXTRA_CFLAGS=-DPCFX_TEST_SFX
-pcfx-headless --bios-dir ~/.mednafen/pcfx.rom --pcfx --auto-run --frames 2100 --wav build/sfx.wav build/sa2fx.cue
+pcfx-headless --bios-dir ~/.mednafen/pcfx.rom --pcfx --no-fxbmp --auto-run --frames 2100 --wav build/sfx.wav build/sa2fx.cue
 python3 tests/sfx_capture.py
 touch src/main.c
 make cd
@@ -367,9 +367,15 @@ additional game samples or pitched variants for non-GM triggers. Run
 `python3 tests/music.py` to check note timing, kit routing and channel
 allocation before rendering.
 
-PC-FX save code uses two BIOS-managed files in /SRAM/SA2 with the
-game's original version and checksum. It never formats storage. Host
-tests simulate short reads, a damaged record and a failed write. The
+With a mounted FX-BMP, the first screen selects internal memory or card.
+Use Up or Down and confirm with I or RUN. Without a usable card the game
+goes straight to internal memory. Use `--no-fxbmp` for scripted boots.
+The choice lasts until reboot. The BIOS manages `SAVE0.DAT` and `SAVE1.DAT`
+under `/SRAM/SA2` or `/CARD/SA2`, keeping the previous verified generation.
+The game never formats storage or switches devices on a failed write.
+Single-player results and endings save zone and character unlocks through
+the original decomp save routines. Host tests check both volumes, unlocks,
+short reads, a damaged record and a failed write. The
 boot loop initializes the game state and reads any existing profile.
 The BIOS filesystem uses an 8 KiB work area. Run `make options-check`
 with `PCFX_BIOS_DIR` set to test the Options menu in an isolated emulator

@@ -31,7 +31,7 @@ def emulate(frames, commands, *options):
     with TemporaryDirectory() as saves:
         path = Path(saves)/'commands.txt'
         path.write_text(commands)
-        subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', saves, '--pcfx', '--auto-run',
+        subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', saves, '--pcfx', '--no-fxbmp', '--auto-run',
                         '--frames', str(frames), '--commands', path, *options, 'build/sa2fx.cue'],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

@@ -213,6 +213,40 @@ def solid_color(name):
     return used.pop()
 
 
+def storage_screen():
+    """One KING plane. Swap two palette entries to move the highlight."""
+    from PIL import ImageDraw, ImageFont
+    screen = Image.new('P', (256, 240), 1)
+    draw = ImageDraw.Draw(screen)
+    for y in range(0, 240, 24):
+        for x in range(y % 48, 256, 48):
+            draw.rectangle((x, y, x+23, y+23), fill=2)
+    draw.rounded_rectangle((14, 38, 241, 201), 12, fill=3, outline=4, width=3)
+
+    def label(y, text, size, ink):
+        font = ImageFont.load_default(size=size)
+        draw.text((128, y), text, font=font, anchor='mm', fill=ink)
+        if size >= 15:
+            draw.text((129, y), text, font=font, anchor='mm', fill=ink)
+
+    label(64, 'SAVE LOCATION', 20, 4)
+    for i, text in enumerate(('INTERNAL MEMORY', 'FX-BMP CARD')):
+        y = 103 + 40*i
+        draw.rounded_rectangle((30, y-16, 225, y+16), 6, fill=5+i)
+        label(y, text, 15, 3)
+    label(181, 'UP / DOWN    I OR RUN TO SELECT', 11, 7)
+    palette = [color(rgb) for rgb in ('0 0 0', '32 82 164', '38 101 184', '8 26 70',
+                                      '255 218 30', '255 218 30', '85 190 222', '255 255 255')]
+    tiles, bat = {}, []
+    for y in range(0, 240, 8):
+        for x in range(0, 256, 8):
+            pixels = screen.crop((x, y, x+8, y+8)).tobytes()
+            tile = pack(
+                '<16H', *(sum(pixels[i+j] << (12-4*j) for j in range(4)) for i in range(0, 64, 4)))
+            bat.append(tiles.setdefault(tile, len(tiles)))
+    return pack('<8H960H', *palette, *bat) + b''.join(tiles)
+
+
 def build():
     all_blob = bytearray()
     table = []
@@ -228,8 +262,12 @@ def build():
         all_blob.extend(blob)
         table.append(f'    {{ {sec}, {len(blob)}, {desc_bytes}, {pat_bytes}, {wedge}, {wedge_bytes} }}, /* {name}: {nframes}f {npats}p */')
         print(f'menu {name}: {nframes} frames, {npieces} pieces, {npats} VDC1 patterns, {len(blob)} bytes')
+    storage = storage_screen()
+    storage_sector = len(all_blob) // 2048
+    all_blob += storage + bytes(-len(storage) % 2048)
     Path('build/menus.bin').write_bytes(all_blob)
     Path('build/menus.h').write_text(
+        f'enum {{ STORAGE_SECTOR = {storage_sector}, STORAGE_BYTES = {len(storage)} }};\n'
         'static const struct { unsigned sector, bytes, desc_bytes, pat_bytes, wedge, wedge_bytes; } menu_banks[] = {\n'
         + '\n'.join(table) + '\n};\n'
         + f'enum {{ MENU_WHITE = {solid_color("_ta_and_mp_white_bg")}, '

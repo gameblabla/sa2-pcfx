@@ -75,7 +75,7 @@ if __name__ == '__main__':
             trace = directory/'campaign.csv'
             words = [arg for address in addresses.values() for arg in ('--ram-word', hex(address))]
             subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', saves, '--pcfx',
-                            '--auto-run', '--frames', '29000' if args.extra else '65000',
+                            '--no-fxbmp', '--auto-run', '--frames', '29000' if args.extra else '65000',
                             *([] if args.extra else ['--commands', 'tests/story.txt']),
                             '--ram-csv', trace, *words, directory/'sa2fx.cue'], check=True)
             verify([trace], addresses, args.extra)

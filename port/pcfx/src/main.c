@@ -525,20 +525,59 @@ static void stage_screen_fade(void)
     screen_fade(stage_blackout ? 0 : colors, PcfxIntroFrame < 200);
 }
 
+extern int PcfxCardAvailable(void *work);
+extern void PcfxSelectCard(int use_card);
+
+static COLD int select_storage(void)
+{
+    // The first level bank is still free for BIOS scratch and the menu.
+    if (!PcfxCardAvailable(level_start)) return 1;
+    king_disable_microprogram();
+    unsigned bytes = (STORAGE_BYTES + 2047) & ~2047;
+    if (!load_bank(BINARY_LBA_MENUS_BIN + STORAGE_SECTOR, level_start, level_start + bytes)) return 0;
+    const u16 *pal = (const u16 *)level_start;
+    const u16 *map = pal + 8;
+    for (unsigned i = 0; i < 8; i++) tetsu_set_palette(i, pal[i]);
+    for (unsigned y = 0; y < 30; y++) upload(layer_bat[0] + y*64, map + y*32, 64);
+    upload(layer_cg[0], map + 960, STORAGE_BYTES - (8 + 960)*2);
+    king_set_bg_mode(KING_BGMODE_BAT | KING_BGMODE_16_PAL, 0, 0, 0);
+    king_enable_microprogram();
+
+    unsigned card = 0, last = KEY_A | KEY_START;
+    for (;;) {
+        game_screen_wait_frame();
+        unsigned keys = translate_pad(contrlr_pad_read(0));
+        unsigned hit = keys & ~last;
+        last = keys;
+        if (hit & (KEY_UP | KEY_DOWN)) {
+            card ^= 1;
+            tetsu_set_palette(5, pal[5 + card]);
+            tetsu_set_palette(6, pal[6 - card]);
+        }
+        if (hit & (KEY_A | KEY_START)) break;
+    }
+    PcfxSelectCard(card);
+    king_disable_microprogram();
+    return 1;
+}
+
 int main(void)
 {
     Controls state = {0};
     EngineInit();
-    PcfxInitGameState();
-#ifdef PCFX_TEST_UNLOCK
-    LoadCompletedSaveGame();
-#endif
     if (!load_clouds()
         || !load_bank(BINARY_LBA_GRAPHICS_BIN, graphics_start, graphics_end)) {
         errors = 0x100;
         return 1;
     }
     display();
+    contrlr_pad_init(0);
+    contrlr_pad_init(1);
+    if (!select_storage()) { errors = 0x10000; return 1; }
+    PcfxInitGameState();
+#ifdef PCFX_TEST_UNLOCK
+    LoadCompletedSaveGame();
+#endif
     audio_init();
 #ifdef PCFX_TEST_SFX
     audio_load_bank(SFX_STAGE);
@@ -556,8 +595,6 @@ int main(void)
         }
     }
 #endif
-    contrlr_pad_init(0);
-    contrlr_pad_init(1);
 #ifdef PCFX_TEST_LEVEL
 #ifdef PCFX_TEST_CHARACTER
     extern signed char gSelectedCharacter[];

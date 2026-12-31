@@ -24,7 +24,7 @@ def capture(job):
     script, frame, check = job
     path = Path(f'build/{script}{frame}')
     with TemporaryDirectory() as saves:
-        subprocess.run([emulator, '--bios-dir', bios, '--save-dir', saves, '--pcfx', '--auto-run',
+        subprocess.run([emulator, '--bios-dir', bios, '--save-dir', saves, '--pcfx', '--no-fxbmp', '--auto-run',
                         '--frames', str(frame), '--commands', f'tests/{script}.txt',
                         '--screenshot', path.with_suffix('.png'), '--dump', 'ram', path.with_suffix('.ram'),
                         'build/sa2fx.cue'], check=True, stdout=subprocess.DEVNULL)

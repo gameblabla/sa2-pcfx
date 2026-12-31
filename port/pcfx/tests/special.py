@@ -34,7 +34,7 @@ def check(zone, buttons):
         commands.write_text(f'1690 {buttons}\n2100 NONE\n2300 UP\n2500 UP+RIGHT\n' if buttons else '')
         with TemporaryDirectory() as saves:
             subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', saves, '--pcfx',
-                            '--auto-run', '--frames', '2650' if buttons else '4600',
+                            '--no-fxbmp', '--auto-run', '--frames', '2650' if buttons else '4600',
                             '--commands', commands, '--screenshot', picture, '--ram-csv', trace,
                             *words, directory/'sa2fx.cue'], check=True, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, env=dict(os.environ, PCFXEMU_KING_STRICT_AFFINE='1'))

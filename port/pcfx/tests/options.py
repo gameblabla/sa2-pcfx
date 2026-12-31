@@ -38,13 +38,13 @@ def press(name, sequence):
         else:
             pad += f'{frame} {key}\n{frame+6} NONE\n'
             frame += 40
-    return run(name, frame + 60, pad, '--state-in', state)
+    return run(name, frame + 60, pad, '--no-fxbmp', '--state-in', state)
 
 
 with TemporaryDirectory() as saves:
     state = Path(saves, 'options.state')
     title = '1850 START\n1860 NONE\n1940 START\n1950 NONE\n2010 A\n2020 NONE\n2090 DOWN\n2100 NONE\n2140 DOWN\n2150 NONE\n2190 A\n2200 NONE\n'
-    original, menu = run('menu', 2520, title, '--auto-run', '--state-out', state)
+    original, menu = run('menu', 2520, title, '--no-fxbmp', '--auto-run', '--state-out', state)
     assert original[4:7] == bytes((0, 0, 2))
     # Require dark lettering where only the cyan backdrop showed before.
     def check_text(image, box):
@@ -58,6 +58,12 @@ with TemporaryDirectory() as saves:
     changed, _ = press('changed', 'DOWN A RIGHT A DOWN A RIGHT A DOWN A 170 DOWN A 180 DOWN A RIGHT A RIGHT A A 80 B 180')
     assert changed[4:7] == bytes((1, 1, 3))
     assert unpack_from('<3H', changed, 44) == (2, 1, 256)
-    loaded, _ = run('reload', 2520, title, '--auto-run')
+    loaded, _ = run('reload', 2520, title, '--no-fxbmp', '--auto-run')
     assert loaded == changed, (loaded, changed)
+    # A mounted card must wait for input before reading either profile.
+    confirm = '1730 A\n1740 NONE\n'
+    card, _ = run('card', 2250, '1680 DOWN\n1690 NONE\n' + confirm, '--auto-run')
+    assert card == original, (card, original)
+    internal, _ = run('internal', 2250, confirm, '--auto-run')
+    assert internal == changed, (internal, changed)
 print('Options rendered and saved difficulty, timer, language and controls across reboot')
