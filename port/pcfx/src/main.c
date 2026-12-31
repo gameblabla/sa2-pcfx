@@ -143,7 +143,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end);
 #include "objects.h"
 
 
-#include "special.h"
+void PcfxSpecialStageExit(void);
 void PcfxCutsceneExit(void);
 void PcfxSceneExit(void);
 
@@ -332,7 +332,18 @@ extern void PcfxRunDemo(void);
 extern void PcfxStopTasks(void);
 
 void wait_pcfx_field(void);
+#ifdef PCFX_TEST_CAMPAIGN
+volatile unsigned campaign_count, campaign_mask;
+static unsigned campaign_ticks;
+unsigned pcfx_keys(void)
+{
+    if (campaign_count && (!stage_active() || campaign_ticks > 230))
+        return fields & 8 ? KEY_A : 0;
+    return translate_pad(contrlr_pad_read(0));
+}
+#else
 unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
+#endif
 
 #include "title.h"
 #include "charsel.h"
@@ -340,6 +351,7 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 #include "menus.h"
 #include "cutscene.h"
 #include "scene.h"
+#include "special.h"
 
 static int stage_active(void);
 static void stage_screen_fade(void);
@@ -528,6 +540,19 @@ int main(void)
         }
         run_game_frame(&state.held, &state.pressed, &state.released);
         if (coursesel_active || charsel_active || cutscene_active || scene_active || title_request) continue;
+#ifdef PCFX_TEST_CAMPAIGN
+        // Exercise the real results, save, unlock, course and ending tasks.
+        // Only the act clear itself is simulated.
+        if (resident_act >= 0 && resident_act < PLAYABLE_ACTS) {
+            unsigned bit = 1u << resident_act;
+            if (!(campaign_mask & bit)) {
+                campaign_mask |= bit;
+                campaign_count++;
+                campaign_ticks = 0;
+            }
+            if (++campaign_ticks == 230) PcfxStartScene(9);
+        }
+#endif
         state.paused = paused;
         int reset = take_reset_request();
         int swap = paused && (state.pressed & (KEY_UP | KEY_DOWN));

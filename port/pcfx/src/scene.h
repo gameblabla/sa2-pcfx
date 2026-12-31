@@ -45,12 +45,12 @@ static void scene_write_mode(int mode)
         KING_CODE_BG0_BATCG_0, KING_CODE_BG0_BATCG_1, KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
         KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_BG3_BAT_0
     };
-    // The 256-color logo needs the rear plane's fetches.
+    // The logo and projected floor use all four BG1 character fetches.
     static u16 code_logo[] = {
         KING_CODE_BG1_BATCG_0, KING_CODE_BG1_BATCG_1, KING_CODE_BG1_BATCG_2, KING_CODE_BG1_BATCG_3,
         KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG1_BAT_0, KING_CODE_BG1_BAT_1,
-        KING_CODE_BG0_BATCG_0, KING_CODE_BG0_BATCG_1, KING_CODE_NOP, KING_CODE_NOP,
-        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_NOP
+        KING_CODE_BG0_BATCG_0, KING_CODE_BG0_BATCG_1, KING_CODE_BG3_BATCG_0, KING_CODE_BG3_BATCG_1,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG0_BAT_0, KING_CODE_BG3_BAT_0
     };
     const int four = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     king_disable_microprogram();
@@ -181,6 +181,15 @@ void PcfxSceneBackground(unsigned bg, unsigned id)
 static void scene_prepare(void)
 {
     PcfxReadScene(&scene_regs);
+    if (special_active) {
+        // BG1 scrolls the sky. The projected floor already includes camera translation.
+        scene_mode_next = scene_depth[1] == 8 ? 7 : scene_depth[1] ? 2 : 0;
+        for (int i = 0; i < 2; i++) {
+            scene_regs.scroll[0][i] = scene_regs.scroll[1][i];
+            scene_regs.scroll[1][i] = scene_regs.scroll[2][i] = 0;
+        }
+        return;
+    }
     int rear = !!(scene_regs.dispcnt & 0x100), front = !!(scene_regs.dispcnt & 0x600);
     scene_mode_next = rear | front << 1 | (front && scene_depth[1] == 8 ? 4 : 0);
 }

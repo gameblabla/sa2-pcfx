@@ -114,6 +114,36 @@ def jump_poses(frames, objects):
     return records, bytes(art), lookup
 
 
+def special_poses(records, objects):
+    """Split both ring strips at their four-tile animation offsets.
+    The robot, rings and shadows share inverse scale matrices in OAM."""
+    art = bytearray(objects)
+    poses = []
+    for record in records:
+        key, off, _, anim, w, h, _ = record
+        if anim == 890:
+            arrow = pixels(record, objects)
+            for n in range(1, 16):
+                data = cells(arrow.rotate(-22.5*n))
+                poses.append((key + (n << 20), len(art), len(data), -1, w, h, 0))
+                art += objects[off:off+32] + data
+            continue
+        if anim not in (882, 883, 884, 891):
+            continue
+        if anim == 882 and w != 16:
+            continue  # Unused small ring strips.
+        sheet = pixels(record, objects)
+        height = 16 if anim == 882 else h
+        for top in range(0, h, height):
+            frame = sheet.crop((0, top, w, top+height))
+            for n, quarter in enumerate((4, 3, 2, 1)):
+                scaled = frame.resize((w*quarter//4, height*quarter//4), Image.Resampling.NEAREST)
+                data = cells(scaled)
+                poses.append((key + top//4 + (n << 20), len(art), len(data), -1, *scaled.size, 0))
+                art += objects[off:off+32] + data
+    return poses, bytes(art)
+
+
 def build():
     screens = Path('build/screens.bin').read_bytes()
     index = {int(i): int(s) for i, s in re.findall(
@@ -140,11 +170,25 @@ def build():
     scenes.append(({781, 829}, credits + ids('STORYFRAME_SONIC_(CATCHES|FINDS|PATS|LEAVES)_.*|STORYFRAME_CREAM_(HUGS|TAILS|CHEESE)_.*')))
     scenes.append(({1075, 810}, ids('COLLECT_ALL_.*|UNLOCKED_.*')))
 
+    scaled, special_art = special_poses(records, objects)
+    special_first = len(scenes)
+    special = Path('../../src/game/sa2/special_stage/data.c').read_text()
+    poses = special.split('gUnknown_080DF2F8[] = {')[1].split('};')[0].split('SPRITE_ARRAY_END')
+    for ch in range(5):
+        player = set(map(int, re.findall(r'[{] (\d+),', poses[ch])))
+        selected = player | set(range(882, 896)) | set(range(1066, 1072)) | {1119, 1121}
+        scenes.append((selected, [139] + ids('SPECIAL_STAGE_._BG')))
+
     jump_keys = [r[0] for r in records if r[3] in LAND_JUMP]
     assert jump_keys == list(range(min(jump_keys), max(jump_keys)+1, 64))
     archive, directory, lookup = bytearray(), [], []
     for n, (selected, maps) in enumerate(scenes):
         art, entries = objects, [r for r in records if r[3] in selected]
+        if n >= special_first:
+            entries = [r for r in entries if r[3] not in (882, 883, 884, 891)]
+            entries = sorted(entries + scaled)
+            selected = selected | {-1}
+            art = special_art
         if 5 <= n < 10:
             anim = 776 + n-5
             poses, extra, lookup = jump_poses([r for r in entries if r[3] == anim], objects)
@@ -164,6 +208,8 @@ def build():
         record = bank + table + body
         record += bytes(-len(record) % 2048)
         assert len(record) <= WINDOW, (n, len(record))
+        if n >= special_first:
+            assert len(record) <= 0x48000
         directory.append(f'    {{ {len(archive)//2048}, {len(record)}, {len(bank)} }},')
         archive += record
         print(f'scene {n:2d}: {len(record)//1024:3d} KiB, sprites desc={sizes[0]} pals={sizes[1]} pats={sizes[2]}, {len(backgrounds)} maps')
@@ -183,6 +229,7 @@ def build():
     Path('build/scenes.bin').write_bytes(archive)
     Path('build/scenes.h').write_text(
         'static const struct { unsigned sector, bytes, sprites; } scenes[] = {\n' + '\n'.join(directory) + '\n};\n'
+        f'enum {{ SCENE_SPECIAL = {special_first} }};\n'
         f'enum {{ SCENE_POSE_KEY = {POSE_KEY} }};\n'
         f'enum {{ JUMP_FIRST = {min(jump_keys)}, JUMP_LAST = {max(jump_keys)} }};\n'
         'static const unsigned char scene_jump_turns[] = { ' + ', '.join(map(str, lookup)) + ' };\n'

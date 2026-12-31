@@ -1,3 +1,6 @@
+# Keep the original camera projection and HUD coordinates in the framed viewport.
+$(C_BUILDDIR)/game/sa2/special_stage/%.o: FXFLAGS += -DPCFX_SPECIAL_VIEW
+
 # The C preprocessor handles C_DECL before LLVM assembles the V810 pointers.
 $(OBJ_DIR)/special_levels.o: data/sa2/special_stage_levels.s port/pcfx/special.mk
 	@mkdir -p $(@D)

@@ -96,7 +96,12 @@ static void Task_PhysicsMain(void)
             player->roboArrow.oamFlags = SPRITE_OAM_ORDER(10);
         }
 
+#if PLATFORM_PCFX
+        extern unsigned short PcfxMatrixPose[32];
+        PcfxMatrixPose[30] = ((arrowAngle + 32) >> 6) & 15;
+#else
         sub_80047A0(arrowAngle, 256, 256, 30);
+#endif
 
         if (stage->paused == FALSE)
             UpdateSpriteAnimation(&player->roboArrow);

@@ -156,7 +156,7 @@ static int bind_object_palette(unsigned pal)
 }
 
 // Scenes place the 240x160 picture inside the PC-FX one.
-static int scene_active, object_left, object_top;
+static int special_active, scene_active, object_left, object_top;
 
 static int active_boss_index(int level)
 {
@@ -209,7 +209,25 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
                 n++;
             key = SCENE_POSE_KEY + n;
         }
+        int projected = special_active && (entry[2] & 1);
+        if (projected) {
+            unsigned matrix = (entry[2] >> 8) & 31;
+            // Each affine parameter is the last word of a 12-byte entry.
+            unsigned inverse = ((const u16 *)view->oam)[matrix*24 + 5];
+            if (matrix == 30) {
+                key += (view->matrices[30] & 15) << 20;
+            } else {
+                unsigned pose = inverse > 682 ? 3 : inverse > 410 ? 2 : inverse > 293;
+                key += pose << 20;
+            }
+        }
         const ObjectFrame *f = object_frame(key);
+        if (projected && f) {
+            unsigned matrix = (entry[2] >> 8) & 31;
+            int center = matrix == 31 ? 64 : 16;
+            x += center - f->width / 2;
+            y += center - f->height / 2;
+        }
         if (jump && f) {
             x += 32 - f->width / 2;
             y += 32 - f->height / 2;
@@ -224,7 +242,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             if (hw_pal < 0) { DROP(DROP_PALETTE); continue; }
         }
         unsigned flip = (entry[2]>>11)&3;
-        if (jump) flip = 0;
+        if (jump || projected) flip = 0;
         else if (entry[2]&1) {
             // Mirrors and half turns need no extra art. Other angles do.
             unsigned pose = view->matrices[(entry[2]>>8)&31];

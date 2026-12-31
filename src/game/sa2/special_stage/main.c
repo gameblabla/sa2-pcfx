@@ -79,6 +79,10 @@ void CreateSpecialStage(s16 selectedCharacter, s16 level)
         character = selectedCharacter;
     }
 
+#if PLATFORM_PCFX
+    extern void PcfxSpecialStageEnter(unsigned character, unsigned zone);
+    PcfxSpecialStageEnter(character <= CHARACTER_AMY ? character : CHARACTER_TAILS, zone);
+#endif
     InitSpecialStageScreenVram();
 
     t = TaskCreate(Task_ShowIntroScreen, sizeof(struct SpecialStage), 0x2000, 0, SpecialStageOnDestroy);
@@ -728,8 +732,10 @@ bool32 SpecialStagePauseMenuMain(void)
 
 static void SpecialStageOnDestroy(UNUSED Task *t)
 {
+#if !PLATFORM_PCFX
     gBgOffsetsPrimary = &gBgOffsetsBuffer[0];
     gBgOffsetsSecondary = &gBgOffsetsBuffer[1];
+#endif
 }
 
 static void Task_ShowIntroScreen(void)

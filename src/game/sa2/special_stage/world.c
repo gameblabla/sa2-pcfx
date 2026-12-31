@@ -105,10 +105,6 @@ Task *CreateSpecialStageWorld(struct SpecialStage *stage)
     SpecialStageDrawBackground(&world->background, 1, 16, floors[stage->zone], 0x80, 0x80, 0, 2, 0, 0);
     SpecialStageDrawBackground(&world->floor, 0, 7, skys[stage->zone], 0x20, 0x20, 0, 1, 0, 0);
 
-#if PLATFORM_PCFX
-    extern void PcfxSpecialStageEnter(int zone);
-    PcfxSpecialStageEnter(stage->zone);
-#endif
     sub_806E7C0(world);
 
     return t;
@@ -158,9 +154,11 @@ void sub_806E7C0(struct SpecialStageWorld *world)
     }
 
     world->bgTransforms = EwramMalloc(DISPLAY_HEIGHT * sizeof(BgAffineReg));
+#if !PLATFORM_PCFX
     gBgOffsetsHBlankPrimary = world->bgTransforms;
     gBgOffsetsPrimary = world->bgTransforms;
     gBgOffsetsSecondary = world->bgTransforms;
+#endif
     unk4 = world->bgTransforms;
 
     {
@@ -221,19 +219,21 @@ void sub_806EA04(void)
     s16 i;
     s16 *unk1884;
 
+#if !PLATFORM_PCFX
     gHBlankCopySize = sizeof(BgAffineReg);
     gHBlankCopyTarget = (void *)REG_ADDR_BG2PA;
     gBgOffsetsHBlankPrimary = world->bgTransforms;
-
+#endif
     unk5A0 = stage->cameraRotX;
     sin = SIN(unk5A0) * 4;
     cos = COS(unk5A0) * 4;
 
     worldScale = stage->worldScale;
+#if !PLATFORM_PCFX
     gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
-
+#endif
     i = stage->horizonHeight;
-    unk1884 = gBgOffsetsHBlankPrimary + (stage->horizonHeight * sizeof(BgAffineReg));
+    unk1884 = world->bgTransforms + (stage->horizonHeight * sizeof(BgAffineReg));
 
     for (; i < DISPLAY_HEIGHT; i++) {
         s32 *pos;
@@ -262,6 +262,10 @@ void sub_806EA04(void)
     }
 
     sub_806EB74();
+#if PLATFORM_PCFX
+    extern void PcfxSpecialProject(const void *, unsigned, int, int, unsigned);
+    PcfxSpecialProject(world->bgTransforms, stage->horizonHeight, stage->q16CameraX, stage->q16CameraY, stage->cameraRotX);
+#endif
 }
 
 void sub_806EB74(void)

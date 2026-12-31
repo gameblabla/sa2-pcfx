@@ -1,4 +1,5 @@
 #include "core.h"
+#include "constants/sa2/tilemaps.h"
 #include "sprite.h"
 #include "background.h"
 #include "trig.h"
@@ -234,7 +235,13 @@ void SpecialStageDrawBackground(Background *background, u32 a, u32 b, u8 tilemap
     background->flags = (bg_id);
     background->scrollX = scrollX;
     background->scrollY = scrollY;
+#if PLATFORM_PCFX
+    extern void PcfxSceneBackground(unsigned, unsigned);
+    // The affine map is sampled by PcfxSpecialProject.
+    if (bg_id == 1) PcfxSceneBackground(tilemapId == TM_TILEMAP_139 ? 1 : 0, tilemapId);
+#else
     DrawBackground(background);
+#endif
 }
 
 s16 MaxSpriteSize(const struct UNK_80DF670 *spriteConfig)

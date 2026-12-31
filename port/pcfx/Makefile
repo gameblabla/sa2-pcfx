@@ -26,7 +26,7 @@ build/coursesel.h build/coursesel.bin &: tools/coursesel.py build/objects.bin bu
 	python3 tools/coursesel.py
 build/menus.h build/menus.bin &: tools/menus.py build/objects.bin build/objects.idx
 	python3 tools/menus.py
-build/scenes.h build/scenes.bin &: tools/scenes.py tools/actors.py tools/pack.py build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
+build/scenes.h build/scenes.bin &: ../../src/game/sa2/special_stage/data.c tools/scenes.py tools/actors.py tools/pack.py build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
 	python3 tools/scenes.py
 build/audio_map.h build/sfx.bin &: tools/audio.py
 	python3 tools/audio.py

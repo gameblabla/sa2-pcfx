@@ -1,83 +1,96 @@
 #pragma once
 
-/*
- * Native PC-FX presentation profile for SA2 Special Stages.
- * Loads the zone's sky (BG3) and perspective floor tilemap (BG0) from
- * screens.bin into KING with no runtime tile conversion.
- */
+// The original world task supplies one 8.8 transform per visible line.
+// Both maps stay resident. The final 48 KiB of the act window holds the
+// 1024-square floor as an indexed map and KING byte-ordered characters.
+enum { FLOOR_OFFSET = 0x48000, FLOOR_ROWS = 13, FLOOR_COLS = 30 };
+typedef struct {
+    short pa, pb, pc, pd;
+    int x, y;
+} SpecialLine;
 
-static int special_active;
+static int special_ready;
 
-void PcfxSpecialStageEnter(int zone)
+void PcfxSpecialStageEnter(unsigned character, unsigned zone)
 {
-    if (zone < 0 || zone >= 7) zone = 0;
-    static const unsigned short skys[7] = {
-        TM_SPECIAL_STAGE_1_BG, TM_SPECIAL_STAGE_2_BG, TM_SPECIAL_STAGE_3_BG,
-        TM_SPECIAL_STAGE_4_BG, TM_SPECIAL_STAGE_5_BG, TM_SPECIAL_STAGE_6_BG,
-        TM_SPECIAL_STAGE_7_BG,
-    };
-    static const unsigned short floors[7] = {
-        TM_SPECIAL_STAGE_1, TM_SPECIAL_STAGE_2, TM_SPECIAL_STAGE_3,
-        TM_SPECIAL_STAGE_4, TM_SPECIAL_STAGE_5, TM_SPECIAL_STAGE_6,
-        TM_SPECIAL_STAGE_7,
-    };
-    effects_timer_stop();
-    king_disable_microprogram();
-    unsigned sky_id = skys[zone];
-    unsigned floor_id = floors[zone];
-
-    /* Load sky into KING BG3 (0x21000 BAT, 0x2a000 CG). */
-    unsigned sb = screens[sky_id].bytes;
-    if (sb >= 2048 && sb <= 0x54000 &&
-        load_bank(BINARY_LBA_SCREENS_BIN + screens[sky_id].sector, level_start, level_start + sb)) {
-        unsigned w = read32(level_start), h = read32(level_start + 4);
-        unsigned size = read32(level_start + 12);
-        const u16 *pal = (const u16 *)(level_start + 32);
-        const u16 *map = pal + 256;
-        const u16 *cg = map + w * h;
-        for (int i = 0; i < 256; i++) tetsu_set_palette(i, pal[i]);
-        upload(0x2a000, cg, size);
-        for (int y = 0; y < 64; y++)
-            for (int x = 0; x < 64; x++)
-                put(0x21000 + y * 64 + x, map[(y % h) * w + (x % w)]);
-    }
-
-    /* Load floor pattern into KING BG0 (0x20000 BAT, 0x22000 CG). */
-    unsigned fb = screens[floor_id].bytes;
-    if (fb >= 2048 && fb <= 0x54000 &&
-        load_bank(BINARY_LBA_SCREENS_BIN + screens[floor_id].sector, level_start, level_start + fb)) {
-        unsigned w = read32(level_start), h = read32(level_start + 4);
-        unsigned size = read32(level_start + 12);
-        const u16 *pal = (const u16 *)(level_start + 32);
-        const u16 *map = pal + 256;
-        const u16 *cg = map + w * h;
-        if (size <= 0x10000u) {
-            for (int i = 16; i < 256; i++) tetsu_set_palette(i, pal[i]);
-            upload(0x22000, cg, size);
-            for (int y = 0; y < 64; y++)
-                for (int x = 0; x < 64; x++)
-                    put(0x20000 + y * 64 + x, map[(y % h) * w + (x % w)]);
-        }
-    }
-
-    int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
-    king_set_bg_mode(mode, 0, 0, mode);
-    king_set_bg_prio(2, 4, 3, 1, 0);
-    tetsu_set_priorities(6, 5, 2, 0, 0, 1, 7);
-    king_set_scroll(KING_BG0, 0, 0);
-    king_set_scroll(KING_BG3, 0, 0);
-    king_enable_microprogram();
+    if (zone >= 7 || character >= 5) { errors |= 0x8000; return; }
+    PcfxSceneEnter(SCENE_SPECIAL + character);
+    if (!scene_active) return;
     special_active = 1;
+    special_ready = 0;
+    unsigned id = TM_SPECIAL_STAGE_1 + zone * 2;
+    unsigned bytes = screens[id].bytes;
+    u8 *floor = level_start + FLOOR_OFFSET;
+    if (bytes > 0x54000 - FLOOR_OFFSET || bytes < 544 + 32768
+        || !load_bank(BINARY_LBA_SCREENS_BIN + screens[id].sector, floor, floor + bytes)
+        || read32(floor) != 128 || read32(floor+4) != 128 || read32(floor+8) != 8
+        || read32(floor+12) > bytes - 544 - 32768) {
+        errors |= 0x8000;
+        return;
+    }
+    memcpy(scene_pal, floor + 32, 512);
+    // BG1 alternates between two 240x104 buffers, starting at line 56.
+    // Tile 390 is transparent above the horizon and outside the viewport.
+    static const u16 blank[32];
+    for (unsigned n = 0; n < 2; n++) {
+        unsigned first = n * SCENE_CG_WORDS / 32;
+        unsigned empty = first + FLOOR_COLS * FLOOR_ROWS;
+        upload(0x2000 + empty * 32, blank, sizeof blank);
+        king_set_kram_write(scene_bat[1][n] << 10, 1);
+        king_kram_stream();
+        for (unsigned y = 0; y < 64; y++)
+            for (unsigned x = 0; x < 64; x++) {
+                unsigned row = y - (SCENE_TOP + 56)/8, col = x - SCENE_LEFT/8;
+                king_kram_put(row < FLOOR_ROWS && col < FLOOR_COLS ? first + row*FLOOR_COLS + col : empty);
+            }
+    }
+    special_ready = 1;
 }
 
-void PcfxSpecialStageScroll(int sky_x, int floor_x, int floor_y)
+static inline unsigned floor_sample(const u16 *map, const u8 *tiles, unsigned x, unsigned y)
 {
-    if (!special_active) return;
-    king_set_scroll(KING_BG3, sky_x & 511, 0);
-    king_set_scroll(KING_BG0, floor_x & 511, floor_y & 511);
+    unsigned tile = map[((y >> 4) & 0x3f80) | ((x >> 11) & 127)];
+    return tiles[(tile << 6) | ((y >> 5) & 56) | (((x >> 8) & 7) ^ 1)];
+}
+
+void PcfxSpecialProject(const void *transforms, unsigned horizon, int x, int y, unsigned angle)
+{
+    if (!special_ready || !special_active) return;
+    // A stationary camera or pause can keep the previously latched BAT.
+    static int last_x, last_y;
+    static unsigned last_angle;
+    if (scene_depth[1] == 8 && x == last_x && y == last_y && angle == last_angle) return;
+    last_x = x;
+    last_y = y;
+    last_angle = angle;
+    const SpecialLine *lines = transforms;
+    const u16 *map = (const u16 *)(level_start + FLOOR_OFFSET + 544);
+    const u8 *tiles = (const u8 *)(map + 128*128);
+    unsigned next = scene_buffer[1] ^ 1;
+    king_set_kram_write(0x2000 + next * SCENE_CG_WORDS, 1);
+    king_kram_stream();
+    for (unsigned top = 56; top < 160; top += 8)
+        for (unsigned left = 0; left < 240; left += 8)
+            for (unsigned y = top; y < top+8; y++) {
+                if (y < horizon) {
+                    for (int i = 0; i < 4; i++) king_kram_put(0);
+                    continue;
+                }
+                const SpecialLine *r = lines + y;
+                unsigned u = r->x + left*r->pa, v = r->y + left*r->pc;
+                for (int i = 0; i < 4; i++) {
+                    unsigned hi = floor_sample(map, tiles, u, v);
+                    u += r->pa; v += r->pc;
+                    king_kram_put((hi << 8) | floor_sample(map, tiles, u, v));
+                    u += r->pa; v += r->pc;
+                }
+            }
+    scene_buffer[1] = next;
+    scene_flip[1] = 1;
+    scene_depth[1] = 8;
 }
 
 void PcfxSpecialStageExit(void)
 {
-    special_active = 0;
+    special_active = special_ready = 0;
 }
