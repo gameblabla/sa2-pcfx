@@ -25,6 +25,16 @@ MENU_SPECS += [
     ('records', (950, 959, 962, *range(1015, 1020), 1047, 1048, 1049, 1050, 1063, 1064, 1065)),
     ('sound', (*range(965, 975), *range(1030, 1044), 1119)),
 ]
+# The Time Attack lobby, a bank per character in SA2's order: the runner
+# standing and running, Cream's Cheese, and the choices in all six languages.
+LOBBY_BANK = len(MENU_SPECS)
+LOBBY_CHARACTERS = ((0, 9), (91, 100), (182, 191), (273, 282), (364, 373))
+# Animation 9 variant 3 and its counterparts only show these frames.
+LOBBY_FRAMES = {9: range(24, 32), 100: range(33, 45), 191: range(33, 44),
+                282: range(24, 32), 373: range(35, 46)}
+for character, (stand, run) in enumerate(LOBBY_CHARACTERS):
+    cheese = (455, 456) if character == 1 else ()
+    MENU_SPECS.append((f'lobby{character}', (stand, run, *cheese, *range(1051, 1057))))
 
 
 # The GBA cuts these backdrops with a window that sweeps into place, computed
@@ -110,6 +120,8 @@ def menu_images(anim, options):
     for frame, (_, off, size, _, w, h, _) in enumerate(r for r in records if r[3] == anim):
         if options and anim == 1119 and not 16 <= frame <= 25:
             continue
+        if anim in LOBBY_FRAMES and frame not in LOBBY_FRAMES[anim]:
+            continue
         yield frame, off, w, h, archive[off + 32:off + 32 + size]
 
 
@@ -123,7 +135,7 @@ def idle_row_palette(number):
     return [color(line) for line in colors]
 
 
-def pack_menu(anims, options=False):
+def pack_menu(anims, options=False, lobby=False):
     palettes = {}
 
     def pal_id(offset):
@@ -189,6 +201,11 @@ def pack_menu(anims, options=False):
         pal_block = pal_block.ljust(14 * 32, b'\0')
         for number in (698, 699):
             pal_block += pack('<16H', *idle_row_palette(number))
+    elif lobby:
+        # Choices that are not selected use a second palette.
+        assert len(palettes) <= 15
+        lines = Path('../../graphics/sa2/obj_palettes/pal_711.pal').read_text().splitlines()
+        pal_block = pal_block.ljust(15 * 32, b'\0') + pack('<16H', *(color(line) for line in lines[3:19]))
     pal_block = pal_block.ljust(512, b'\0')
     frame_data = b''.join(pack('<HHHHHHBB', a, v, w, h, f, c, p, menu_layers(a, v, w, options))
                           for a, v, w, h, f, c, p in frames_out)
@@ -431,7 +448,8 @@ def build():
     all_blob = bytearray()
     table = []
     for name, anims in MENU_SPECS:
-        blob, nframes, npieces, desc_bytes, pat_bytes, npats = pack_menu(anims, name.startswith("options"))
+        blob, nframes, npieces, desc_bytes, pat_bytes, npats = pack_menu(
+            anims, name.startswith("options"), name.startswith("lobby"))
         wedge = len(blob)
         if name in WEDGES:
             blob += wedge_maps(name)
@@ -453,6 +471,7 @@ def build():
     all_blob += loading + bytes(-len(loading) % 2048)
     Path('build/menus.bin').write_bytes(all_blob)
     Path('build/menus.h').write_text(
+        f'enum {{ LOBBY_BANK = {LOBBY_BANK} }};\n'
         f'enum {{ MUSIC_SECTOR = {music_sector}, MUSIC_BYTES = {len(music)} }};\n'
         f'enum {{ LOADING_SECTOR = {loading_sector}, LOADING_BYTES = {len(loading)}, LOADING_COLORS = {loading_colors} }};\n'
         f'enum {{ BOOT_ROW_BANK = {ROW_BANK}, BOOT_COLORS = {BOOT_BANKS*16} }};\n'

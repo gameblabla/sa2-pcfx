@@ -329,7 +329,7 @@ static COLD int load_title_sprites(int intro)
     for (int i = 0; i < 256; i++) set_sprite_color(i, data[i]);
     /* Keep piece table safely inside screen_bank+8192 (16 KiB unused until act loads). */
     unsigned piece_bytes = TITLE_PAT_OFFSET - TITLE_PIECE_OFFSET;
-    if (piece_bytes > 16384) return 0;
+    if (piece_bytes > sizeof screen_bank - 8192) return 0;
     memcpy(screen_bank + 8192, level_start + TITLE_PIECE_OFFSET, piece_bytes);
     title_pieces = (const __typeof__(*title_pieces) *)(screen_bank + 8192);
     vdc_set_vram_write(VDC1, 0);

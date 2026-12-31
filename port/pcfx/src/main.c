@@ -10,7 +10,8 @@
 #include "../../../include/platform/pcfx/link.h"
 #include "tilemaps.h"
 
-static u8 screen_bank[24*1024] __attribute__((aligned(4)));
+// The act object descriptions from offset 8192 are the largest user (15292 bytes).
+static u8 screen_bank[23*1024] __attribute__((aligned(4)));
 static u8 player_dir[PLAYER_DIR_SECTORS * 2048] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes, panel_bytes;
@@ -739,6 +740,12 @@ int main(void)
             menus_begin_frame();
             run_game_frame(&state.held, &state.pressed, &state.released);
             if (generation == screen_generation) menus_end_frame();
+            // Time Attack's lobby starts the next run.
+            if (start_game) {
+                start_game = 0;
+                menu_active = 0;
+                PcfxStartSelectedAct();
+            }
             continue;
         }
         if (coursesel_active) {
@@ -781,7 +788,7 @@ int main(void)
             continue;
         }
         run_game_frame(&state.held, &state.pressed, &state.released);
-        if (coursesel_active || charsel_active || cutscene_active || scene_active || title_request) continue;
+        if (menu_screen() || cutscene_active || scene_active || title_request) continue;
 #ifdef PCFX_TEST_STATS
         if (test_warp[0]) {
             // An emulator check moved the player: world position in pixels.

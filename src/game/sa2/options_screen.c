@@ -31,6 +31,7 @@ static unsigned sOptionsLanguage;
 extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
                            unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
 extern void PcfxReenterTitle(void);
+extern void PcfxStartStory(void);
 void PcfxOptDisplaySprite(Sprite *s)
 {
     const SpriteOffset *d = s->dimensions;
@@ -6138,7 +6139,12 @@ static void Task_TimeRecordsScreenFadeOutToSelectedCourse(void)
 
     EwramFree(timeRecordsScreen->timeRecords);
     TaskDestroy(gCurTask);
+#if PLATFORM_PCFX
+    // The front end leaves its menu and starts the act.
+    PcfxStartStory();
+#else
     GameStageStart();
+#endif
 }
 
 static void TimeRecordsScreenHandleReturn(void)

@@ -92,13 +92,47 @@ static void clear_menu_layer(unsigned bat, unsigned cg)
     for (int i = 0; i < 4096; i++) king_kram_write(1023);
 }
 
+enum { MENU_LOBBY = 4 };
+
+// The black box of choices on BG0, over the green carets on BG3.
+static COLD int lobby_backdrop(void)
+{
+    static const unsigned short ids[2] = { TM_MESSAGE_BOX_BLACK, TM_GREEN_CARET };
+    mn_wedge = 0;
+    for (int layer = 0; layer < 2; layer++) {
+        if (!load_screen(ids[layer])) return 0;
+        unsigned w = read32(screen_bank), h = read32(screen_bank + 4);
+        const u16 *palette = (const u16 *)(screen_bank + 32);
+        const u16 *map = palette + 256;
+        unsigned bat = layer ? WEDGE_BAT : 0x20000, cg = layer ? WEDGE_CG : 0x22000;
+        upload(cg, map + w * h, read32(screen_bank + 12));
+        if (!layer) clear_menu_layer(bat, cg);
+        for (unsigned y = 0; y < 32; y++)
+            for (unsigned x = 0; x < 32; x++) {
+                // The GBA picture starts 8 dots right and 40 lines down.
+                unsigned sx = layer ? (x + w - 1) % w : x - 2;
+                unsigned sy = layer ? (y + h - 5) % h : y - 5;
+                if (sx >= w || sy >= h) continue;
+                u16 entry = map[sy * w + sx];
+                if (entry & 0x0fff || layer)
+                    memcpy(menu_pal + (entry >> 12) * 16, palette + (entry >> 12) * 16, 32);
+                put(bat + y * 32 + x, entry);
+            }
+    }
+    king_set_bg_size(KING_BG0, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
+    king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
+    king_set_bg_size(KING_BG3, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
+    return 1;
+}
+
 COLD void PcfxMenuEnter(unsigned id)
 {
     if (id >= sizeof menu_banks / sizeof menu_banks[0]) return;
     begin_screen_load();
     resident_act = -1; // Menu data replaces level_start and VDC1 patterns.
     resident_actors_sector = -1;
-    int options = id >= 2;
+    int lobby = id >= LOBBY_BANK;
+    int options = id >= 2 && !lobby;
     int keyboard = options && mn_page == TM_OPTIONS_ENTER_NAME;
     int records = options && mn_page == TM_TILEMAP_139;
     if (options) {
@@ -117,6 +151,9 @@ COLD void PcfxMenuEnter(unsigned id)
             clear_menu_layer(0x20000, 0x22000);
             clear_menu_layer(0x21000, 0x2a000);
         }
+    } else if (lobby) {
+        menu_backdrop = 0x0088;
+        if (!lobby_backdrop()) { errors |= 0x10000; return; }
     } else {
         // White, with the GBA's green or amber wedge on BG3.
         menu_backdrop = MENU_WHITE;
@@ -136,7 +173,7 @@ COLD void PcfxMenuEnter(unsigned id)
     };
     king_write_microprogram(mn_code, 0, 16);
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
-    king_set_bg_mode(options ? mode : 0, 0, 0, !options || keyboard || records ? mode : 0);
+    king_set_bg_mode(options || lobby ? mode : 0, 0, 0, !options || keyboard || records ? mode : 0);
     king_set_bg_prio(2, 4, 3, 1, 0);
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     king_set_scroll(KING_BG0, 0, 0);
@@ -161,7 +198,7 @@ COLD void PcfxMenuEnter(unsigned id)
     const u16 *pal = (const u16 *)level_start;
     for (int i = 0; i < 256; i++) set_sprite_color(i, pal[i]);
     unsigned desc_bytes = menu_banks[id].desc_bytes;
-    if (desc_bytes > 16384) { errors |= 0x20000; return; }
+    if (desc_bytes > sizeof screen_bank - 8192) { errors |= 0x20000; return; }
     memcpy(screen_bank + 8192, level_start + 512, desc_bytes);
     const u8 *desc = screen_bank + 8192;
     mn_frame_count = read32(desc);
@@ -181,13 +218,19 @@ COLD void PcfxMenuEnter(unsigned id)
         // Keep shared gameplay patterns at the beginning of VDC0.
         const unsigned base = (VDC0_PLAYER + 1) & ~1u;
         if (base + menu_banks[id].pat_bytes / 128 > 1020) { errors |= 0x20000; return; }
+        loaded_character = -1; // The next act reloads the runner's patterns.
         vdc_set_vram_write(VDC0, base * 64);
         vdc_vram_stream(VDC0);
         for (unsigned i = 0; i < menu_banks[id].pat_bytes / 2; i++) vdc_vram_put(VDC0, pats[i]);
     }
     charsel_active = 0;
     coursesel_active = 0;
-    menu_active = options ? 3 : (int)(id + 1);
+    menu_active = options ? 3 : lobby ? MENU_LOBBY : (int)(id + 1);
+}
+
+COLD void PcfxLobbyEnter(unsigned character)
+{
+    PcfxMenuEnter(LOBBY_BANK + character);
 }
 
 void PcfxOptionsPage(unsigned background, unsigned language)
@@ -264,7 +307,9 @@ void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
             int sx = base_x + px;
             int sy = base_y + py;
             if (sx <= -pw || sx >= WIDTH || sy <= -ph || sy >= HEIGHT) continue;
-            unsigned attr = f[mn_borrow].pal | 0x0080u | (fx << 11) | (fy << 15)
+            // The lobby's second palette dims a choice; the others borrow one.
+            unsigned pal = menu_active != MENU_LOBBY ? f[mn_borrow].pal : mn_borrow ? 15 : f->pal;
+            unsigned attr = pal | 0x0080u | (fx << 11) | (fy << 15)
                           | ((p->cg & 1) ? 0x0100u : 0u)
                           | ((p->cg & 2) ? 0x1000u : 0u);
             if (menu_active == 3) {

@@ -20,6 +20,32 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+extern void PcfxLobbyEnter(unsigned character);
+extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
+                           unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
+extern void PcfxMenuPalette(int step);
+extern void PcfxStartStory(void);
+// The menu art is numbered by animation frame, not by variant.
+static void PcfxLobbyDisplaySprite(Sprite *s)
+{
+    const SpriteOffset *d = s->dimensions;
+    if (!d || d == (const void *)-1)
+        return;
+    PcfxMenuPalette(s->palId);
+    PcfxMenuSprite(s->graphics.anim, d - gRefSpriteTables->dimensions[s->graphics.anim], s->x, s->y, s->frameFlags,
+                   d->offsetX, d->offsetY, d->width, d->height, 1);
+}
+#undef DisplaySprite
+#define DisplaySprite(s) PcfxLobbyDisplaySprite(s)
+// The menu centers the GBA's picture; the port's screen is larger.
+#define LOBBY_WIDTH  240
+#define LOBBY_HEIGHT 160
+#else
+#define LOBBY_WIDTH  DISPLAY_WIDTH
+#define LOBBY_HEIGHT DISPLAY_HEIGHT
+#endif
+
 struct TimeAttackLobbyScreen {
     Background unk0;
     Background unk40;
@@ -99,7 +125,7 @@ void sub_8088944(struct TimeAttackLobbyScreen *lobbyScreen)
             s->graphics.anim = gUnknown_080E04D4[lang * 5 + i].anim;
             s->variant = gUnknown_080E04D4[lang * 5 + i].variant;
             s->prevVariant = -1;
-            s->x = DISPLAY_CENTER_X;
+            s->x = (LOBBY_WIDTH / 2);
             s->y = i * 16 + 24;
             if (i > 2) {
                 s->y -= 16;
@@ -138,8 +164,8 @@ void sub_8088944(struct TimeAttackLobbyScreen *lobbyScreen)
     s->graphics.anim = gUnknown_080E0474[gSelectedCharacter].anim;
     s->variant = gUnknown_080E0474[gSelectedCharacter].variant;
     s->prevVariant = -1;
-    s->x = DISPLAY_CENTER_X;
-    s->y = (DISPLAY_HEIGHT * (13. / 16.));
+    s->x = (LOBBY_WIDTH / 2);
+    s->y = (LOBBY_HEIGHT * (13. / 16.));
     s->oamFlags = SPRITE_OAM_ORDER(4);
     s->graphics.size = 0;
     s->animCursor = 0;
@@ -159,8 +185,8 @@ void sub_8088944(struct TimeAttackLobbyScreen *lobbyScreen)
         s->graphics.anim = gUnknown_080E04C4[0].anim;
         s->variant = gUnknown_080E04C4[0].variant;
         s->prevVariant = -1;
-        s->x = (DISPLAY_WIDTH * (5. / 12.));
-        s->y = (DISPLAY_HEIGHT * (11. / 16.));
+        s->x = (LOBBY_WIDTH * (5. / 12.));
+        s->y = (LOBBY_HEIGHT * (11. / 16.));
         s->oamFlags = SPRITE_OAM_ORDER(5);
         s->graphics.size = 0;
         s->animCursor = 0;
@@ -268,7 +294,11 @@ void sub_8088D60(void)
 #endif
         {
             case 0:
+#if PLATFORM_PCFX
+                PcfxStartStory();
+#else
                 GameStageStart();
+#endif
                 break;
             case 1:
                 CreateCharacterSelectionScreen(gSelectedCharacter, LOADED_SAVE->unlockedCharacters & CHARACTER_BIT(CHARACTER_AMY));
@@ -404,6 +434,9 @@ void CreateTimeAttackLobbyScreen()
     lobbyScreen->cursor = 0;
     lobbyScreen->unk1AC = 0;
     sub_8088944(lobbyScreen);
+#if PLATFORM_PCFX
+    PcfxLobbyEnter(gSelectedCharacter);
+#endif
 }
 
 void sub_8089104(Task *t)

@@ -53,7 +53,7 @@ static COLD int install_objects(const u8 *bank, unsigned bytes, int resident)
     unsigned palettes = read32(bank+8), patterns = read32(bank+12);
     if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
     unsigned desc = 16 + frames*sizeof(ObjectFrame) + pieces*sizeof(ObjectPiece) + palettes*32;
-    if (desc > 16384 || desc + patterns*128 > bytes) return 0;
+    if (desc > sizeof screen_bank - 8192 || desc + patterns*128 > bytes) return 0;
     u8 *dir = screen_bank+8192;
     memcpy(dir, bank, desc);
     frame_count = frames;
