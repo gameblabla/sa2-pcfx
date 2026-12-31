@@ -12,6 +12,9 @@ to GitHub Pages. It needs the toolkit (only here, not for players), `flac`,
 Python with Pillow, NumPy, SciPy and mido, and one ROM of each region to support.
 Python packages in the browser come from the Pyodide CDN (jsdelivr).
 
+`../rebuild-web.sh` does all of this from a clean tree, and retrains `icache.ld`
+on the way. It deletes `build/` first.
+
 Remake the site after any change to the game, the converters or the music.
 
 ## How it works

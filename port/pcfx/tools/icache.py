@@ -11,7 +11,12 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+sys.path.insert(0, 'tests')
+from saves import seed  # noqa: E402  without a profile the scripts stop at the name screen
+
 toolkit, bios = Path(sys.argv[1]), sys.argv[2]
+if not Path(bios).exists():  # without it every run traces a blank machine
+    sys.exit('set PCFX_BIOS_DIR to the BIOS')
 build = Path('build').resolve()
 work = build / 'icache'
 work.mkdir(exist_ok=True)
@@ -39,10 +44,11 @@ def trace(job):
     script, start = job
     out = work / f'{Path(script).stem}{start}.bin'
     with TemporaryDirectory() as tmp:
+        seed(tmp)
         base = ['--pcfx', '--bios-dir', bios, '--save-dir', tmp]
         state, pad = Path(tmp, 'state'), Path(tmp, 'pad.txt')
         subprocess.run([emulator, *base, '--no-fxbmp', '--auto-run', '--commands', script, '--frames', str(start),
-                        '--state-out', state, cue], check=True, stdout=subprocess.DEVNULL)
+                        '--state-out', state, '--screenshot', out.with_suffix('.png'), cue], check=True, stdout=subprocess.DEVNULL)
         pad.write_text(shifted(script, start))
         subprocess.run([tracer, *base, '--commands', pad, '--state-in', state, '--frames', str(FIELDS), cue],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

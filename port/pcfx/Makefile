@@ -57,7 +57,8 @@ build/sfx.h build/sfx.bin &: tools/sfx.py ../../sa2_songs.mk ../../sound/sa2/son
 SDL_SOUND := ../../build/sdl/sa2
 build/gba-sound: $(AUDIO_SOURCES) ../../sound/sa2/song_table.inc | build
 	$(MAKE) -C ../.. PLATFORM=sdl $(patsubst ../../%,%,$(SDL_SOUND)/data/sa2/sound_data.o) \
-	    $(patsubst ../../sound/%.mid,build/sdl/sa2/sound/%.o,$(wildcard ../../sound/sa2/songs/midi/*.mid))
+	    $(patsubst ../../sound/%.mid,build/sdl/sa2/sound/%.o,$(wildcard ../../sound/sa2/songs/midi/*.mid)) \
+	    $(patsubst ../../sound/%.s,build/sdl/sa2/sound/%.o,$(wildcard ../../sound/sa2/songs/*.s))
 	touch $@
 build/gbasong: tools/gbasong.c build/gba-sound ../../src/platform/shared/audio/m4a_sound_mixer.c ../../src/platform/shared/audio/cgb_audio.c ../../src/lib/m4a/m4a.c
 	cd ../.. && cc -O2 -w -iquote include -DEUROPE -DGAME=GAME_SA2 -DPLATFORM_GBA=0 -DPLATFORM_SDL=1 -DPLATFORM_WIN32=0 \
