@@ -11,6 +11,8 @@ Features :
 - CD-DA Music with chiptune still available (the chiptune option uses Soundbox + ADPCM instead)
 - Has been made easier, including the requirement for emeralds has been reduced
 
+LLMs were of course used (Astra, Claude, even Qwen4) throughout the development of this and tested on real hardware, not just emulators.
+
 To build a legal copy from your own GBA roms (dumped from cartridges or other means like Wii U VC), see link below :
 
 [**Web builder**](https://gameblabla.github.io/sa2-pcfx-web)
