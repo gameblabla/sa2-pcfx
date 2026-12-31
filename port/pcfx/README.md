@@ -271,6 +271,10 @@ release, targets −16 LUFS and aligns the stereo 44.1 kHz PCM to CD sectors.
 and fixed-pitch slices from the game’s AIFF files. The bank is specific to
 these MIDI assignments. Programs 108–114 hold the pitched character
 selection and XX samples. Programs 123, 125 and 126 carry sample triggers.
+Bank 120 holds the sampled voices for 1-Up, Final Ending, Boss Pinch and
+both Techno Base acts. The ending uses filtered noise for the opening swells.
+Techno Base keeps the sequence's switches between voices 99–101. Its fast
+slices and the Boss Pinch break use short releases to keep hits distinct.
 The converter translates MP2K bend ranges to MIDI RPN 0. For the decomp
 sequences it maps kit 127 to GM percussion and softens the synth's velocity
 and volume curves. Each part has a separate channel for its own mix and

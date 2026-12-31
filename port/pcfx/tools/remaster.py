@@ -35,6 +35,8 @@ ARRANGEMENTS = {
 
 # GM voicings by source part, in SA2 MIDI track order. D is the rhythm kit.
 D = -1
+# Offset private-bank voices to distinguish them from GM program numbers.
+SA2 = 128
 PARTS = {
     29: [D, 38, 29, 2, 80, 81, 62, 61],
     31: [61, 62, D],
@@ -42,7 +44,7 @@ PARTS = {
     53: [D, 38, 87, 81, 80],
     56: [10, 34, 35, 48, 61, 62, 63, 64],
     59: [D, 38, 29, 30, 48, 81, 80],
-    407: [D, 81, 80, 38],
+    407: [D, SA2 + 74, SA2 + 80, SA2 + 90],
     408: [D, 34, 41, 10, 12, 64],
     410: [D, 13, 13, 13, 12, 61, 37, 38],
     411: [D, 38, 61, 62, 80, 81, 61, D],
@@ -67,17 +69,17 @@ PARTS = {
     6: [D, 11, 38, 4, 80, 5, 26, 18, 61, 62],
     7: [39, D, 48, 80, 4, 10],
     9: [38, D, D, 4, 5, 11, 98, 61, 62, 18],
-    23: [D, 126, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 62, 89],
-    24: [123, D, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 55, 89, 62, D],
+    23: [D, 126, 125, 125, 125, 80, 80, SA2 + 96, SA2 + 99, 38, 11, SA2 + 65, SA2 + 98, SA2 + 64],
+    24: [SA2 + 123, D, 125, 125, 125, 80, 80, SA2 + 96, SA2 + 99, 38, 11, SA2 + 65, SA2 + 61, SA2 + 64, SA2 + 98, D],
     26: [D, 61, 34, 46, 30, 62, 81, 38, 80, 55, 18],
     27: [D, 80, 38, 112, 113, 81, 114],
-    33: [126, 80, 39, 50, 55, D, 30, 62, 48],
+    33: [126, 80, 38, SA2 + 93, SA2 + 84, D, SA2 + 68, 80, SA2 + 66],
     34: [123, D, 34, 61, 62, 18, 80, 81, 48, 29, 11, 50, 87],
     35: [38, D, D, 30, 80, 81, 61, 18, 18, 11, 62, 48, 29, 50, 55, 34],
     36: [38, D, D, 80, 81, 61, 11, 62, 48, 29, 34],
     38: [D, 33, 30, 55, 61, 48, 81, 62, 29],
     41: [D, 4, 33, 48],
-    42: [4, D, 33, 80, 48, 0, 11, 73],
+    42: [SA2 + 22, D, 38, SA2 + 74, SA2 + 111, 80, 11, SA2 + 78],
     43: [33, D, D, 80, 11, 61, 26, 98, 48, 48, 4, 5, 18],
     44: [34, D, D, 80, 81, 61, 11, 48, 26, 50, 18, 29, 80, 80, 62, 4],
     46: [D, 22, 38, 16, 17, 18],
@@ -88,6 +90,20 @@ PARTS = {
     57: [80, 81, 38, 4, D],
     58: [D, 38, 81, 61, 62, 48, 11],
     64: [D, 38, 26, 18, 4, 80, 81],
+}
+
+
+# (gain in dB, pan offset) by one-based part. Leave room for the sampled
+# leads above the louder GM rhythm section. Keep source fades and pan moves.
+TECHNO = {3: (0, -6), 4: (0, 0), 5: (0, -30), 6: (-3, 10), 7: (-6, 8),
+          8: (0, 8), 9: (-3, -9), 10: (-2, -17), 12: (3, -14), 14: (1, 16)}
+MIX = {
+    23: {**TECHNO, 13: (3, -16)},
+    24: {**TECHNO, 2: (-4, 0), 13: (-4, -10), 15: (2, -16)},
+    33: {3: (-7, 0), 6: (-6, 0), 7: (5, -24), 8: (-2, 8), 9: (3, 24)},
+    42: {1: (-3, 0), 2: (-6, 0), 3: (-8, 0), 4: (0, -16), 5: (2, 18),
+         7: (-3, -8), 8: (0, 12)},
+    407: {1: (-6, 0), 2: (5, -14), 3: (2, 17), 4: (-6, 0)},
 }
 
 
@@ -108,11 +124,14 @@ def arrange(song, src, dest):
     channels = iter(i for i in range(16) if i != 9)
     kit_available = True
     out = mido.MidiFile(type=1, ticks_per_beat=midi.ticks_per_beat)
+    part = 0
     for track in midi.tracks:
         dst = out.add_track()
         native = song in PARTS and any(x.type == 'note_on' and x.velocity for x in track)
         if native:
             patch = next(parts)
+            part += 1
+            gain, pan = MIX.get(song, {}).get(part, (0, 0))
             # Keep each part's controllers independent. The melodic-bank kit
             # also carries non-GM triggers above the regular drum range.
             program = patch
@@ -124,7 +143,13 @@ def arrange(song, src, dest):
                 channel = next(channels)
                 if patch == D:
                     program = 127
+            if patch >= SA2:
+                dst.append(mido.Message('control_change', channel=channel, control=0,
+                                        value=soundfont.SA2_BANK))
+                program -= SA2
             dst.append(mido.Message('program_change', channel=channel, program=program))
+            if pan:
+                dst.append(mido.Message('control_change', channel=channel, control=10, value=64 + pan))
         delay = 0
         for x in track:
             if x.type == 'end_of_track':
@@ -143,12 +168,15 @@ def arrange(song, src, dest):
                 if x.control in (0, 32) or (native and x.control not in (1, 7, 10, 11, 64)):
                     continue
                 if x.control == 10:
-                    x.value = round(64 + .76 * (x.value - 64))
+                    x.value = round(64 + .76 * (x.value - 64)) + (pan if native else 0)
             if native and not x.is_meta:
                 if x.type == 'program_change':
-                    if song != 3 or patch != 108:
+                    if song == 3 and patch == 108:
+                        x.program = {70: 108, 71: 109, 72: 110, 73: 111}[x.program]
+                    elif patch == SA2 + 99:
+                        assert x.program in (99, 100, 101)
+                    else:
                         continue
-                    x.program = {70: 108, 71: 109, 72: 110, 73: 111}[x.program]
                 if patch == D and x.type in ('note_on', 'note_off'):
                     x.note = DRUMS[x.note]
                 # MP2K scales amplitude linearly. Compensate for the synth's
@@ -156,7 +184,8 @@ def arrange(song, src, dest):
                 if x.type == 'note_on' and x.velocity:
                     x.velocity = round(127 * (x.velocity / 127) ** .75)
                 if x.type == 'control_change' and x.control == 7:
-                    x.value = round(127 * (x.value / 127) ** .75)
+                    # FluidSynth applies a quadratic volume curve.
+                    x.value = min(127, round(127 * (x.value / 127) ** .75 * 10 ** (gain / 40)))
                 x.channel = channel
             dst.append(x.copy(time=delay))
             delay = 0

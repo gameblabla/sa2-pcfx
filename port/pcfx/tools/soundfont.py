@@ -1,5 +1,6 @@
 """Layer GeneralUser GS presets offline, retaining its instruments and samples."""
 import re
+import numpy as np
 import soundfile as sf
 from pathlib import Path
 from struct import iter_unpack, pack, unpack_from
@@ -38,6 +39,24 @@ EXTRA_WAVES = {**{56 + i: (46, 45 + 5 * i) for i in range(5)},
 EXTRA_KEYS = {key: 116 + i for i, key in enumerate(EXTRA_WAVES)}
 
 
+# Private melodic bank, keyed by the original voice number. Programs shared
+# across voicegroups 007, 014 and 020 use the same samples in these five cues.
+SA2_BANK = 120
+VOICES = {61: 103, 64: 9, 65: 105, 66: 95, 68: 106, 74: 5, 78: 9, 80: 11,
+          84: 14, 90: 19, 93: 25, 96: 114, 98: 26, 99: 115, 100: 116,
+          101: 117, 111: 95}
+
+
+def wind():
+    """Smooth loop for the noise-channel swells before the ending fanfare."""
+    rate = 22050
+    frequency = np.fft.rfftfreq(rate * 4, 1 / rate)
+    phase = np.random.default_rng(42).uniform(0, 2 * np.pi, len(frequency))
+    shape = frequency / (1 + (frequency / 420) ** 2) ** 1.5
+    noise = np.fft.irfft(shape * np.exp(1j * phase))
+    return np.round(noise * (30000 / np.max(abs(noise)))).astype('<i2'), rate
+
+
 def add_slices(lists, tables):
     """Voicegroup 014 uses note numbers as sample addresses, even across groups."""
     root = Path('../../sound/sa2')
@@ -60,7 +79,9 @@ def add_slices(lists, tables):
     instruments = {}
     # Pitched Direct Sound voices use middle C as their root. Preserve
     # the loop markers of sustained organ and string samples.
-    for patch, wave in enumerate((1, 2, 3, 4, 116, 26, 25), 108):
+    pitched = dict(enumerate((1, 2, 3, 4, 116, 26, 25), 108))
+    pitched.update({128 + voice: wave for voice, wave in VOICES.items()})
+    for patch, wave in pitched.items():
         path = (Path('../..') / paths[f'DirectSoundWaveData_{wave}']).with_suffix('.aif')
         data, rate = sf.read(path, dtype='int16')
         start = len(pcm) // 2
@@ -78,9 +99,25 @@ def add_slices(lists, tables):
             hi = start + unpack_from('>I', raw, marker + 24)[0]
             assert start <= lo < hi <= end, path
             gens.extend(pack('<HH', 54, 1))
-        gens.extend(pack('<HhHH', 38, -4800, 53, len(samples) // 46))
+        # Give the timpani time to ring. Decay the sustained synth attacks
+        # toward their MP2K sustain levels instead of holding at full gain.
+        if patch in (128 + 65, 128 + 84, 128 + 96):
+            sustain = {65: 600, 84: 120, 96: 90}[patch - 128]
+            gens.extend(pack('<HhHh', 36, 1000, 37, sustain))
+        release = -1000 if patch == 128 + 90 else -4800
+        gens.extend(pack('<HhHH', 38, release, 53, len(samples) // 46))
         samples.extend(pack('<20sIIIIIBbHH', path.stem.encode(), start, end, lo, hi, rate, 60, 0, 0, 1))
-    for patch, group in [(123, 19), (125, 17), (126, 16)]:
+    data, rate = wind()
+    start = len(pcm) // 2
+    pcm.extend(data.tobytes())
+    end = len(pcm) // 2
+    pcm.extend(bytes(92))
+    instruments[128 + 22] = len(inst) // 22
+    inst.extend(pack('<20sH', b'Ending wind', len(bags) // 4))
+    bags.extend(pack('<HH', len(gens) // 4, mod))
+    gens.extend(pack('<HhHhHHHH', 34, -6000, 38, -1200, 54, 1, 53, len(samples) // 46))
+    samples.extend(pack('<20sIIIIIBbHH', b'Wind', start, end, start, end, rate, 48, 0, 0, 1))
+    for patch, group in [(123, 19), (128 + 123, 19), (125, 17), (126, 16)]:
         instruments[patch] = len(inst) // 22
         inst.extend(pack('<20sH', f'Slices {patch}'.encode(), len(bags) // 4))
         for key, line in enumerate(voices[offsets[group]:offsets[group] + 128]):
@@ -93,8 +130,10 @@ def add_slices(lists, tables):
             end = len(pcm) // 2
             pcm.extend(bytes(92))
             bags.extend(pack('<HH', len(gens) // 4, mod))
-            # Match root to trigger key, then let each one-shot decay on release.
-            gens.extend(pack('<HHHhHH', 43, key * 257, 38, -3600, 53, len(samples) // 46))
+            # Gate fast slices at note-off (~8 ms). Keep the original tail
+            # on bank 0 preset 123 used by the Zone 7 boss.
+            release = -3600 if patch == 123 else -8400
+            gens.extend(pack('<HHHhHH', 43, key * 257, 38, release, 53, len(samples) // 46))
             samples.extend(pack('<20sIIIIIBbHH', wave.encode(), start, end, start + 8,
                                 end - 8, rate, key, 0, 0, 1))
     instruments[127] = len(inst) // 22
@@ -139,6 +178,13 @@ def build(source, dest):
             pm.extend(pack('<HHhHH', *mod))
 
     for name, program, bank, _, lib, genre, morph in headers:
+        if name.rstrip(b'\0') == b'EOP':
+            for patch, instrument in sorted(slices.items()):
+                if patch >= 128:
+                    voice = patch - 128
+                    ph.extend(pack('<20sHHHIII', f'SA2 voice {voice}'.encode(), voice,
+                                   SA2_BANK, len(pb) // 4, 0, 0, 0))
+                    zone([(41, instrument)], [])
         ph.extend(pack('<20sHHHIII', name, program, bank, len(pb) // 4, lib, genre, morph))
         if name.rstrip(b'\0') == b'EOP':
             break
