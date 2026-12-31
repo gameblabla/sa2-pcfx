@@ -1,3 +1,20 @@
+This repo is for the PC-FX port of Sonic Advance 2.
+
+The chaos garden and stuff are not available but other than this, the full game (mostly) works.
+Separately from decomp, there's also a splitscreen multiplayer mode as well based on what the GBA game already did.
+
+Features :
+- 60 fps target maintained more often than (on GBA)
+- Expanded playview (240x160 -> 256x240)
+- CD-DA Music with chiptune still available (the chiptune option uses Soundbox + ADPCM instead)
+- Has been made easier, including the requirement for emeralds has been reduced
+
+To build a legal copy from your own GBA roms (dumped from cartridges or other means like Wii U VC), see link below :
+[**Web builder**](https://gameblabla.github.io/sa2-pcfx-web)
+
+#############
+
+
 <h1 align="center">Sonic Advance Trilogy</h1>
 <p align="center">
   <img height="240" src=".github/media/titlescreen.png" alt="Sonic Advance 2 title screen">
