@@ -606,12 +606,14 @@ static COLD int select_boot_options(void)
 }
 
 // Stays up through the drive's start-up and the opening's reads, until the
-// opening's first picture takes over. Those reads fill nearly all of page 0:
-// this borrows BG2's map and the end of the title music's room.
+// opening's first picture takes over. Those reads and the title chiptune's
+// samples fill nearly all of page 0: this lives in BG2's map, which the title
+// leaves alone, with the patterns behind the 960 cells that show.
 static COLD void show_loading(void)
 {
-    enum { BAT = 0x1000, CG = 0x1A000 };
-    _Static_assert(LOADING_BYTES <= 0x3000, "loading screen outgrew its gap");
+    enum { BAT = KRAM_BG2_BAT_ADDR, CG = BAT + 0x400 };
+    _Static_assert(CG - BAT >= 960 && CG + LOADING_BYTES/2 - (LOADING_COLORS + 960)
+                   <= BAT + KRAM_BG2_BAT_WORDS, "loading screen outgrew BG2's map");
     if (!load_bank(BINARY_LBA_MENUS_BIN + LOADING_SECTOR, level_start,
                    level_start + ((LOADING_BYTES + 2047) & ~2047))) return;
     const u16 *pal = (const u16 *)level_start;
