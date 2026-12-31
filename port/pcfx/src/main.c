@@ -18,6 +18,12 @@ static int stage_brightness, stage_blackout, fade_ready;
 static unsigned screen_fade_shown; // Last fade written to the palettes
 static StageView player;
 int PcfxLocal;
+#ifdef PCFX_TEST_SWAP_PADS
+#define RACE_PAD(id) (1 - (id)) // The emulator script drives only one pad.
+#else
+#define RACE_PAD(id) (id)
+#endif
+unsigned PcfxChoices[2];
 unsigned PcfxSecondKeys;
 static int camera, paused, in_title;
 
@@ -258,6 +264,8 @@ static void begin_screen_load(void)
     sprite_begin();
 }
 
+static int load_racers(void);
+
 COLD int PcfxPrepareStage(unsigned level)
 {
     unsigned index = level - level/4;
@@ -272,14 +280,14 @@ COLD int PcfxPrepareStage(unsigned level)
     stage_blackout = 0;
     stage_fade = 0;
     fade_ready = 0;
-    if (loaded_character != (int)ch) {
+    if (!PcfxLocal && loaded_character != (int)ch) {
         resident_act = -1;
         if (!load_player(ch)) { errors |= 0x400; return 0; }
     }
     if (resident_act != (int)index) {
         resident_act = -1;
         audio_load_bank(level / 4 == 2 ? SFX_PLANT : SFX_STAGE);
-        if (!load_objects(index)) { errors |= 0x400; return 0; }
+        if (!load_objects(index) || (PcfxLocal && !load_racers())) { errors |= 0x400; return 0; }
     }
     if (!ensure_act(level)) {
         errors |= 0x200;
@@ -293,7 +301,8 @@ COLD int PcfxPrepareStage(unsigned level)
     for (unsigned i = 0; i < 16; i++)
         set_sprite_color(i, player_colors[ch * 16 + i]);
     for (unsigned i = 0; i < 16; i++)
-        set_sprite_color(BOOST_PALETTE * 16 + i, player_boost_colors[ch * 16 + i]);
+        set_sprite_color(BOOST_PALETTE * 16 + i, PcfxLocal && ch != PcfxChoices[1]
+                         ? player_colors[PcfxChoices[1] * 16 + i] : player_boost_colors[ch * 16 + i]);
     for (unsigned i = 0; i < 16; i++)
         set_sprite_color(PLAYER_FX_PALETTE * 16 + i, player_fx_colors[ch * 16 + i]);
     terrain_frame = 0;
@@ -380,10 +389,7 @@ unsigned pcfx_keys(void)
 #else
 unsigned pcfx_keys(void)
 {
-#ifdef PCFX_TEST_SWAP_PADS
-    if (PcfxLocal) return translate_pad(contrlr_pad_read(1));
-#endif
-    return translate_pad(contrlr_pad_read(0));
+    return translate_pad(contrlr_pad_read(PcfxLocal ? RACE_PAD(0) : 0));
 }
 #endif
 
@@ -433,6 +439,10 @@ static void start_from_title(void)
 {
     int demo = start_game == START_DEMO;
     start_game = START_NONE;
+    if (PcfxLocal && !pick_racers()) {
+        title_request = 3;
+        return;
+    }
     if (demo) PcfxRunDemo();
     else PcfxStartSelectedAct();
     if (PcfxLocal) race_start();
@@ -613,11 +623,7 @@ int main(void)
             continue;
         }
         if (PcfxLocal) {
-#ifdef PCFX_TEST_SWAP_PADS
-            unsigned pad = contrlr_pad_read(0);
-#else
-            unsigned pad = contrlr_pad_read(1);
-#endif
+            unsigned pad = contrlr_pad_read(RACE_PAD(1));
             PcfxSecondKeys = (pad >> 28) == CONTRLR_TYPE_FXPAD ? translate_pad(pad) : 0;
             if (race_result) {
                 game_screen_wait_frame();

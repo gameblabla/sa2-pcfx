@@ -173,16 +173,17 @@ static int draw_hud(void)
 }
 
 static const u16 *player_frames, *player_pieces, *player_rot_dir;
+enum { RACE_FIXED = 880 };
 static unsigned second_pose, second_slot;
 static unsigned cached_pose = 65535, pose_slot;
 static unsigned cached_comp = 65535, comp_slot;
 static int loaded_character = -1;
-static unsigned active_layout[13]; /* sector, total_sec, dir_sec, total_frames, fixed, slots, base, rot_cnt, rot_steps, key_base, comp_key_base, comp_first, comp_count */
+static const unsigned *active_layout; /* sector, total_sec, dir_sec, total_frames, fixed, slots, base, rot_cnt, rot_steps, key_base, comp_key_base, comp_first, comp_count */
 
 static void select_player_layout(unsigned ch)
 {
     if (ch >= 5) ch = 0;
-    for (int i = 0; i < 13; i++) active_layout[i] = player_table[ch * 13 + i];
+    active_layout = player_table + ch * 13;
     cached_pose = 65535;
     cached_comp = 65535;
 }
@@ -195,17 +196,25 @@ static unsigned prepare_pose(unsigned frame, int second)
     if (frame == *cache) return *bank;
     *cache = frame;
     *bank ^= 1;
-    unsigned fixed = active_layout[4], slots = active_layout[5];
+    unsigned fixed = PcfxLocal ? RACE_FIXED : active_layout[4], slots = active_layout[5];
     unsigned first = player_frames[frame*2+1];
     for (unsigned i=first; i<player_frames[frame*2+3]; i+=2) {
         unsigned pattern = player_pieces[i] & 0x1fffu;
         if (pattern < fixed) continue;
-        king_set_kram_read(0x80000000u + (pattern-fixed)*64, 1);
+        unsigned addr = (pattern - fixed) * 64;
+        // The two KRAM halves each hold 128 sectors. Longer banks use
+        // 28 sectors apiece in the unused stage-object overflow area.
+        if (PcfxLocal && addr >= 0x20000)
+            addr = KRAM_VDC1_OVERFLOW_ADDR + second * 0x7000 + addr - 0x20000;
+        else
+            addr += KRAM_PAGE1_BASE + second * 0x20000;
+        king_set_kram_read(addr, 1);
         king_kram_stream();
         unsigned slot = fixed + *bank*slots + (i-first)/2;
-        vdc_set_vram_write(VDC0, (VDC0_PLAYER + slot)*64);
-        vdc_vram_stream(VDC0);
-        for (int j=0; j<64; j++) vdc_vram_put(VDC0, king_kram_get());
+        int chip = second ? VDC1 : VDC0;
+        vdc_set_vram_write(chip, ((second ? VDC1_OBJECT_BASE : VDC0_PLAYER) + slot)*64);
+        vdc_vram_stream(chip);
+        for (int j=0; j<64; j++) vdc_vram_put(chip, king_kram_get());
     }
     return *bank;
 }
@@ -251,6 +260,7 @@ static unsigned resolve_rotated_frame(unsigned base_key, unsigned angle_idx, uns
 // Returns the offline frame nearest to the rotation and adjusts the mirror bits.
 static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsigned *fy)
 {
+    if (PcfxLocal) rotation = (rotation + 32) & 0xc0;
     unsigned half = active_layout[8] + 1u, angles = 2u * half;
     if (half == 1u) return frame;
     unsigned a = ((rotation * angles + 128u) >> 8) & (angles - 1u);
@@ -439,7 +449,7 @@ static void draw_body(const StageView *p, int second, int top, int bottom)
     unsigned raw_key = p->keys[0];
     unsigned key_base = active_layout[9];
     unsigned key = (raw_key >= key_base && raw_key != 65535) ? (raw_key - key_base) : 65535;
-    unsigned fixed = active_layout[4], slots = active_layout[5];
+    unsigned fixed = PcfxLocal ? RACE_FIXED : active_layout[4], slots = active_layout[5];
     int found = (key != 65535) ? find_player_frame(key) : -1;
     unsigned frame = found >= 0 ? (unsigned)found : 0;
     unsigned hw_fx = p->flip_x ? 1u : 0u;
@@ -462,7 +472,8 @@ static void draw_body(const StageView *p, int second, int top, int bottom)
             pattern = fixed + slot*slots + (i-player_frames[2*frame+1])/2;
         int px = p->anchor_x + dx, py = p->anchor_y + dy;
         if (py < top || py + 16 > bottom) continue;
-        if (!sprite_queue(VDC0, px, py, VDC0_PLAYER+pattern,(second ? BOOST_PALETTE : p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15))
+        unsigned attr = (second ? BOOST_PALETTE : p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15);
+        if (!sprite_queue(second ? VDC1 : VDC0, px, py, (second ? VDC1_OBJECT_BASE : VDC0_PLAYER) + pattern, attr)
             && px > -16 && px < WIDTH && py > -16 && py < HEIGHT)
             DROP(DROP_PLAYER);
         n++;

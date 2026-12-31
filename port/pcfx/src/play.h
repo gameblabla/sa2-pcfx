@@ -23,7 +23,7 @@ typedef struct {
 } StageView;
 
 extern int PcfxLocal;
-extern unsigned PcfxSecondKeys;
+extern unsigned PcfxSecondKeys, PcfxChoices[2];
 void PcfxReadOpponent(StageView *view);
 void PcfxReadStage(StageView *view);
 void PcfxStartAct(unsigned level);

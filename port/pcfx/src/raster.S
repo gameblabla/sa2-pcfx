@@ -45,8 +45,9 @@ _raster_line_irq:
 	cmp	r10, r13
 	be	4f
 	st.w	r13, lo(PAGE+0x10)[r0]
-	/* A negative line tags the second viewport. Both terrain planes
-	   share its scroll. The following sentinel holds the scenery. */
+	/* A negative line tags a split screen band. Both terrain planes share
+	   its scroll and its low bits are the Y scroll of BG0. The entry after
+	   it holds the scenery and the count of the next tagged band. */
 	ld.h	-8[r13], r10
 	cmp	0, r10
 	bge	10f
@@ -61,8 +62,13 @@ _raster_line_irq:
 	add	1, r10
 	addi	-0x36, r10, r0
 	bne	11b
+	movea	0x31, r0, r10
+	out.h	r10, 0x600[r0]
+	ld.h	-8[r13], r12
+	andi	0x1FF, r12, r12
+	out.h	r12, 0x604[r0]
 	movea	8, r13, r13
-	movea	0x7fff, r0, r12
+	ld.h	-2[r13], r12
 10:	movea	0x36, r0, r10
 	out.h	r10, 0x600[r0]
 	ld.h	-6[r13], r10

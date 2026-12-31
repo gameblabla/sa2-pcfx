@@ -35,17 +35,23 @@ def capture(frame):
         assert ram[addresses['_in_title']]
         return
     positions = [word('_player'), word('_opponent_view')]
+    # Poses hang from the runner's origin by their own offset, so the soles
+    # stay just below it: 14 pixels to the floor, plus a pose's overlap.
+    for view in ('_player', '_opponent_view'):
+        fields = unpack_from('<17i', ram, addresses[view])
+        grounded, anchor_y = fields[4], fields[16]
+        assert grounded and 12 <= anchor_y <= 22, (frame, view, grounded, anchor_y)
     assert positions[1 - runner] == 96
     assert word('_race_result') == (1 << runner if frame == 3400 else 0)
     if frame == 3800:
         assert positions == [96, 96]
     else:
-        assert positions[runner] > (2700 if frame == 3400 else 350)
+        assert positions[runner] > (2700 if frame == 3400 else 350), (frame, positions)
     image = Image.open(path.with_suffix('.png')).convert('RGB')
     for y in (16, 128):
-        label = list(image.crop((8, y, 32, y+16)).get_flattened_data())
+        label = list(image.crop((40, y, 100, y+16)).get_flattened_data())
         assert sum(min(rgb) > 200 for rgb in label) > 15, (frame, y)
-    if frame == 2880:
+    if frame == 2980:
         # The stationary runner still has the start gate in its viewport.
         def gate(id):
             y = 120 * id
@@ -55,5 +61,5 @@ def capture(frame):
 
 
 with ThreadPoolExecutor(max_workers=4) as pool:
-    list(pool.map(capture, [2880, 3400, 3800, 4300]))
+    list(pool.map(capture, [2980, 3400, 3800, 4300]))
 print(f'Local race passed for P{runner + 1}')

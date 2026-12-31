@@ -82,6 +82,7 @@ static void RaceTick(void)
     u16 keys = gInput;
     PcfxRunner = 1;
     gPlayer = opponent;
+    gSelectedCharacter = opponent.character;
     gInput = PcfxSecondKeys;
     gCamera.x = I(gPlayer.qWorldX) - DISPLAY_CENTER_X;
     gCamera.y = I(gPlayer.qWorldY) - DISPLAY_CENTER_Y;
@@ -90,6 +91,7 @@ static void RaceTick(void)
     gCamera = camera;
     gInput = keys;
     gPlayer = first;
+    gSelectedCharacter = first.character;
     PcfxRunner = 0;
     Task_PlayerMain();
 }
@@ -101,11 +103,16 @@ void PcfxInitRace(void)
     gPlayer.moveState &= ~(MOVESTATE_IA_OVERRIDE | MOVESTATE_IGNORE_INPUT);
     gPlayer.spriteTask->main = RaceTick;
     opponent = gPlayer;
+    opponent.character = PcfxChoices[1];
+    InitializePlayer(&opponent);
+    opponent.moveState &= ~MOVESTATE_IGNORE_INPUT;
     opponentBody = *gPlayer.spriteInfoBody;
     opponentLimbs = *gPlayer.spriteInfoLimbs;
     opponent.spriteInfoBody = &opponentBody;
     opponent.spriteInfoLimbs = &opponentLimbs;
     // A separate logical tile key keeps stationary poses across ticks.
+    extern void AllocateCharacterMidAirGfx(Player *, PlayerSpriteInfo *);
+    AllocateCharacterMidAirGfx(&opponent, &opponentLimbs);
     opponentBody.s.graphics.dest = (void *)((uintptr_t)OBJ_VRAM0 + 64 * 32);
 }
 
@@ -113,6 +120,7 @@ void PcfxStartSelectedAct(void)
 {
     TasksDestroyAll();
     PcfxBossFlashMask = 0;
+    if (PcfxLocal) gSelectedCharacter = PcfxChoices[0];
     // A new game sets the lives. Course Select keeps them between zones.
     if (!gNumLives) gNumLives = 3;
     struct ButtonConfig *buttons = &LOADED_SAVE->buttonConfig;
@@ -252,6 +260,12 @@ static void read_pose(StageView *view, const Player *p, unsigned tile)
             view->frame_h = dims->height;
             view->anchor_x = oam[i].split.x + dims->width / 2;
             view->anchor_y = oam[i].split.y + dims->height;
+            if (PcfxLocal) {
+                // Each split view adds its own camera. Keep only the pose's
+                // offset from the runner, which varies between frames.
+                view->anchor_x -= body->transform.x;
+                view->anchor_y -= body->transform.y;
+            }
             break;
         }
         view->flip_x ^= dims->flip & 1;

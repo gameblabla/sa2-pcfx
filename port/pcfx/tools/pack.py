@@ -223,7 +223,20 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
             comp_slots = max(comp_slots, (len(pieces) - start_p) // 2)
         comp_count = len(comp_recs)
     frames.extend((65535, len(pieces)))
-    bank = b''.join(dictionary)
+    # Put all normal poses and quarter turns first. Each racer can read
+    # this prefix of the story bank without duplicating graphics on CD.
+    priority = set(range(base_count))
+    priority.update(rot_dir[(rot_steps + 1)//2::rot_steps + 1])
+    shared = {pieces[j] & 0x1fff for f in priority
+              for j in range(frames[2*f+1], frames[2*f+3], 2)}
+    order = sorted(range(len(dictionary)), key=lambda i: i not in shared)
+    remap = {old: new for new, old in enumerate(order)}
+    for j in range(0, len(pieces), 2):
+        pieces[j] = (pieces[j] & 0xe000) | remap[pieces[j] & 0x1fff]
+    patterns = list(dictionary)
+    bank = b''.join(patterns[i] for i in order)
+    race_sectors = (len(shared)+15)//16
+    assert 55 < race_sectors <= 55 + 128 + 28
     bank += bytes(-len(bank) % 2048)
     body_end = comp_first * 2 + 2
     slots = max((b - a) // 2 for a, b in zip(frames[1:body_end:2], frames[3:body_end:2]))
@@ -246,7 +259,7 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
         comp_first,
         comp_count,
     ]
-    return directory + bank, meta, comp_slots
+    return directory + bank, meta, comp_slots, race_sectors
 
 
 def hud_font(archive, digits):
@@ -269,12 +282,9 @@ def hud_font(archive, digits):
             rows = [[sum((int(v) >> p & 1) << (7 - x) for x, v in enumerate(row)) for p in range(4)] for row in image]
             for tile in rows[:8], rows[8:]:
                 tiles += [a | b << 8 for a, b, _, _ in tile] + [c | d << 8 for _, _, c, d in tile]
-    # Local race labels P / W I N D R A, two VDC cells per glyph.
+    # The local race's slash, two VDC cells tall.
     for glyph in (
-        (30,17,17,30,16,16,16), (1,1,2,4,8,16,16),
-        (17,17,17,21,21,21,10), (31,4,4,4,4,4,31),
-        (17,25,25,21,19,19,17), (30,17,17,17,17,17,30),
-        (30,17,17,30,20,18,17), (14,17,17,31,17,17,17),
+        (1,1,2,4,8,16,16),
     ):
         rows = [0, 0] + [v << 2 for v in glyph for _ in range(2)]
         for y in (0, 8):
@@ -357,12 +367,15 @@ def sprites(data):
     hud_pats = len(patterns) // 64
     all_banks = bytearray()
     player_table = []
+    race_lengths = []
     sonic_layout = None
     sonic_sectors = None
     for name, anim_lo, anim_hi, rot_anims, rot_steps, comp_range in CHARACTERS:
-        blob, meta, comp_slots = pack_character(
+        blob, meta, comp_slots, race_sectors = pack_character(
             records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats
         )
+        race_lengths.append(race_sectors)
+        assert meta[0] <= 16 and 32+880+2*meta[3] <= 936
         start_sector = len(all_banks) // 2048
         total_sectors = len(blob) // 2048
         all_banks.extend(blob)
@@ -374,6 +387,7 @@ def sprites(data):
     data['player_layout'] = sonic_layout
     data['player_sectors'] = sonic_sectors
     data['player_table'] = player_table
+    data['race_lengths'] = race_lengths
     data['cheese_palette'] = [cheese_pal_idx]
     Path('build/player.bin').write_bytes(all_banks)
 

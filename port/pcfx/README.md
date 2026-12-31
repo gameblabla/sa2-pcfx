@@ -24,6 +24,13 @@ it. SELECT closes the inspector.
 This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
+Multiplayer on the title opens a local ring race for two pads, with a 256x128
+view each, cropped to 120 lines on screen. Both players pick any of the five
+characters at once with Left and Right, whatever the save has unlocked, and RUN
+or I on either pad starts. The first to ten rings wins. RUN then starts a rematch
+and SELECT returns to the title. `make race-check` plays a race from pad 1;
+add `EXTRA_CFLAGS=-DPCFX_TEST_SWAP_PADS` to play it from pad 2.
+
 Test discs take `EXTRA_CFLAGS`. `-DPCFX_TEST_LEVEL=n` boots into level ID n,
 `-DPCFX_TEST_SCENE` opens the scene picked by the buttons held at field 300
 (see `PcfxStartScene`), `-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, and `-DPCFX_TEST_STATS` counts
