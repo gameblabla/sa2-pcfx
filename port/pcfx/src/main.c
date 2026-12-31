@@ -539,38 +539,67 @@ static void stage_screen_fade(void)
 extern int PcfxCardAvailable(void *work);
 extern void PcfxSelectCard(int use_card);
 
-static COLD int select_boot_option(int music)
+// Draw a boot choice into KRAM. It shows once a plane and the colors point at it.
+static COLD void upload_boot_screen(const u16 *screen, unsigned size, unsigned bat, unsigned cg)
 {
-    // The first level bank is still free for BIOS scratch and the menu.
-    if (!music && !PcfxCardAvailable(level_start)) return 1;
-    king_disable_microprogram();
-    unsigned size = music ? MUSIC_BYTES : STORAGE_BYTES;
-    unsigned bytes = (size + 2047) & ~2047;
-    if (!load_bank(BINARY_LBA_MENUS_BIN + (music ? MUSIC_SECTOR : STORAGE_SECTOR), level_start, level_start + bytes)) return 0;
-    const u16 *pal = (const u16 *)level_start;
-    const u16 *map = pal + BOOT_COLORS;
-    for (unsigned i = 0; i < BOOT_COLORS; i++) tetsu_set_palette(i, pal[i]);
-    for (unsigned y = 0; y < 30; y++) upload(layer_bat[0] + y*64, map + y*32, 64);
-    upload(layer_cg[0], map + 960, size - (BOOT_COLORS + 960)*2);
-    king_set_bg_mode(KING_BGMODE_BAT | KING_BGMODE_16_PAL, 0, 0, 0);
-    king_enable_microprogram();
+    const u16 *map = screen + BOOT_COLORS;
+    for (unsigned y = 0; y < 30; y++) upload(bat + y*64, map + y*32, 64);
+    upload(cg, map + 960, size - (BOOT_COLORS + 960)*2);
+}
 
-    unsigned card = 0, last = KEY_A | KEY_START;
+// The storage choice is on BG0 and the music choice on BG1.
+static void show_boot_screen(const u16 *pal, unsigned plane)
+{
+    int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
+    game_screen_wait_frame();
+    for (unsigned i = 0; i < BOOT_COLORS; i++) tetsu_set_palette(i, pal[i]);
+    king_set_bg_mode(plane ? 0 : mode, plane ? mode : 0, 0, 0);
+}
+
+// Returns whether the player picked the lower row.
+static COLD unsigned boot_choice(const u16 *pal, unsigned *last)
+{
+    unsigned row = 0;
     for (;;) {
         game_screen_wait_frame();
         unsigned keys = translate_pad(contrlr_pad_read(0));
-        unsigned hit = keys & ~last;
-        last = keys;
+        unsigned hit = keys & ~*last;
+        *last = keys;
         if (hit & (KEY_UP | KEY_DOWN)) {
-            card ^= 1;
+            row ^= 1;
             // The two bars trade their yellow and blue palettes.
             for (unsigned i = 0; i < 32; i++)
-                tetsu_set_palette(BOOT_ROW_BANK*16 + i, pal[BOOT_ROW_BANK*16 + (i ^ card*16)]);
+                tetsu_set_palette(BOOT_ROW_BANK*16 + i, pal[BOOT_ROW_BANK*16 + (i ^ row*16)]);
         }
-        if (hit & (KEY_A | KEY_START)) break;
+        if (hit & (KEY_A | KEY_START)) return row;
     }
-    if (music) chip_mode = card;
-    else PcfxSelectCard(card);
+}
+
+// Both screens are read and drawn before they are needed, so that the choice
+// of music follows the choice of storage without a blank.
+static COLD int select_boot_options(void)
+{
+    _Static_assert(STORAGE_SECTOR < MUSIC_SECTOR, "one read covers both boot screens");
+    // The first level bank is still free for BIOS scratch and the menus.
+    int card_present = PcfxCardAvailable(level_start);
+    unsigned first = (MUSIC_SECTOR - STORAGE_SECTOR) * 2048;
+    unsigned bytes = first + ((MUSIC_BYTES + 2047) & ~2047);
+    king_disable_microprogram();
+    if (!load_bank(BINARY_LBA_MENUS_BIN + STORAGE_SECTOR, level_start, level_start + bytes)) return 0;
+    const u16 *storage = (const u16 *)level_start;
+    const u16 *music = (const u16 *)(level_start + first);
+    upload_boot_screen(music, MUSIC_BYTES, layer_bat[1], layer_cg[1]);
+    if (card_present) upload_boot_screen(storage, STORAGE_BYTES, layer_bat[0], layer_cg[0]);
+    show_boot_screen(card_present ? storage : music, !card_present);
+    king_enable_microprogram();
+
+    unsigned last = KEY_A | KEY_START;
+    if (card_present) {
+        unsigned card = boot_choice(storage, &last);
+        show_boot_screen(music, 1);
+        PcfxSelectCard(card);
+    }
+    chip_mode = boot_choice(music, &last);
     king_disable_microprogram();
     return 1;
 }
@@ -617,7 +646,7 @@ int main(void)
     display();
     contrlr_pad_init(0);
     contrlr_pad_init(1);
-    if (!select_boot_option(0) || !select_boot_option(1)) { errors = 0x10000; return 1; }
+    if (!select_boot_options()) { errors = 0x10000; return 1; }
     show_loading();
     unsigned has_profile = PcfxInitGameState();
 #ifdef PCFX_TEST_UNLOCK
