@@ -21,9 +21,9 @@ ORDER = [1, 2, 3, 4, 7, 9, 66, 13, 14, 15, 17, 19, 21, 23, 25, 32, 51, 41,
          42, 43, 44, 45, 46, 48, 49, 52, 55, 57, 58, 61, 64]
 CLEAR_CUES = [401, 402, 403, 404, 54, 405, 406]
 ORDER += CLEAR_CUES
-ORDER += [29, 59]
+CHIP_ONLY = [29, 59]
 JINGLES = [31, 50, 53, 56, 407, 408, 410, 411, 412, 413, 414, 415, 504, 505, 506]
-ORDER += JINGLES
+CHIP_ONLY += JINGLES
 ARRANGEMENTS = {
     1: 'SonicAdvance2_Intro_GMv3', 13: 'SAdv2_LeafForestA1XG',
     14: 'Sonic_Advance_2_-_Leaf_Forest_Zone_2', 15: 'SAdv2_HotCrater1',

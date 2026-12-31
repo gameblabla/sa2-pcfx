@@ -2,6 +2,14 @@
 #include <eris/cdda.h>
 #include <pcfx/sound.h>
 #include "audio_map.h"
+#include "chip.h"
+#include "pe_soundbox.h"
+#ifndef BINARY_LBA_CHIP_BIN
+#define BINARY_LBA_CHIP_BIN 0
+#endif
+static unsigned chip_mode, chip_song;
+static unsigned chip_clips;         /* the song whose samples KRAM holds */
+static u8 chip_data[CHIP_SECTORS * 2048] __attribute__((aligned(4)));
 #include "sfx.h"
 #include "kram_map.h"
 
@@ -12,8 +20,15 @@
 static unsigned audio_bank, audio_rate;
 static struct {
     unsigned next, end, wait, song;
+    unsigned phrase, left;          /* words that several programs share */
 } audio_psg[6];
-static unsigned audio_pcm[2];
+
+static int audio_psg_busy(unsigned ch)
+{
+    return audio_psg[ch].left || audio_psg[ch].next < audio_psg[ch].end;
+}
+static unsigned audio_pcm[2];      /* song of the effect, or: */
+enum { AUDIO_PCM_MUSIC = 0xffff };
 
 enum {
     SA2_CDDA_VOLUME = 48
@@ -55,14 +70,26 @@ static void audio_pcm_enable(void)
 
 static void audio_psg_tick(unsigned ch)
 {
-    unsigned i = audio_psg[ch].next;
-    if (i == audio_psg[ch].end) return;
+    if (!audio_psg_busy(ch)) {
+        pe_soundbox_effect(ch, 0);
+        return;
+    }
     if (audio_psg[ch].wait) {
         audio_psg[ch].wait--;
         return;
     }
-    unsigned command = psg_writes[i];
-    audio_psg[ch].next++;
+    unsigned command;
+    if (!audio_psg[ch].left) {
+        command = psg_writes[audio_psg[ch].next++];
+        if (command >= 0xc000) {
+            audio_psg[ch].left = command & 0x3fff;
+            audio_psg[ch].phrase = psg_writes[audio_psg[ch].next++];
+        }
+    }
+    if (audio_psg[ch].left) {
+        audio_psg[ch].left--;
+        command = psg_writes[audio_psg[ch].phrase++];
+    }
     if (command & 0x8000) {
         audio_psg[ch].wait = (command & 0x7fff) - 1;
         return;
@@ -74,54 +101,125 @@ static void audio_psg_tick(unsigned ch)
     psg_set_volume(volume, !!volume, 0);
 }
 
-/* Only switch while level_start is free for staging a CD read. */
-static void audio_load_bank(unsigned bank)
+#include "chip_pcm.h"
+
+/* Assert reset across -HSYNC. Reset the common nibble phase only
+ * when idle, otherwise preserve the other channel's predictor. */
+static void audio_pcm_reset(void)
+{
+    audio_pcm_enable();
+    adpcm_set_control(audio_rate, 1, 1, !audio_pcm[0], !audio_pcm[1]);
+}
+
+/* The music leaves a channel to an effect until that has ended. */
+static void chip_pcm_arm(unsigned ch)
+{
+    audio_pcm_status();
+    if (audio_pcm[ch] && audio_pcm[ch] != AUDIO_PCM_MUSIC) {
+        chip_lane.next[ch] = 0;
+        return;
+    }
+    audio_pcm[ch] = 0;
+    audio_pcm_reset();
+}
+
+static void chip_pcm_volume(unsigned ch, unsigned left, unsigned right)
+{
+    if (audio_pcm[ch] == AUDIO_PCM_MUSIC) adpcm_set_volume(ch, left, right);
+}
+
+static void chip_pcm_stop(unsigned ch)
+{
+    audio_pcm_status();
+    if (audio_pcm[ch] != AUDIO_PCM_MUSIC) return;
+    audio_pcm[ch] = 0;
+    audio_pcm_enable();
+    adpcm_set_volume(ch, 0, 0);
+}
+
+static unsigned chip_kram;
+
+static void chip_pcm_play(unsigned ch, unsigned start, unsigned words, unsigned left, unsigned right)
+{
+    unsigned reg = 0x58 + 4 * ch, addr = chip_kram + start;
+    audio_king_reg16(reg, addr >> 8);
+    audio_king_reg32(reg + 1, addr + words - 1);
+    adpcm_set_volume(ch, left, right);
+    audio_pcm_status();
+    audio_pcm[ch] = AUDIO_PCM_MUSIC;
+}
+
+static void chip_music_stop(void)
+{
+    pe_soundbox_stop();
+    chip_lane_stop();
+    chip_pcm_stop(0);
+    chip_pcm_stop(1);
+    chip_song = 0;
+}
+
+/* From the disc to KRAM through a buffer of whole sectors. */
+static COLD int audio_stage(unsigned lba, unsigned sectors, unsigned kram, u8 *buffer, unsigned room)
+{
+    while (sectors) {
+        unsigned part = sectors < room ? sectors : room;
+        if (!load_bank(lba, buffer, buffer + part * 2048)) return 0;
+        upload(kram, (const u16 *)buffer, part * 2048);
+        lba += part;
+        kram += part * 1024;
+        sectors -= part;
+    }
+    return 1;
+}
+
+static unsigned audio_sfx_addr(void)
+{
+    return audio_bank >= SFX_MENU_LOW ? KRAM_LOW_ADPCM_ADDR : KRAM_ADPCM_ADDR;
+}
+
+static COLD void audio_switch_bank(unsigned bank, u8 *buffer, unsigned room)
 {
     if (audio_sfx_ok && bank == audio_bank) return;
+    /* The samples may lie where the bank goes, or have the other rate. */
+    chip_lane_stop();
+    chip_clips = 0;
     audio_sfx_ok = 0;
     audio_bank = bank;
     audio_rate = sfx_banks[bank].rate;
     audio_pcm[0] = audio_pcm[1] = 0;
     audio_pcm_enable();
     adpcm_set_control(audio_rate, 1, 1, 1, 1);
-    unsigned bytes = sfx_banks[bank].sectors * 2048u;
-    if (!BINARY_LBA_SFX_BIN || bytes > KRAM_ADPCM_WORDS * 2u) return;
-    if (!load_bank(BINARY_LBA_SFX_BIN + sfx_banks[bank].sector, level_start, level_start + bytes)) return;
-    upload(KRAM_ADPCM_ADDR, (const u16 *)level_start, bytes);
+    if (!BINARY_LBA_SFX_BIN || audio_sfx_addr() + sfx_banks[bank].sectors * 1024u > KRAM_ADPCM_ADDR + KRAM_ADPCM_WORDS) return;
+    if (!audio_stage(BINARY_LBA_SFX_BIN + sfx_banks[bank].sector, sfx_banks[bank].sectors, audio_sfx_addr(), buffer, room)) return;
     audio_king_reg16(0x51, 0);
     audio_king_reg16(0x52, 0);
     audio_sfx_ok = 1;
 }
 
-static void audio_init(void)
+/* Only switch while level_start is free for staging a CD read. */
+static void audio_load_bank(unsigned bank)
+{
+    audio_switch_bank(bank, level_start, 64);
+}
+
+static COLD void audio_init(void)
 {
     audio_cdda_ok = eris_cdda_music_init() && eris_cdda_first_track() > 0;
     if (audio_cdda_ok) eris_cdda_music_set_volume(SA2_CDDA_VOLUME);
 
-    psg_set_main_volume(12, 12);
-    for (unsigned ch = 0; ch < 6; ch++) {
-        psg_set_channel(ch);
-        psg_set_balance(15, 15);
-        psg_set_volume(0, 0, 0);
-        if (ch < 4) {
-            static const u8 widths[] = {4, 8, 16, 24};
-            for (unsigned i = 0; i < 32; i++) psg_waveform_data(i < widths[ch] ? 31 : 0);
-        }
-    }
+    pe_soundbox_init();
+    psg_set_main_volume(14, 14);
 }
 
 static void audio_play_sample(unsigned i)
 {
     unsigned ch = pcm_table[i].channel;
     unsigned reg = 0x58 + 4 * ch;
-    unsigned addr = KRAM_ADPCM_ADDR + pcm_table[i].start;
+    unsigned addr = audio_sfx_addr() + pcm_table[i].start;
     unsigned vol = pcm_table[i].volume;
     audio_pcm_status();
     audio_pcm[ch] = 0;
-    audio_pcm_enable();
-    /* Assert reset across -HSYNC. Reset the common nibble phase only
-     * when idle, otherwise preserve the other channel's predictor. */
-    adpcm_set_control(audio_rate, 1, 1, !audio_pcm[0], !audio_pcm[1]);
+    audio_pcm_reset();
     audio_king_reg16(reg, addr >> 8);
     audio_king_reg32(reg + 1, addr + pcm_table[i].words - 1);
     adpcm_set_volume(ch, vol, vol);
@@ -136,8 +234,9 @@ static void audio_play_sample(unsigned i)
 static void audio_stop_psg(unsigned song)
 {
     for (unsigned ch = 0; ch < 6; ch++) {
-        if ((!song || audio_psg[ch].song == song) && audio_psg[ch].next < audio_psg[ch].end) {
+        if ((!song || audio_psg[ch].song == song) && audio_psg_busy(ch)) {
             audio_psg[ch].next = audio_psg[ch].end;
+            audio_psg[ch].left = 0;
             psg_set_channel(ch);
             psg_set_volume(0, 0, 0);
         }
@@ -147,7 +246,8 @@ static void audio_stop_psg(unsigned song)
 void PcfxAudioStop(unsigned song)
 {
     if (audio_music_song && (!song || song == audio_music_song)) {
-        eris_cdda_music_stop();
+        if (chip_song) chip_music_stop();
+        else eris_cdda_music_stop();
         audio_music_song = 0;
     }
     audio_stop_psg(song);
@@ -166,9 +266,9 @@ void PcfxAudioStop(unsigned song)
  * such as grinding still have a running SoundBox program across game ticks. */
 int PcfxAudioPlaying(unsigned song)
 {
-    if (song && song == audio_music_song) return !eris_cdda_music_over();
+    if (song && song == audio_music_song) return chip_song ? !pe_soundbox_over() : !eris_cdda_music_over();
     for (unsigned ch = 0; ch < 6; ch++)
-        if (audio_psg[ch].song == song && audio_psg[ch].next < audio_psg[ch].end) return 1;
+        if (audio_psg[ch].song == song && audio_psg_busy(ch)) return 1;
     if (audio_sfx_ok && song && (audio_pcm[0] == song || audio_pcm[1] == song)) {
         audio_pcm_status();
         return audio_pcm[0] == song || audio_pcm[1] == song;
@@ -176,28 +276,68 @@ int PcfxAudioPlaying(unsigned song)
     return 0;
 }
 
+static COLD void chip_play(unsigned i)
+{
+    unsigned song = chip_tracks[i].song, title = song == 1 || song == 2;
+    unsigned lba = BINARY_LBA_CHIP_BIN + chip_tracks[i].sector, count = chip_tracks[i].count;
+    if (!BINARY_LBA_CHIP_BIN) return;
+    chip_music_stop();
+    /* Techno Base only comes at 7.9 kHz; the Sound Test plays it as well. */
+    if (!chip_tracks[i].clips[0] && audio_rate != 2)
+        audio_switch_bank(audio_bank == SFX_MENU ? SFX_MENU_LOW : SFX_STAGE_LOW, chip_data, CHIP_SECTORS);
+    else if (chip_tracks[i].clips[0] && audio_bank == SFX_MENU_LOW)
+        audio_switch_bank(SFX_MENU, chip_data, CHIP_SECTORS);
+    unsigned half = audio_rate == 2, sectors = chip_tracks[i].clips[half];
+    int sampled = audio_sfx_ok && (!title || audio_bank == SFX_MENU);
+    if (sampled && chip_clips != song) {
+        chip_clips = 0;
+        chip_kram = title ? KRAM_TITLE_MUSIC_ADDR : KRAM_MUSIC_ADDR;
+        sampled = audio_stage(lba + count + (half ? chip_tracks[i].clips[0] : 0), sectors,
+                              chip_kram, chip_data, CHIP_SECTORS);
+        if (sampled) chip_clips = song;
+    }
+    if (!load_bank(lba, chip_data, chip_data + count * 2048) || !pe_soundbox_start(chip_data, 0, 2)) return;
+    if (sampled) chip_lane_start(chip_data + chip_tracks[i].pcm, half);
+    audio_music_song = chip_song = song;
+}
+
 void PcfxAudioTrigger(unsigned song_id)
 {
-    /* 1. Check CD-DA music map. */
-    if (audio_cdda_ok) {
+    if (!chip_mode && audio_cdda_ok) {
         for (unsigned i = 0; i < sizeof cdda_tracks / sizeof cdda_tracks[0]; i++) {
             if (cdda_tracks[i].song_id == song_id) {
                 int track = cdda_tracks[i].track;
                 if (track <= eris_cdda_last_track()) {
+                    chip_music_stop();
                     audio_music_song = song_id;
                     eris_cdda_music_play(track, cdda_tracks[i].loop);
-                }
+                } else break;
                 return;
             }
         }
     }
+    for (unsigned i = 0; i < sizeof chip_tracks / sizeof chip_tracks[0]; i++) {
+        if (chip_tracks[i].song != song_id) continue;
+        if (audio_music_song) PcfxAudioStop(audio_music_song);
+        chip_play(i);
+        return;
+    }
     for (unsigned i = 0; i < sizeof psg_table / sizeof psg_table[0]; i++) {
         if (psg_table[i].song != song_id) continue;
         unsigned ch = psg_table[i].channel;
+        pe_soundbox_effect(ch, 1);
+        psg_set_channel(ch);
+        psg_set_balance(15, 15);
+        psg_set_volume(0, 0, 1);
+        psg_set_volume(0, 0, 0);
+        if (ch < 4) {
+            static const u8 widths[] = {4, 8, 16, 24};
+            for (unsigned j = 0; j < 32; j++) psg_waveform_data(j < widths[ch] ? 31 : 0);
+        }
         audio_psg[ch].song = song_id;
         audio_psg[ch].next = psg_table[i].first;
         audio_psg[ch].end = psg_table[i].first + psg_table[i].count;
-        audio_psg[ch].wait = 0;
+        audio_psg[ch].wait = audio_psg[ch].left = 0;
         audio_psg_tick(ch);
     }
     if (!audio_sfx_ok) return;
@@ -214,6 +354,15 @@ void PcfxAudioTrigger(unsigned song_id)
 
 static inline void audio_pump(void)
 {
+    chip_lane_tick();
+    pe_soundbox_tick();
     for (unsigned ch = 0; ch < 6; ch++) audio_psg_tick(ch);
+    if (chip_lane.next[0] || chip_lane.next[1]) {
+        /* Two lines for the resets to take over. */
+        for (volatile int hold = 0; hold < 300; hold++) {}
+        chip_lane_play();
+        adpcm_set_control(audio_rate, 1, 1, 0, 0);
+        audio_pcm_enable();
+    }
     if (audio_cdda_ok) eris_cdda_music_pump_fields(fields);
 }

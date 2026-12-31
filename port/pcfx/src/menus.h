@@ -92,7 +92,7 @@ static void clear_menu_layer(unsigned bat, unsigned cg)
     for (int i = 0; i < 4096; i++) king_kram_write(1023);
 }
 
-void PcfxMenuEnter(unsigned id)
+COLD void PcfxMenuEnter(unsigned id)
 {
     if (id >= sizeof menu_banks / sizeof menu_banks[0]) return;
     begin_screen_load();

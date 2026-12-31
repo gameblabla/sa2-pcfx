@@ -28,7 +28,7 @@ bank = Path('build/sfx.bin').read_bytes()
 header = Path('build/sfx.h').read_text()
 pcm_rows = rows('pcm_table')
 banks = rows('sfx_banks')
-assert len(banks) == 3
+assert len(banks) == 5
 names = {102: 'ring', 109: 'spin_attack', 117: 'ring', 118: 'rings_lost',
          135: 'sa1_goal', 141: 'score_count_complete', 147: 'spin_attack'}
 voices = dict(zip([201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212],
@@ -36,17 +36,17 @@ voices = dict(zip([201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212],
                    'countdown_3', 'countdown_2', 'countdown_1', 'countdown_go', 'congratulations']))
 offset = 0
 for index, (sector, sectors, first, end, code) in enumerate(banks):
-    assert sector == offset and sectors * 2048 <= 0x1C000
+    assert sector == offset and sectors * 2048 <= (0x1C000 if index < 3 else 0xE000)
     offset += sectors
     data = bank[sector * 2048:offset * 2048]
     songs = {row[0] for row in pcm_rows[first:end]}
-    if index == 0:
+    if index in (0, 3):
         assert set(range(201, 207)) <= songs
     else:
         assert {102, 109, 117, 118, 128, 129, 141, 147, 208, 209, 210, 211, 229, 274} <= songs
     if index == 2:
         assert set(range(300, 330)) <= songs
-    assert code == (2 if index == 2 else 1)
+    assert code == (2 if index >= 2 else 1)
     for song, start, words, ch, volume in pcm_rows[first:end]:
         assert start % 256 == 0 and (start + words) * 2 <= len(data)
         assert ch in (0, 1) and 27 < volume <= 63
@@ -77,7 +77,17 @@ for song, first, count, ch in rows('psg_table'):
     track = []
     frame = 0
     assert first + count <= len(writes)
-    for word in writes[first:first + count]:
+    program, i = [], first
+    while i < first + count:
+        if writes[i] >= 0xC000:     # words that an earlier program has
+            shared = writes[writes[i + 1]:][:writes[i] & 0x3fff]
+            assert writes[i + 1] + len(shared) <= i and max(shared) < 0xC000
+            program += shared
+            i += 2
+        else:
+            program.append(writes[i])
+            i += 1
+    for word in program:
         if word & 0x8000:
             assert word > 0x8000
             frame += word & 0x7fff

@@ -43,7 +43,7 @@ def press(name, sequence):
 
 with TemporaryDirectory() as saves:
     state = Path(saves, 'options.state')
-    title = '1850 START\n1860 NONE\n1940 START\n1950 NONE\n2010 A\n2020 NONE\n2090 DOWN\n2100 NONE\n2140 DOWN\n2150 NONE\n2190 A\n2200 NONE\n'
+    title = '1250 A\n1258 NONE\n1850 START\n1860 NONE\n1940 START\n1950 NONE\n2010 A\n2020 NONE\n2090 DOWN\n2100 NONE\n2140 DOWN\n2150 NONE\n2190 A\n2200 NONE\n'
     original, menu = run('menu', 2520, title, '--no-fxbmp', '--auto-run', '--state-out', state)
     assert original[4:7] == bytes((0, 0, 2))
     # Require dark lettering where only the cyan backdrop showed before.
@@ -61,9 +61,9 @@ with TemporaryDirectory() as saves:
     loaded, _ = run('reload', 2520, title, '--no-fxbmp', '--auto-run')
     assert loaded == changed, (loaded, changed)
     # A mounted card must wait for input before reading either profile.
-    confirm = '1730 A\n1740 NONE\n'
-    card, _ = run('card', 2250, '1680 DOWN\n1690 NONE\n' + confirm, '--auto-run')
+    confirm = '1730 A\n1740 NONE\n1980 A\n1990 NONE\n'
+    card, _ = run('card', 2500, '1680 DOWN\n1690 NONE\n' + confirm, '--auto-run')
     assert card == original, (card, original)
-    internal, _ = run('internal', 2250, confirm, '--auto-run')
+    internal, _ = run('internal', 2500, confirm, '--auto-run')
     assert internal == changed, (internal, changed)
 print('Options rendered and saved difficulty, timer, language and controls across reboot')

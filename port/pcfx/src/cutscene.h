@@ -52,7 +52,7 @@ static int cutscene_select_bg(unsigned bg, unsigned id)
     return w == 30 && h && h <= 20 && w * h * 2 <= bytes - 544 && size <= bytes - 544 - w * h * 2;
 }
 
-static void cutscene_upload(unsigned bg)
+static COLD void cutscene_upload(unsigned bg)
 {
     const u8 *bank = cutscene_bank(bg);
     unsigned w = read32(bank), size = read32(bank + 12);
@@ -88,7 +88,7 @@ static void cutscene_fade(void)
     fade_prepare(control, alpha, brightness);
 }
 
-void PcfxCutsceneEnter(unsigned slide, unsigned dialogue)
+COLD void PcfxCutsceneEnter(unsigned slide, unsigned dialogue)
 {
     begin_screen_load();
     resident_act = -1;

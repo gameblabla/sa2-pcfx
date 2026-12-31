@@ -213,7 +213,7 @@ def solid_color(name):
     return used.pop()
 
 
-def storage_screen():
+def storage_screen(music=False):
     """One KING plane. Swap two palette entries to move the highlight."""
     from PIL import ImageDraw, ImageFont
     screen = Image.new('P', (256, 240), 1)
@@ -229,8 +229,8 @@ def storage_screen():
         if size >= 15:
             draw.text((129, y), text, font=font, anchor='mm', fill=ink)
 
-    label(64, 'SAVE LOCATION', 20, 4)
-    for i, text in enumerate(('INTERNAL MEMORY', 'FX-BMP CARD')):
+    label(64, 'MUSIC' if music else 'SAVE LOCATION', 20, 4)
+    for i, text in enumerate(('CD-DA', 'CHIPTUNE') if music else ('INTERNAL MEMORY', 'FX-BMP CARD')):
         y = 103 + 40*i
         draw.rounded_rectangle((30, y-16, 225, y+16), 6, fill=5+i)
         label(y, text, 15, 3)
@@ -265,8 +265,12 @@ def build():
     storage = storage_screen()
     storage_sector = len(all_blob) // 2048
     all_blob += storage + bytes(-len(storage) % 2048)
+    music = storage_screen(True)
+    music_sector = len(all_blob) // 2048
+    all_blob += music + bytes(-len(music) % 2048)
     Path('build/menus.bin').write_bytes(all_blob)
     Path('build/menus.h').write_text(
+        f'enum {{ MUSIC_SECTOR = {music_sector}, MUSIC_BYTES = {len(music)} }};\n'
         f'enum {{ STORAGE_SECTOR = {storage_sector}, STORAGE_BYTES = {len(storage)} }};\n'
         'static const struct { unsigned sector, bytes, desc_bytes, pat_bytes, wedge, wedge_bytes; } menu_banks[] = {\n'
         + '\n'.join(table) + '\n};\n'

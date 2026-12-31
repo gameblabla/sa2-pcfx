@@ -128,7 +128,7 @@ static void coursesel_enter(int character)
     start_game = 0;
 }
 
-void PcfxCourseSelectEnter(int character)
+COLD void PcfxCourseSelectEnter(int character)
 {
     coursesel_enter(character);
 }

@@ -297,7 +297,7 @@ COLD int PcfxPrepareStage(unsigned level)
     }
     if (resident_act != (int)index) {
         resident_act = -1;
-        audio_load_bank(level / 4 == 2 ? SFX_PLANT : SFX_STAGE);
+        audio_load_bank(level / 4 == 2 ? SFX_PLANT : level / 4 == 5 && chip_mode ? SFX_STAGE_LOW : SFX_STAGE);
         if (!load_objects(PcfxLocal && index > PLAYABLE_ACTS ? 0 : index)
             || (PcfxLocal && (!load_race_art() || !load_racers(index)))) { errors |= 0x400; return 0; }
     }
@@ -347,6 +347,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end)
     int ok;
     effects_timer_stop(); // The BIOS polls KING's SCSI side.
     audio_stop_psg(0);
+    pe_soundbox_hush();
     if (audio_cdda_ok) eris_cdda_before_read();
     ok = eris_cd_read(lba, start, bytes) == bytes;
     if (audio_cdda_ok) eris_cdda_notify_cd_read();
@@ -528,18 +529,19 @@ static void stage_screen_fade(void)
 extern int PcfxCardAvailable(void *work);
 extern void PcfxSelectCard(int use_card);
 
-static COLD int select_storage(void)
+static COLD int select_boot_option(int music)
 {
     // The first level bank is still free for BIOS scratch and the menu.
-    if (!PcfxCardAvailable(level_start)) return 1;
+    if (!music && !PcfxCardAvailable(level_start)) return 1;
     king_disable_microprogram();
-    unsigned bytes = (STORAGE_BYTES + 2047) & ~2047;
-    if (!load_bank(BINARY_LBA_MENUS_BIN + STORAGE_SECTOR, level_start, level_start + bytes)) return 0;
+    unsigned size = music ? MUSIC_BYTES : STORAGE_BYTES;
+    unsigned bytes = (size + 2047) & ~2047;
+    if (!load_bank(BINARY_LBA_MENUS_BIN + (music ? MUSIC_SECTOR : STORAGE_SECTOR), level_start, level_start + bytes)) return 0;
     const u16 *pal = (const u16 *)level_start;
     const u16 *map = pal + 8;
     for (unsigned i = 0; i < 8; i++) tetsu_set_palette(i, pal[i]);
     for (unsigned y = 0; y < 30; y++) upload(layer_bat[0] + y*64, map + y*32, 64);
-    upload(layer_cg[0], map + 960, STORAGE_BYTES - (8 + 960)*2);
+    upload(layer_cg[0], map + 960, size - (8 + 960)*2);
     king_set_bg_mode(KING_BGMODE_BAT | KING_BGMODE_16_PAL, 0, 0, 0);
     king_enable_microprogram();
 
@@ -556,7 +558,8 @@ static COLD int select_storage(void)
         }
         if (hit & (KEY_A | KEY_START)) break;
     }
-    PcfxSelectCard(card);
+    if (music) chip_mode = card;
+    else PcfxSelectCard(card);
     king_disable_microprogram();
     return 1;
 }
@@ -573,7 +576,7 @@ int main(void)
     display();
     contrlr_pad_init(0);
     contrlr_pad_init(1);
-    if (!select_storage()) { errors = 0x10000; return 1; }
+    if (!select_boot_option(0) || !select_boot_option(1)) { errors = 0x10000; return 1; }
     PcfxInitGameState();
 #ifdef PCFX_TEST_UNLOCK
     LoadCompletedSaveGame();

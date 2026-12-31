@@ -15,8 +15,12 @@
 #define KRAM_BG1_BAT_WORDS      0x01000u
 #define KRAM_BG2_BAT_ADDR       0x01000u  /* 512x512 FG1 BAT: 4,096 words */
 #define KRAM_BG2_BAT_WORDS      0x01000u
-#define KRAM_TERRAIN_CG_ADDR    0x02000u  /* Shared FG0/FG1 CG: up to 4096 4bpp tiles */
-#define KRAM_TERRAIN_CG_WORDS   0x10000u  /* 65,536 words (128 KiB) */
+#define KRAM_TERRAIN_CG_ADDR    0x02000u  /* Shared FG0/FG1 CG: up to 2048 4bpp tiles */
+#define KRAM_TERRAIN_CG_WORDS   0x08000u  /* 32,768 words (64 KiB) */
+#define KRAM_MUSIC_ADDR         0x0A000u  /* Samples of the current chiptune, 64 KiB */
+#define KRAM_MUSIC_WORDS        0x08000u  /* The title's water needs them for CG: */
+#define KRAM_TITLE_MUSIC_ADDR   0x19C00u  /* its music goes behind the menus' effects */
+#define KRAM_LOW_ADPCM_ADDR     0x19000u  /* 7.9 kHz effects, 0xA000 up to here for Techno Base */
 #define KRAM_ADPCM_ADDR         0x12000u  /* Resident HuC6230 ADPCM SFX bank (Bank A) */
 #define KRAM_ADPCM_WORDS        0x0E000u  /* 57,344 words = 112 KiB (~14.5s @ 15.7 kHz) */
 
@@ -33,7 +37,8 @@
 
 _Static_assert(KRAM_BG1_BAT_ADDR + KRAM_BG1_BAT_WORDS <= KRAM_BG2_BAT_ADDR, "BG1/BG2 BAT overlap");
 _Static_assert(KRAM_BG2_BAT_ADDR + KRAM_BG2_BAT_WORDS <= KRAM_TERRAIN_CG_ADDR, "BG2 BAT/terrain CG overlap");
-_Static_assert(KRAM_TERRAIN_CG_ADDR + KRAM_TERRAIN_CG_WORDS <= KRAM_ADPCM_ADDR, "terrain CG/ADPCM overlap");
+_Static_assert(KRAM_TERRAIN_CG_ADDR + KRAM_TERRAIN_CG_WORDS <= KRAM_MUSIC_ADDR, "terrain CG/music overlap");
+_Static_assert(KRAM_MUSIC_ADDR + KRAM_MUSIC_WORDS <= KRAM_ADPCM_ADDR, "music/ADPCM overlap");
 _Static_assert(KRAM_ADPCM_ADDR + KRAM_ADPCM_WORDS <= KRAM_BG0_BAT_ADDR, "ADPCM/BG0 BAT overlap");
 _Static_assert(KRAM_BG0_BAT_ADDR + KRAM_BG0_BAT_WORDS <= KRAM_BG3_BAT_ADDR, "BG0/BG3 BAT overlap");
 _Static_assert(KRAM_BG3_BAT_ADDR + KRAM_BG3_BAT_WORDS <= KRAM_BG0_CG_ADDR, "BG3 BAT/BG0 CG overlap");

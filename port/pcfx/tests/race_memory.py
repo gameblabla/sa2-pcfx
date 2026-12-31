@@ -12,7 +12,7 @@ names = 'sonic cream tails knuckles amy'.split()
 least = None
 for act in [i for i in range(21) if i % 3 != 2] + [24]:
     # Leaves out what the objects and Leaf Forest's clouds may use.
-    room = 4096 + max(0, 0x10000 - tiles[act][0]//2)//64
+    room = 4096 + max(0, 0x8000 - tiles[act][0]//2)//64
     room += (512 if 3 <= act < 24 else 0) + (0x8000 - tiles[act][1]//2)//64 + (0x54000 - sizes[act])//128
     for a in range(5):
         for b in range(a, 5):

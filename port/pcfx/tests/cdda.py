@@ -8,7 +8,7 @@ import numpy as np
 from scipy.signal import correlate
 
 sys.path.insert(0, 'tools')
-from remaster import ROOT, replacements
+from remaster import ROOT, replacements, CHIP_ONLY
 
 sources = replacements(ROOT)
 
@@ -31,10 +31,11 @@ files = re.findall(r'FILE "([^"]+)" BINARY\s+TRACK (\d+) AUDIO', cue)
 routes = re.findall(r'\{ (\d+), (\d+), ([01]) \}, /\* (\w+) \*/', Path('build/audio_map.h').read_text())
 assert len(files) == len(routes) + 1 and len(routes) == len(set(r[0] for r in routes))
 songs = re.findall(r'song C_DECL\((\w+)\)', Path('../../sound/sa2/song_table.inc').read_text())
-assert {i for i, name in enumerate(songs) if name.startswith('mus_')} == {int(r[0]) for r in routes}
+assert {i for i, name in enumerate(songs) if name.startswith('mus_')} == {int(r[0]) for r in routes} | set(CHIP_ONLY)
+assert not set(CHIP_ONLY).intersection(int(r[0]) for r in routes)
 assert {int(song) for song, _, loop, _ in routes if loop == "0"} == {
     1, 2, 31, 41, 42, 43, 44, 50, 53, 54, 56, 59, *range(401, 409), *range(410, 416), 504, 505, 506
-}
+} - set(CHIP_ONLY)
 total = 0
 for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
     assert int(number) == int(track), (binary, stem)

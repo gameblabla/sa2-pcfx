@@ -23,7 +23,7 @@ typedef struct {
 extern void floor_line_irq(void);
 static unsigned floor_sky[24];
 
-void PcfxSpecialStageEnter(unsigned character, unsigned zone)
+COLD void PcfxSpecialStageEnter(unsigned character, unsigned zone)
 {
     if (zone >= 7 || character >= 5) { errors |= 0x8000; return; }
     PcfxSceneEnter(SCENE_SPECIAL + character);

@@ -25,7 +25,7 @@ static unsigned cs_sprite_count;
 /* Center wheel at x=0 (no 8px white gap) and keep sprites aligned inside 256x240. */
 enum { CS_OFF_X = 8, CS_OFF_Y = 40 };
 
-static int charsel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int set_pal)
+static COLD int charsel_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int set_pal)
 {
     unsigned bytes = screens[id].bytes;
     if (bytes < 2048 || bytes > 0x54000 ||

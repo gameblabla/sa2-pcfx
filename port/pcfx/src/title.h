@@ -160,7 +160,7 @@ static int preload_title(void)
                                        level_start, level_start + bytes);
 }
 
-static int title_load_screen(unsigned id, int slot_bg1, int is_logo)
+static COLD int title_load_screen(unsigned id, int slot_bg1, int is_logo)
 {
     unsigned bytes = screens[id].bytes;
     const u8 *data = level_start + (screens[id].sector - screens[TM_TITLE_SCREEN_BG].sector) * 2048;
@@ -319,7 +319,7 @@ void PcfxTitleBackground(unsigned tilemapId)
     title_bg_mode = -1;
 }
 
-static int load_title_sprites(int intro)
+static COLD int load_title_sprites(int intro)
 {
     if (!load_bank(BINARY_LBA_TITLE_BIN, level_start, level_start + TITLE_BYTES)) return 0;
     const u16 *data = (const u16 *)level_start;

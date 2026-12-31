@@ -78,7 +78,7 @@ static void scene_frame(int framed)
                                      || y < SCENE_TOP/8 || y >= SCENE_TOP/8 + 20));
 }
 
-void PcfxSceneEnter(unsigned scene)
+COLD void PcfxSceneEnter(unsigned scene)
 {
     if (scene >= sizeof scenes / sizeof scenes[0]) return;
     if (scene_active && scene_loaded == (int)scene) return;

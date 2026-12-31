@@ -133,11 +133,34 @@ def psg_events(events, voice, gain):
                 env = sustain
             amp = gain * velocity * volume * env / (127 ** 3 * 15)
             if amp:
-                level = max(0, round(26 + 20 * log10(amp) / 1.5))
+                level = max(0, round(22 + 20 * log10(amp) / 1.5))
         if (freq, level) != previous:
             changes.append((frame, freq, level))
             previous = freq, level
     return channel, changes
+
+
+def share(program, writes, plain, places):
+    """Append a program; words that came before as 0xC000 | count, first."""
+    i = 0
+    while i < len(program):
+        best = 0, 0
+        for at in places.get(tuple(program[i:i + 3]), ()):
+            n = 3
+            while i + n < len(program) and at + n < len(writes) and plain[at + n] and writes[at + n] == program[i + n]:
+                n += 1
+            best = max(best, (n, at))
+        n, at = best
+        if n:
+            writes += [0xC000 | n, at]
+            plain += [False, False]
+            i += n
+            continue
+        writes.append(program[i])
+        plain.append(True)
+        if all(plain[-3:]) and len(writes) > 2:
+            places.setdefault(tuple(writes[-3:]), []).append(len(writes) - 3)
+        i += 1
 
 
 def song_tracks(name):
@@ -179,6 +202,7 @@ def build():
     paths = dict(re.findall(r'(DirectSoundWaveData_\w+):.*\s*\.incbin "([^"]+)"',
                             (SOUND / 'direct_sound_data.inc').read_text()))
     psg, writes, instruments, dividers = [], [], {}, {}
+    plain, places = [], {}
     for song in range(102, 334):
         name = songs[song]
         if 'dummy' in name:
@@ -193,23 +217,28 @@ def build():
             else:
                 channel, changes = psg_events(events, voice, gain)
                 # One word per field. Bit 15 marks a run of unchanged fields.
-                first = len(writes)
+                program = []
                 cursor = 0
                 for frame, freq, level in changes:
                     if frame > cursor:
-                        writes.append(0x8000 | (frame - cursor))
+                        assert frame - cursor < 0x4000
+                        program.append(0x8000 | (frame - cursor))
                     index = dividers.setdefault(freq, len(dividers))
                     assert index < 1024 and 0 <= level < 32 and cursor <= frame < 32768
-                    writes.append(index | (level << 10))
+                    program.append(index | (level << 10))
                     cursor = frame + 1
+                first = len(writes)
+                share(program, writes, plain, places)
                 psg.append(f'    {{ {song}, {first}, {len(writes)-first}, {channel} }}, /* {name} */')
     assert len(writes) < 65536
 
     archive, banks, pcm = bytearray(), [], []
-    for index, label in enumerate(('MENU', 'STAGE', 'PLANT')):
+    for index, label in enumerate(('MENU', 'STAGE', 'PLANT', 'MENU_LOW', 'STAGE_LOW')):
         bank, samples = bytearray(), {}
-        # The two decoders share a clock. Music Plant has 30 additional pitches.
-        rate = RATE // 2 if label == 'PLANT' else RATE
+        # The two decoders share a clock. Music Plant has 30 additional pitches,
+        # Techno Base's chiptune break beats that need the memory.
+        rate = RATE // 2 if index >= 2 else RATE
+        label = label.replace('_LOW', '')
         first = len(pcm)
         for song, (path, notes, gain) in instruments.items():
             if label == 'MENU':
@@ -236,11 +265,11 @@ def build():
             pcm.append(f'    {{ {song}, {start}, {words}, {channel}, {volume} }}, /* {songs[song]} */')
         bank.extend(bytes(-len(bank) % 2048))
         print(label, len(samples), len(bank), 'bytes', len(writes), 'PSG writes')
-        assert len(bank) <= 0xE000 * 2
+        assert len(bank) <= (0xE000 if index < 3 else 0x7000) * 2
         banks.append(f'    {{ {len(archive)//2048}, {len(bank)//2048}, {first}, {len(pcm)}, {1 if rate == RATE else 2} }},')
         archive.extend(bank)
     Path('build/sfx.bin').write_bytes(archive)
-    lines = ['enum { SFX_MENU, SFX_STAGE, SFX_PLANT };',
+    lines = ['enum { SFX_MENU, SFX_STAGE, SFX_PLANT, SFX_MENU_LOW, SFX_STAGE_LOW };',
              'static const struct { u8 sector, sectors, first, end, rate; } sfx_banks[] = {',
              *banks, '};',
              'static const struct { u16 song, start, words; u8 channel, volume; } pcm_table[] = {',

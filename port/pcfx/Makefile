@@ -1,6 +1,6 @@
 NAME := sa2fx
 CORE := ../../build/pcfx/sa2/core.o
-OBJECTS := build/main.o build/backup.o build/floor.o build/raster.o build/cdda.o build/memory.o $(CORE)
+OBJECTS := build/main.o build/pe_soundbox.o build/backup.o build/floor.o build/raster.o build/cdda.o build/memory.o $(CORE)
 DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
@@ -9,7 +9,7 @@ CDDA_DIR := music
 # Build its large-game linker locally with room for all tracks after 01 and 02.
 CDLINK := build/pcfx-cdlink
 CDLINK_SRC := $(PCFX_TOOLKIT_ROOT)/tools/large-game/pcfxtools
-APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin build/charsel.bin build/coursesel.bin build/menus.bin build/scenes.bin build/sfx.bin build/race.bin
+APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin build/charsel.bin build/coursesel.bin build/menus.bin build/scenes.bin build/sfx.bin build/race.bin build/chip.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 # Low RAM tables end below the special stage floor's page at 0x7BC0.
@@ -52,6 +52,24 @@ build/sfx.h build/sfx.bin &: tools/sfx.py ../../sa2_songs.mk ../../sound/sa2/son
     $(wildcard ../../sound/shared/direct_sound_samples/sfx/*.aif ../../sound/shared/direct_sound_samples/voices/cheese/*.aif \
     ../../sound/sa2/direct_sound_samples/voices/announcer/*.aif) | build
 	python3 tools/sfx.py
+# The chiptunes are what SA2's own sound driver does on this machine: the decomp's
+# driver with its SDL build's songs and samples, logged field by field.
+SDL_SOUND := ../../build/sdl/sa2
+build/gba-sound: $(AUDIO_SOURCES) ../../sound/sa2/song_table.inc | build
+	$(MAKE) -C ../.. PLATFORM=sdl $(patsubst ../../%,%,$(SDL_SOUND)/data/sa2/sound_data.o) \
+	    $(patsubst ../../sound/%.mid,build/sdl/sa2/sound/%.o,$(wildcard ../../sound/sa2/songs/midi/*.mid))
+	touch $@
+build/gbasong: tools/gbasong.c build/gba-sound ../../src/platform/shared/audio/m4a_sound_mixer.c ../../src/platform/shared/audio/cgb_audio.c ../../src/lib/m4a/m4a.c
+	cd ../.. && cc -O2 -w -iquote include -DEUROPE -DGAME=GAME_SA2 -DPLATFORM_GBA=0 -DPLATFORM_SDL=1 -DPLATFORM_WIN32=0 \
+	    -DCPU_ARCH_X86=0 -DCPU_ARCH_ARM=0 -DPORTABLE=1 -DDEBUG=0 -Wl,--gc-sections -ffunction-sections -fdata-sections -no-pie \
+	    port/pcfx/tools/gbasong.c src/platform/shared/audio/m4a_sound_mixer.c src/lib/m4a/m4a.c src/lib/m4a/m4a_tables.c \
+	    libagbsyscall/libagbsyscall.c -DL_CpuSet=1 build/sdl/sa2/data/sa2/sound_data.o $$(find build/sdl/sa2/sound -name '*.o') -o port/pcfx/$@
+build/king-adpcm-beam: $(PCFX_TOOLKIT_ROOT)/tools/rainbow/king_adpcm_beam.c | build
+	cc -O3 $< -o $@ -lm
+build/chip.h build/chip.bin &: tools/chip.py tools/fxm3.py tools/remaster.py build/gbasong build/king-adpcm-beam
+	python3 tools/chip.py
+build/main.o: build/chip.h src/chip_pcm.h src/pe_soundbox.h
+build/pe_soundbox.o: src/pe_soundbox.h
 build/main.o: build/sfx.h src/kram_map.h
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h build/audio_map.h src/audio.h
 build/actors.h build/actors.bin &: tools/actors.py tools/tiling.py build/acts.h build/objects.bin build/objects.idx
@@ -182,3 +200,14 @@ race-check: cd
 .PHONY: options-check
 options-check: cd
 	python3 tests/options.py "$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless" "$(PCFX_BIOS_DIR)"
+
+.PHONY: chip-check
+check: chip-check
+chip-check: build/chip.h build/chip.bin
+	cc -std=c11 -O2 -Wall -Werror -DPE_HOST_TEST -Isrc -Ibuild tests/chip.c src/pe_soundbox.c -o build/check-chip
+	build/check-chip
+
+# Plays the chiptunes into WAV files: build/chip-render OUTDIR 0 0xff [SONGS]
+.PHONY: chip-render
+chip-render: build/chip.h build/chip.bin
+	cc -O3 -std=gnu11 -DPE_HOST_TEST -Isrc -Ibuild tests/chip_render.c src/pe_soundbox.c -o build/chip-render -lm

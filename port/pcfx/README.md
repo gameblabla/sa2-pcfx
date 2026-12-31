@@ -248,7 +248,7 @@ sprite palettes left after VDC0's fixed allocations. Frame selection follows
 extended OAM. Rotation and scaling still need native variants.
 
 The PC-FX build links all 507 song identities and player assignments.
-The music driver routes all 71 music IDs to CD-DA tracks 03 through 73.
+The music driver routes the music IDs to CD-DA tracks, except for the chiptunes below.
 The exporter uses the original MIDI loop markers even for replacement
 arrangements. The 29 unmarked cues play once. It trims leading silence
 before sector alignment and keeps 5 ms of silence before the first sound
@@ -261,7 +261,7 @@ channels for continuous effects such as grinding. Effects still report
 immediate completion in the portable player bookkeeping.
 
 `tools/sfx.py` reads the supplied sequences, voicegroups and AIFF files.
-It builds three sector-aligned HuC6230 ADPCM banks for KING page 0 at
+It builds five sector-aligned HuC6230 ADPCM banks for KING page 0 at
 word 0x12000. The menu bank includes the title and character names.
 Stage banks include the spoken countdown. Bank changes use the free act
 window during screen loads. Playback needs no CD seeks or conversion.
@@ -275,6 +275,25 @@ Pitch bends, triangle vibrato, gain and envelopes are computed offline at
 60 Hz. Noise pitch and envelopes are approximate and release tails are
 omitted. Effects sharing a channel interrupt one another. Blocking loads
 stop pulse and noise playback before suspending the sequencer.
+
+The boot menu can play the music as chiptunes instead, and a few jingles always
+are, for disc space. `tools/gbasong.c` runs the decomp's own sound driver on the
+host and logs every voice in every GBA frame. `tools/chip.py` turns that log into
+`chip.bin`, so tempo, envelopes, bends and loops are the GBA's:
+
+- Squares, wave and noise go to SoundBox channels 0, 1, 2 and 5.
+- DirectSound samples without a pitch become ADPCM clips on both KING channels.
+- Pitched samples become 32 step waves on the channels that are free. A sampled
+  chord is taken apart into up to three notes: as one wave it would buzz.
+- Techno Base cuts its breaks into 90 slices over five voices. These are mixed
+  offline into two streams at 7.9 kHz, and its effects use that rate too.
+- A song loops from the first field that is the same in the first and second
+  pass, so notes that ring over the jump are kept.
+
+The SoundBox plays FXM3 with one addition, `F2`, which repeats an earlier phrase.
+Clips use KRAM 0xA000 to 0x12000 (`src/kram_map.h`). An effect takes a channel and
+the music returns to it. `make chip-render` writes `build/chip-render`, which plays
+the songs on the host: `build/chip-render OUTDIR 0 0xff 13`.
 
 Character unlock scenes preload four slides and five localized captions
 into two 64 KiB regions of the act arena before starting their music.

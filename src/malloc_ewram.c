@@ -5,7 +5,12 @@
 #include "core.h"
 #include "malloc_ewram.h"
 
+#if PLATFORM_PCFX
+// Reserve 32 KiB for the FXM3 song buffer and player.
+#define EWRAM_HEAP_SIZE 0x18080
+#else
 #define EWRAM_HEAP_SIZE 0x20080
+#endif
 #if PLATFORM_PCFX
 void *ewram_end;
 void *iwram_end;
