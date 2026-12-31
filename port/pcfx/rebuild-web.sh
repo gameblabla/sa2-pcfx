@@ -49,7 +49,7 @@ echo "== icache"
 make icache-train
 echo "== web builder (and relink with the new icache.ld)"
 # Only a directory that this builder made is emptied.
-[ ! -f "$SITE/site.json" ] || rm -rf "$SITE"
+[ ! -f "$SITE/site.json" ] || find "$SITE" -mindepth 1 -maxdepth 1 ! -name .git ! -name README.md -exec rm -rf {} +
 set --
 i=1
 while [ $i -le $n ]; do set -- "$@" "$roms/$i.gba"; i=$((i + 1)); done
