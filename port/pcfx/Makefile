@@ -1,6 +1,6 @@
 NAME := sa2fx
 CORE := ../../build/pcfx/sa2/core.o
-OBJECTS := build/main.o build/backup.o $(CORE)
+OBJECTS := build/main.o build/backup.o build/floor.o build/cdda.o $(CORE)
 DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
@@ -34,7 +34,7 @@ build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/cour
 build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
 build/main.o: build/scenes.h src/scene.h src/cutscene.h src/sat.h src/actors.h
-build/main.o: build/actors.h src/objects.h src/occlusion.h src/patterns.h src/kram_map.h src/effects.h src/special.h
+build/main.o: build/actors.h src/objects.h src/occlusion.h src/patterns.h src/kram_map.h src/effects.h src/special.h ../../include/platform/pcfx/special.h
 build/main.o: build/acts.h src/stage_bank.h src/entities.h build/screens.h
 build/main.o: CFLAGS += -I../../include/constants/sa2
 build/main.o: CFLAGS += -DPCFX_DISC $(EXTRA_CFLAGS)

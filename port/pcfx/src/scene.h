@@ -89,7 +89,7 @@ void PcfxSceneEnter(unsigned scene)
     scene_loaded = -1;
     unsigned bytes = scenes[scene].bytes;
     if (bytes > 0x54000 || !load_bank(BINARY_LBA_SCENES_BIN + scenes[scene].sector, level_start, level_start + bytes)
-        || !install_objects(level_start, scenes[scene].sprites)) {
+        || !install_objects(level_start, scenes[scene].sprites, 1)) {
         errors |= 0x8000;
         return;
     }

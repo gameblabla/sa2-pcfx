@@ -177,7 +177,11 @@ void sub_806CD68(Sprite *s)
             s->oamBaseIndex = gOamFreeIndex - 1;
         }
 
+#if PLATFORM_PCFX
+        CopyOamTemplate(oam, &oamTemplate[(sprDims->oamIndex + i) * OAM_DATA_COUNT_NO_AFFINE]);
+#else
         DmaCopy16(3, &oamTemplate[(sprDims->oamIndex + i) * OAM_DATA_COUNT_NO_AFFINE], oam, OAM_DATA_SIZE_NO_AFFINE);
+#endif
 #if !EXTENDED_OAM
         x = oam->all.attr1 & 0x1FF;
         oam->all.attr0 = (sy + (oam->all.attr0 & 0xff)) & 0xff;

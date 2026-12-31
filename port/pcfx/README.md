@@ -214,10 +214,16 @@ Profile screens and gameplay save writes remain untested.
 The special-stage C tasks keep the original 240×160 projection and share
 the port's extended OAM layout. KING BG0 uses a 1024×1024 affine BAT during
 play. The two halves of its microprogram fetch characters and BAT entries
-from opposite KRAM banks. A raster interrupt changes the 16-color sky to
-the 256-color floor and applies the world task's A, C and origin for each
-floor line. The inactive player directory holds two tables. VBlank swaps
-them, and the previous table repeats when a game tick spans multiple fields.
+from opposite KRAM banks. At the horizon a raster interrupt changes the
+16-color sky to the 256-color floor and starts the timer at one interrupt per
+scanline. `src/floor.S`, after FE_game's handler, then copies one prepared row
+per line to KING and puts the sky back after the last. The world task writes
+those rows (A, C and origin, 8 bytes a line) straight into a double buffer in
+the inactive player directory. Its depth products are computed once per stage.
+VBlank swaps the buffers, and a table repeats if a tick ever misses a field.
+A rotated BG0 takes every KRAM slot during the picture, which makes one KRAM
+read cost some 160 clocks. Sprite patterns outside VDC1 therefore come from the
+scene bank in RAM. Special stages run one game tick per field.
 The intro and results use the framed scene renderer.
 
 The special-stage scene banks contain character poses, four sizes of rings,
@@ -252,5 +258,9 @@ confirm through transitions. It checks all 22 main-route stage IDs, seven
 course screens, three rescues, the ending, credits, message and return to
 title. The extra check starts at True Area 53 with a completed profile.
 These tests do not establish controller-only clearability or emerald collection.
-The separate special-stage check drives and turns in every zone, measures
-game ticks over 900 video fields, and checks the capture and return path.
+The separate special-stage check drives and turns in every zone, fails if more
+than one field passes without a game tick, and checks the capture and return
+path.
+
+`src/cdda.c` is libgamefx's music manager with Rusty's hand-over: a command
+goes to the drive in steps, so asking for the disc position misses no field.

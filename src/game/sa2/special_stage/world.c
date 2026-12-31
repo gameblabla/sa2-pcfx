@@ -15,6 +15,10 @@
 #include "game/sa2/special_stage/guard_robo.h"
 #include "game/sa2/special_stage/data.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/special.h"
+#endif
+
 #include "constants/zones.h"
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
@@ -110,6 +114,10 @@ Task *CreateSpecialStageWorld(struct SpecialStage *stage)
     return t;
 }
 
+#if PLATFORM_PCFX
+typedef struct { s16 scale, side, ahead; } SpecialFloorDepth;
+#endif
+
 void sub_806E7C0(struct SpecialStageWorld *world)
 {
     s16 i;
@@ -132,6 +140,7 @@ void sub_806E7C0(struct SpecialStageWorld *world)
         }
     }
 
+#if !PLATFORM_PCFX
     // unused, these values are also always 0
     world->unk8 = EwramMalloc(DISPLAY_HEIGHT * sizeof(s32));
     for (i = 0, unk8 = world->unk8; i < DISPLAY_HEIGHT; i++, unk8++) {
@@ -142,6 +151,7 @@ void sub_806E7C0(struct SpecialStageWorld *world)
             *unk8 = temp2 / temp;
         }
     }
+#endif
 
     unk94 = &stage->unk94[stage->horizonHeight][0];
     worldScale = stage->worldScale;
@@ -153,12 +163,23 @@ void sub_806E7C0(struct SpecialStageWorld *world)
         *unk94++ = I(-(temp4 << 2)) * worldScale;
     }
 
+#if PLATFORM_PCFX
+    // The camera never tilts or moves up, so the depth products are constant.
+    {
+        SpecialFloorDepth *depth = EwramMalloc((SPECIAL_FLOOR_END - SPECIAL_FLOOR_TOP) * sizeof(SpecialFloorDepth));
+        world->bgTransforms = depth;
+        for (i = SPECIAL_FLOOR_TOP; i < SPECIAL_FLOOR_END; i++, depth++) {
+            s32 scaled = world->qPerspectiveTable[i] * worldScale;
+            depth->scale = Q_16_16_TO_INT(scaled);
+            depth->side = Q_16_16_TO_INT((0 - stage->cameraOriginX) * I(scaled));
+            depth->ahead = Q_16_16_TO_INT((i - stage->cameraHeight) * I(scaled) * 2);
+        }
+    }
+#else
     world->bgTransforms = EwramMalloc(DISPLAY_HEIGHT * sizeof(BgAffineReg));
-#if !PLATFORM_PCFX
     gBgOffsetsHBlankPrimary = world->bgTransforms;
     gBgOffsetsPrimary = world->bgTransforms;
     gBgOffsetsSecondary = world->bgTransforms;
-#endif
     unk4 = world->bgTransforms;
 
     {
@@ -177,6 +198,7 @@ void sub_806E7C0(struct SpecialStageWorld *world)
             ((BgAffineReg *)unk4)->pc = Q(i);
         }
     }
+#endif
 
     sub_806E94C(world);
 }
@@ -209,6 +231,36 @@ void sub_806E94C(struct SpecialStageWorld *world)
     }
 }
 
+#if PLATFORM_PCFX
+void sub_806EA04(void)
+{
+    struct SpecialStageWorld *world = TASK_DATA(gCurTask);
+    struct SpecialStage *stage = world->stage;
+    SpecialFloorRow *row = PcfxSpecialRows(stage->cameraRotX);
+
+    if (row != NULL) {
+        const SpecialFloorDepth *depth = world->bgTransforms;
+        const SpecialFloorDepth *end = depth + SPECIAL_FLOOR_END - SPECIAL_FLOOR_TOP;
+        s32 sin = SIN(stage->cameraRotX) * 4;
+        s32 cos = COS(stage->cameraRotX) * 4;
+        s32 cameraX = stage->q16CameraX;
+        s32 cameraY = stage->q16CameraY;
+
+        for (; depth < end; depth++, row++) {
+            s32 pa = (depth->scale * cos) >> 16;
+            s32 pc = (depth->scale * -sin) >> 16;
+            s32 x = I(depth->ahead * sin + depth->side * cos + cameraX);
+            s32 y = I(depth->ahead * cos - depth->side * sin + cameraY);
+            row->a = pa;
+            row->c = pc;
+            row->x = ((x - SPECIAL_FLOOR_LEFT * pa + 128) >> 8) & 1023;
+            row->y = ((y - SPECIAL_FLOOR_LEFT * pc + 128) >> 8) & 1023;
+        }
+    }
+
+    sub_806EB74();
+}
+#else
 void sub_806EA04(void)
 {
     struct SpecialStageWorld *world = TASK_DATA(gCurTask);
@@ -219,19 +271,15 @@ void sub_806EA04(void)
     s16 i;
     s16 *unk1884;
 
-#if !PLATFORM_PCFX
     gHBlankCopySize = sizeof(BgAffineReg);
     gHBlankCopyTarget = (void *)REG_ADDR_BG2PA;
     gBgOffsetsHBlankPrimary = world->bgTransforms;
-#endif
     unk5A0 = stage->cameraRotX;
     sin = SIN(unk5A0) * 4;
     cos = COS(unk5A0) * 4;
 
     worldScale = stage->worldScale;
-#if !PLATFORM_PCFX
     gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
-#endif
     i = stage->horizonHeight;
     unk1884 = world->bgTransforms + (stage->horizonHeight * sizeof(BgAffineReg));
 
@@ -262,11 +310,8 @@ void sub_806EA04(void)
     }
 
     sub_806EB74();
-#if PLATFORM_PCFX
-    extern void PcfxSpecialProject(const void *, unsigned, unsigned);
-    PcfxSpecialProject(world->bgTransforms, stage->horizonHeight, stage->cameraRotX);
-#endif
 }
+#endif
 
 void sub_806EB74(void)
 {

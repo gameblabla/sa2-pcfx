@@ -44,8 +44,9 @@ static inline void decode_object_shape(unsigned raw, int *w, int *h, unsigned *s
 }
 
 // Unpack a sprite bank: directory to RAM, patterns to VDC1 and spare KRAM.
-static int install_objects(const u8 *bank, unsigned bytes)
+static int install_objects(const u8 *bank, unsigned bytes, int resident)
 {
+    overflow_ram = 0;
     unsigned frames = read32(bank), pieces = read32(bank+4);
     unsigned palettes = read32(bank+8), patterns = read32(bank+12);
     if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
@@ -78,7 +79,9 @@ static int install_objects(const u8 *bank, unsigned bytes)
     vdc_vram_stream(VDC1);
     const u16 *tiles = (const u16 *)(bank+desc);
     fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
-    if (patterns > fixed_count) {
+    if (resident) {
+        overflow_ram = tiles + FIXED_OBJECTS * 64;
+    } else if (patterns > fixed_count) {
         upload(KRAM_VDC1_OVERFLOW_ADDR, tiles + fixed_count * 64, (patterns - fixed_count) * 128);
     }
     for (unsigned i=0; i<fixed_count*64; i++) vdc_vram_put(VDC1,tiles[i]);
@@ -105,7 +108,7 @@ static int load_objects(unsigned index)
     unsigned bytes = actors[index].bytes;
     if (bytes < 2048 || bytes > 0x54000 || (bytes & 2047)) return 0;
     if (!load_bank(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, level_start + bytes)) return 0;
-    if (!install_objects(level_start, bytes)) return 0;
+    if (!install_objects(level_start, bytes, 0)) return 0;
     resident_actors_sector = (int)actors[index].sector;
     return 1;
 }

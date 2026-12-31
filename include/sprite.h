@@ -198,4 +198,19 @@ u32 Base10DigitsToHexNibbles(u16 num);
 #define SPRITE_FLAG_MASK_30        SPRITE_FLAG(30, 1)
 #define SPRITE_FLAG_MASK_31        SPRITE_FLAG(31, 1)
 
+#if PLATFORM_PCFX
+// The five template halfwords of an OAM entry, without a DMA call.
+static inline void CopyOamTemplate(void *oam, const void *source)
+{
+    typedef u16 __attribute__((may_alias)) Half;
+    Half *dst = oam;
+    const Half *src = source;
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    dst[3] = src[3];
+    dst[4] = src[4];
+}
+#endif
+
 #endif

@@ -33,9 +33,10 @@ static void sprite_commit_sat(int chip)
 {
     vdc_set_vram_write(chip, 0xff00);
     vdc_vram_stream(chip);
-    for (unsigned i = 0; i < 64; i++)
-        for (unsigned j = 0; j < 4; j++)
-            vdc_vram_put(chip, i < sprite_count[chip] ? sprite_sat[chip][i][j] : 0);
+    const u16 *entry = sprite_sat[chip][0], *end = entry + sprite_count[chip] * 4;
+    unsigned unused = (64 - sprite_count[chip]) * 4;
+    while (entry < end) vdc_vram_put(chip, *entry++);
+    while (unused--) vdc_vram_put(chip, 0);
     vdc_set_satb_address(chip, 0xff00);
     vdc_setreg(chip, VDC_REG_CR, VDC_CR_SB);
     vdc_setreg(chip, VDC_REG_DCR, VDC_DCR_SATB_AUTO);

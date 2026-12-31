@@ -77,6 +77,66 @@ void RunDMAs(DmaStartTypes type)
     }
 }
 
+#if PLATFORM_PCFX
+// Immediate transfers skip RunDMAs' per-unit decoding. Units are copied in
+// ascending order, so overlapping copies and one-word fills behave the same.
+static bool32 RunImmediateDMA(struct DMATransfer *dma)
+{
+    u32 control = dma->control, count = dma->size;
+    u32 *dst = dma->dst;
+    const u32 *src = dma->src;
+    bool32 fixed = (control & DMA_SRC_MASK) == DMA_SRC_FIXED;
+
+    if ((control & (DMA_ENABLE | DMA_START_MASK | DMA_REPEAT | DMA_DEST_MASK)) != DMA_ENABLE
+        || (!fixed && (control & DMA_SRC_MASK) != DMA_SRC_INC))
+        return FALSE;
+
+    if (fixed) {
+        u32 value;
+        if (control & DMA_32BIT) {
+            value = *src;
+        } else {
+            value = *(const u16 *)src;
+            value |= value << 16;
+            if (count && ((uintptr_t)dst & 2)) {
+                *(u16 *)dst = value;
+                dst = (void *)((u16 *)dst + 1);
+                count--;
+            }
+            if (count & 1) ((u16 *)dst)[count - 1] = value;
+            count >>= 1;
+        }
+        for (; count >= 8; count -= 8, dst += 8) {
+            dst[0] = value; dst[1] = value; dst[2] = value; dst[3] = value;
+            dst[4] = value; dst[5] = value; dst[6] = value; dst[7] = value;
+        }
+        while (count--) *dst++ = value;
+    } else {
+        const u16 *src16;
+        u16 *dst16;
+        // Words copy like halfwords only when neither end is misaligned and a
+        // forward overlap is at least one block away.
+        if ((control & DMA_32BIT)
+            || (!(((uintptr_t)src | (uintptr_t)dst) & 3) && (uintptr_t)dst - (uintptr_t)src >= 16)) {
+            u32 words = control & DMA_32BIT ? count : count >> 1;
+            count = control & DMA_32BIT ? 0 : count & 1;
+            if ((uintptr_t)dst - (uintptr_t)src >= 16) {
+                for (; words >= 4; words -= 4, src += 4, dst += 4) {
+                    u32 a = src[0], b = src[1], c = src[2], d = src[3];
+                    dst[0] = a; dst[1] = b; dst[2] = c; dst[3] = d;
+                }
+            }
+            while (words--) *dst++ = *src++;
+        }
+        src16 = (const u16 *)src;
+        dst16 = (u16 *)dst;
+        while (count--) *dst16++ = *src16++;
+    }
+    dma->control &= ~DMA_ENABLE;
+    return TRUE;
+}
+#endif
+
 #ifdef DmaSet
 #undef DmaSet
 #endif
@@ -111,6 +171,9 @@ void DmaSet(int dmaNum, const void *src, void *dest, u32 control)
     dma->control = control >> 16;
 
     // printf("\nDMA%d: S:%p %p -> %p\n", dmaNum, src, dest, dest + dma->size);
+#if PLATFORM_PCFX
+    if (RunImmediateDMA(dma)) return;
+#endif
 
     RunDMAs(DMA_NOW);
 }

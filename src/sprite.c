@@ -729,7 +729,11 @@ void DisplaySprite(Sprite *sprite)
                 }
 
                 // oamIndex is a byte, why are they ANDing with 0x3FFF?
+#if PLATFORM_PCFX
+                CopyOamTemplate(oam, &oamData[((sprDims->oamIndex & 0x3FFF) + i) * OAM_DATA_COUNT_NO_AFFINE]);
+#else
                 DmaCopy16(3, &oamData[((sprDims->oamIndex & 0x3FFF) + i) * OAM_DATA_COUNT_NO_AFFINE], oam, sizeof(OamDataShort));
+#endif
 #if !EXTENDED_OAM
                 sprX = oam->all.attr1 & 0x1FF;
                 sprY = oam->all.attr0 & 0xFF;
@@ -1037,7 +1041,11 @@ void ProcessOamBuffers(void)
 
         while (oamMallocIndex != -1) {
             u8 *debugCopyOrders = gOamMallocCopiedOrder;
+#if PLATFORM_PCFX
+            CopyOamTemplate(dstOam, &gOamMallocBuffer[oamMallocIndex]);
+#else
             DmaCopy16(3, &gOamMallocBuffer[oamMallocIndex], dstOam, sizeof(OamDataShort));
+#endif
             dstOam++;
 
             debugCopyOrders += oamMallocIndex;

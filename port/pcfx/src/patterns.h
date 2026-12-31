@@ -21,6 +21,11 @@ enum {
 #ifndef PCFX_DISC
 static u16 overflow_tiles[OBJECT_LIMIT - FIXED_OBJECTS][64];
 #endif
+#ifdef PCFX_DISC
+// Scene banks stay in the act window. Their overflow comes from RAM, since
+// a rotated BG0 takes every KRAM slot and stalls reads during the picture.
+static const u16 *overflow_ram;
+#endif
 static u16 slot_keys[CACHE_SLOTS];
 static u16 slot_gen[CACHE_SLOTS];
 static unsigned short cache_gen;
@@ -91,12 +96,19 @@ static unsigned visible_pattern(unsigned pattern)
 
     unsigned slot = FIXED_OBJECTS + victim;
 #ifdef PCFX_DISC
-    king_set_kram_read(KRAM_VDC1_OVERFLOW_ADDR + (pattern - FIXED_OBJECTS) * 64u, 1);
-    king_kram_stream();
     vdc_set_vram_write(VDC1, slot * 64u);
-    vdc_vram_stream(VDC1);
-    for (int i = 0; i < 64; i++)
-        vdc_vram_put(VDC1, king_kram_get());
+    if (overflow_ram) {
+        const u16 *src = overflow_ram + (pattern - FIXED_OBJECTS) * 64u;
+        vdc_vram_stream(VDC1);
+        for (int i = 0; i < 64; i++)
+            vdc_vram_put(VDC1, src[i]);
+    } else {
+        king_set_kram_read(KRAM_VDC1_OVERFLOW_ADDR + (pattern - FIXED_OBJECTS) * 64u, 1);
+        king_kram_stream();
+        vdc_vram_stream(VDC1);
+        for (int i = 0; i < 64; i++)
+            vdc_vram_put(VDC1, king_kram_get());
+    }
 #else
     const u16 *src = overflow_tiles[pattern - FIXED_OBJECTS];
     vdc_set_vram_write(VDC1, slot * 64u);
