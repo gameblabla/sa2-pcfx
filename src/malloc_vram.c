@@ -78,6 +78,10 @@ void VramFree(void *addr)
 
     if (HEAP_END != addr) {
         segmentId = (u32)(addr - gVramHeapStartAddr) / VRAM_HEAP_SEGMENT_SIZE;
+#if PLATFORM_PCFX
+        // Some tasks free a sprite that has no tiles. The GBA gets away with it.
+        if (segmentId >= ARRAY_COUNT(gVramHeapState)) return;
+#endif
         gVramHeapState[segmentId] = 0;
     }
 }

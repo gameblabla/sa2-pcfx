@@ -622,6 +622,19 @@ static void race_frame(void)
 #ifdef PCFX_TEST_RACE
     if (fields < 600) tap = 0; // The emulator holds RUN while it boots.
 #endif
+#ifdef PCFX_TEST_TOUR
+    // Another act and other runners every ten seconds
+    static unsigned tour_field;
+    if (!tour_field) tour_field = fields;
+    if (fields - tour_field >= 600) {
+        tour_field = fields;
+        race_level = race_level % 4 ? (race_level / 4 + 1) % 7 * 4 : race_level + 1;
+        PcfxChoices[0] = race_level / 4 % 5;
+        PcfxChoices[1] = (PcfxChoices[0] + 2 + race_level % 4) % 5;
+        race_begin();
+        return;
+    }
+#endif
     if (race_frozen) {
         game_screen_wait_frame();
         if (tap & KEY_SELECT) title_request = 3;

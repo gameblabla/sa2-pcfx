@@ -65,7 +65,9 @@ void CreateStageBg_Zone6_Acts(void)
     gDispCnt |= DISPCNT_BG0_ON;
     gBgCntRegs[0] = BGCNT_SCREENBASE(26) | BGCNT_CHARBASE(3) | BGCNT_PRIORITY(3);
     INIT_BG_SPRITES_LAYER_32(0);
+#if !PLATFORM_PCFX // KING shows no blank layer, and player 2's state lives there.
     DmaFill32(3, 0, BG_SCREEN_ADDR(24), sizeof(Background));
+#endif
     gBgScrollRegs[0][0] = 0;
     gBgScrollRegs[0][1] = 0;
     gBgScrollRegs[3][0] = 0;
@@ -86,7 +88,9 @@ void CreateStageBg_Zone6_Boss(void)
     gDispCnt |= DISPCNT_BG0_ON;
     gBgCntRegs[0] = BGCNT_SCREENBASE(26) | BGCNT_CHARBASE(3) | BGCNT_PRIORITY(3);
     INIT_BG_SPRITES_LAYER_32(0);
+#if !PLATFORM_PCFX // KING shows no blank layer, and player 2's state lives there.
     DmaFill32(3, 0, BG_SCREEN_ADDR(24), sizeof(Background));
+#endif
     gBgScrollRegs[0][0] = 0;
     gBgScrollRegs[0][1] = 0;
     gBgScrollRegs[3][0] = 0;
