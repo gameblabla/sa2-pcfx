@@ -19,8 +19,12 @@ typedef struct {
     unsigned boss_flash_mask;
     const unsigned short *matrices;
     const PcfxPlayerFrame *player_frames;
+    int dead;
 } StageView;
 
+extern int PcfxLocal;
+extern unsigned PcfxSecondKeys;
+void PcfxReadOpponent(StageView *view);
 void PcfxReadStage(StageView *view);
 void PcfxStartAct(unsigned level);
 void PcfxStartSelectedAct(void);

@@ -106,6 +106,7 @@ static void coursesel_end_frame(void);
 static void menus_begin_frame(void);
 static void menus_end_frame(void);
 
+void PcfxStartLocal(void) { PcfxLocal = 1; start_game = START_STORY; }
 void PcfxStartStory(void) { start_game = START_STORY; }
 void PcfxStartDemo(void) { start_game = START_DEMO; }
 

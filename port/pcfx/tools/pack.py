@@ -269,6 +269,22 @@ def hud_font(archive, digits):
             rows = [[sum((int(v) >> p & 1) << (7 - x) for x, v in enumerate(row)) for p in range(4)] for row in image]
             for tile in rows[:8], rows[8:]:
                 tiles += [a | b << 8 for a, b, _, _ in tile] + [c | d << 8 for _, _, c, d in tile]
+    # Local race labels P / W I N D R A, two VDC cells per glyph.
+    for glyph in (
+        (30,17,17,30,16,16,16), (1,1,2,4,8,16,16),
+        (17,17,17,21,21,21,10), (31,4,4,4,4,4,31),
+        (17,25,25,21,19,19,17), (30,17,17,17,17,17,30),
+        (30,17,17,30,20,18,17), (14,17,17,31,17,17,17),
+    ):
+        rows = [0, 0] + [v << 2 for v in glyph for _ in range(2)]
+        for y in (0, 8):
+            # White face and a dark one-pixel outline in the digit palette.
+            face = rows[y:y+8]
+            outline = [((v << 1) | (v >> 1) | rows[i-1] | rows[(i+1) % 16]) & ~v
+                       for i, v in enumerate(face, y)]
+            tiles += face + [v << 8 for v in outline]
+    for edge in (7, 0):
+        tiles += [0] * 8 + [0xff00 if i == edge else 0 for i in range(8)]
     return tiles
 
 
@@ -378,6 +394,7 @@ def pack(root, output):
         grid = words(fg/f'map_{name}.bin')
         assert len(grid) == 206*32 and max(grid)*144+144 <= len(meta)
     with open(output, 'w') as stream:
+        print("#define PLAYER_DIR_SECTORS", max(data["player_table"][2::13]), file=stream)
         for name, values in data.items():
             if name in ('terrain', 'terrain_lookup'):
                 print('#ifndef PCFX_DISC', file=stream)

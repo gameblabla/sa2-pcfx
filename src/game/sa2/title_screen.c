@@ -45,7 +45,7 @@
 
 #if PLATFORM_PCFX
 #include "platform/pcfx/tiles.h"
-extern void PcfxStartStory(void);
+extern void PcfxStartLocal(void);
 extern void PcfxStartDemo(void);
 // Outside the title loop this only asks main() to come back to it.
 extern int PcfxTitleRequest(unsigned entry);
@@ -1312,7 +1312,11 @@ static void Task_HandleTitleScreenExit(void)
                 gGameMode = GAME_MODE_MULTI_PLAYER;
                 ApplyGameStageSettings();
 #if PLATFORM_PCFX
-                CreateMultiplayerModeSelectScreen();
+                // The two local pads are ready as soon as the act loads.
+                gGameMode = GAME_MODE_SINGLE_PLAYER;
+                gSelectedCharacter = CHARACTER_SONIC;
+                gCurrentLevel = LEVEL_INDEX(ZONE_1, ACT_1);
+                PcfxStartLocal();
 #else
                 if (LOADED_SAVE->playerName[0] != PLAYER_NAME_END_CHAR) {
                     CreateMultiplayerModeSelectScreen();

@@ -388,6 +388,16 @@ void CreateGameStage(void)
 #ifndef COLLECT_RINGS_ROM
     if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
         CreateStageMusicManager();
+#if PLATFORM_PCFX
+        extern int PcfxLocal;
+        if (PcfxLocal) {
+            extern void PcfxInitRace(void);
+            InitCamera(gCurrentLevel);
+            m4aSongNumStart(gLevelSongs[gCurrentLevel]);
+            PcfxInitRace();
+            return;
+        }
+#endif
         SetupStageIntro();
         InitCamera(gCurrentLevel);
         sStageInitProcs[gCurrentLevel]();

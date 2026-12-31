@@ -156,6 +156,7 @@ static void build_zone_bands(const StageView *p, int cam_x)
 
 typedef struct {
     unsigned short scroll[3][2]; // BG0, BG1, BG2
+    int split;
     unsigned count;
     const HBlankBand *bands;
 } RasterFrame;
@@ -190,14 +191,17 @@ static void palette_blank(void);
 void raster_blank(void)
 {
     const RasterFrame *f = &raster_frames[raster_shown];
-    if (raster_pending) {
+    int changed = raster_pending;
+    if (changed) {
         raster_pending = 0;
         raster_shown ^= 1;
         f = &raster_frames[raster_shown];
+        if (palette_queue && !palette_busy) palette_blank();
+    }
+    if (f->split || changed) {
         king_set_scroll(KING_BG0, f->scroll[0][0], f->scroll[0][1]);
         king_set_scroll(KING_BG1, f->scroll[1][0], f->scroll[1][1]);
         king_set_scroll(KING_BG2, f->scroll[2][0], f->scroll[2][1]);
-        if (palette_queue && !palette_busy) palette_blank();
     }
     const HBlankBand *next = &raster_idle;
     if (f->count) {
@@ -287,6 +291,7 @@ static void present_scroll(const StageView *p, int x, int y)
     f->scroll[0][1] = p->bg0_y & 511;
     f->scroll[1][0] = f->scroll[2][0] = x & 511;
     f->scroll[1][1] = f->scroll[2][1] = y & 511;
+    f->split = 0;
     f->count = fx_band_count;
     f->bands = fx_bands;
     raster_start();

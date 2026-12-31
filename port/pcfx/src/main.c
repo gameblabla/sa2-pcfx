@@ -9,7 +9,7 @@
 #include "tilemaps.h"
 
 static u8 screen_bank[24*1024] __attribute__((aligned(4)));
-static u8 player_dir[34*1024] __attribute__((aligned(4)));
+static u8 player_dir[PLAYER_DIR_SECTORS * 2048] __attribute__((aligned(4)));
 static const u16 *cloud_map, *cloud_tiles;
 static unsigned cloud_bytes, panel_bytes;
 static const u16 *panel;
@@ -17,6 +17,8 @@ unsigned PcfxIntroFrame;
 static int stage_brightness, stage_blackout, fade_ready;
 static unsigned screen_fade_shown; // Last fade written to the palettes
 static StageView player;
+int PcfxLocal;
+unsigned PcfxSecondKeys;
 static int camera, paused, in_title;
 
 #ifdef PCFX_TEST_STATS
@@ -27,6 +29,7 @@ static int stage_active(void);
 int PcfxStageSuspended(unsigned keys)
 {
     if (!stage_active() || PcfxDemoRunning()) return 0;
+    if (PcfxLocal) return 0;
     // SELECT opens the camera inspector. RUN belongs to the game outside it.
     // Picking another act there leaves it frozen until RUN.
     int frozen = camera || paused;
@@ -375,7 +378,13 @@ unsigned pcfx_keys(void)
     return translate_pad(contrlr_pad_read(0));
 }
 #else
-unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
+unsigned pcfx_keys(void)
+{
+#ifdef PCFX_TEST_SWAP_PADS
+    if (PcfxLocal) return translate_pad(contrlr_pad_read(1));
+#endif
+    return translate_pad(contrlr_pad_read(0));
+}
 #endif
 
 #include "title.h"
@@ -417,12 +426,16 @@ static int stage_active(void)
         && !special_active && !scene_active;
 }
 
+static void stage_background(unsigned frame);
+#include "race.h"
+
 static void start_from_title(void)
 {
     int demo = start_game == START_DEMO;
     start_game = START_NONE;
     if (demo) PcfxRunDemo();
     else PcfxStartSelectedAct();
+    if (PcfxLocal) race_start();
 }
 
 // The intro controller can jump straight to 200 on skip. Restore the
@@ -521,6 +534,7 @@ int main(void)
     }
 #endif
     contrlr_pad_init(0);
+    contrlr_pad_init(1);
 #ifdef PCFX_TEST_LEVEL
     // Emulator checks boot straight into one level ID.
     PcfxStartAct(PCFX_TEST_LEVEL);
@@ -551,6 +565,7 @@ int main(void)
             int entry = title_request - 1;
             title_request = 0;
             camera = paused = 0;
+            PcfxLocal = 0;
             PcfxStopTasks();
             PcfxCutsceneExit();
             PcfxSpecialStageExit();
@@ -597,6 +612,26 @@ int main(void)
             }
             continue;
         }
+        if (PcfxLocal) {
+#ifdef PCFX_TEST_SWAP_PADS
+            unsigned pad = contrlr_pad_read(0);
+#else
+            unsigned pad = contrlr_pad_read(1);
+#endif
+            PcfxSecondKeys = (pad >> 28) == CONTRLR_TYPE_FXPAD ? translate_pad(pad) : 0;
+            if (race_result) {
+                game_screen_wait_frame();
+                unsigned keys = pcfx_keys() | PcfxSecondKeys;
+                if (keys & KEY_SELECT) title_request = 3;
+                else if ((keys & ~race_last_keys) & KEY_START) {
+                    PcfxStopTasks();
+                    PcfxStartSelectedAct();
+                    race_start();
+                }
+                race_last_keys = keys;
+                continue;
+            }
+        }
         run_game_frame(&state.held, &state.pressed, &state.released);
         if (coursesel_active || charsel_active || cutscene_active || scene_active || title_request) continue;
 #ifdef PCFX_TEST_STATS
@@ -639,6 +674,11 @@ int main(void)
             king_enable_microprogram();
         }
         PcfxReadStage(&player);
+        if (PcfxLocal) {
+            if ((state.held | PcfxSecondKeys) & KEY_SELECT) title_request = 3;
+            else race_frame();
+            continue;
+        }
         if (camera) pan(&state, MAX_X, MAX_Y);
         else {
             state.x = clamp(player.camera_x, MAX_X);

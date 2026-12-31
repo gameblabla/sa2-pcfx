@@ -71,7 +71,7 @@ build/objects.bin build/objects.idx &: tools/objects.py tools/pack.py ../../grap
 	python3 tools/objects.py
 build/leaf.h build/player.bin &: tools/pack.py tools/tiling.py build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
 	python3 $< $(LEAF) build/leaf.h
-build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
+build/main.o: src/race.h build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
 .PHONY: check
 check: build/sfx.h build/sfx.bin build/title.bin build/charsel.bin build/actors.bin build/leaf.h build/acts.h build/level.bin build/screens.bin host-terrain
 	cd ../.. && cc $(HOST_FLAGS) -isystem $(PCFX_TOOLKIT_ROOT)/toolchain/sdk/include port/pcfx/tests/backup.c port/pcfx/src/backup.c src/game/sa2/save.c src/malloc_ewram.c -Wl,--gc-sections -o $(HOST_DIR)/check-backup
@@ -165,3 +165,7 @@ title-check: cd
 .PHONY: frames-check
 frames-check: cd
 	python3 tests/frames.py
+
+.PHONY: race-check
+race-check: cd
+	python3 tests/race.py "$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless" "$(PCFX_BIOS_DIR)" $(if $(findstring -DPCFX_TEST_SWAP_PADS,$(EXTRA_CFLAGS)),1,0)

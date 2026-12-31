@@ -38,18 +38,20 @@ static LOW_RAM unsigned short world_tiles[2][64*64];
 static LOW_RAM unsigned char world_cover[64*64];
 
 // One row or column of a layer, up to COLS cells long.
+static int bat_row_bias;
+
 static void run(int layer, int x, int y, int vertical, int count)
 {
     const unsigned short *grid = layer ? Map_zone_1_act_1_fg1 : Map_zone_1_act_1_fg0;
     const unsigned short *metatiles = act_metatiles(), *source = 0;
     unsigned width = (unsigned)map_width*12, height = (unsigned)map_height*12;
-    unsigned address = (unsigned)(y&63)*64 + (unsigned)(x&63), in_metatile = 0, across = 0;
+    unsigned address = (unsigned)((y+bat_row_bias)&63)*64 + (unsigned)(x&63), in_metatile = 0, across = 0;
     const unsigned short *place = 0; // In the grid of metatiles
     int step = vertical ? 64 : 1, stride = vertical ? 12 : 1;
     unsigned char bit = (unsigned char)(1 << layer), *cover = world_cover + address;
     unsigned short *tile = world_tiles[layer] + address;
     // Cells until the map wraps back to its first row or column.
-    int before_wrap = 64 - ((vertical ? y : x) & 63);
+    int before_wrap = 64 - ((vertical ? y+bat_row_bias : x) & 63);
     unsigned short data[COLS];
     for (int i = 0; i < count; i++) {
         unsigned value = 0, covers = 0;

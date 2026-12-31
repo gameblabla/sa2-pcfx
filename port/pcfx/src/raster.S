@@ -45,7 +45,25 @@ _raster_line_irq:
 	cmp	r10, r13
 	be	4f
 	st.w	r13, lo(PAGE+0x10)[r0]
-	movea	0x36, r0, r10
+	/* A negative line tags the second viewport. Both terrain planes
+	   share its scroll. The following sentinel holds the scenery. */
+	ld.h	-8[r13], r10
+	cmp	0, r10
+	bge	10f
+	movea	0x32, r0, r10
+11:	out.h	r10, 0x600[r0]
+	ld.h	-6[r13], r12
+	out.h	r12, 0x604[r0]
+	add	1, r10
+	out.h	r10, 0x600[r0]
+	ld.h	-4[r13], r12
+	out.h	r12, 0x604[r0]
+	add	1, r10
+	addi	-0x36, r10, r0
+	bne	11b
+	movea	8, r13, r13
+	movea	0x7fff, r0, r12
+10:	movea	0x36, r0, r10
 	out.h	r10, 0x600[r0]
 	ld.h	-6[r13], r10
 	out.h	r10, 0x604[r0]

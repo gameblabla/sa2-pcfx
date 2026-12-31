@@ -67,6 +67,47 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 #include "task.h"
 
 unsigned PcfxBossFlashMask;
+unsigned PcfxRunner;
+static Player opponent;
+static PlayerSpriteInfo opponentBody, opponentLimbs;
+
+extern void Task_PlayerMain(void);
+
+// Run the original movement and animation task twice. Its callbacks access
+// gPlayer directly, so install the second runner only during its own tick.
+static void RaceTick(void)
+{
+    Player first = gPlayer;
+    Camera camera = gCamera;
+    u16 keys = gInput;
+    PcfxRunner = 1;
+    gPlayer = opponent;
+    gInput = PcfxSecondKeys;
+    gCamera.x = I(gPlayer.qWorldX) - DISPLAY_CENTER_X;
+    gCamera.y = I(gPlayer.qWorldY) - DISPLAY_CENTER_Y;
+    Task_PlayerMain();
+    opponent = gPlayer;
+    gCamera = camera;
+    gInput = keys;
+    gPlayer = first;
+    PcfxRunner = 0;
+    Task_PlayerMain();
+}
+
+void PcfxInitRace(void)
+{
+    gBldRegs.bldCnt = gBldRegs.bldY = gBldRegs.bldAlpha = 0;
+    gStageFlags &= ~STAGE_FLAG__ACT_START;
+    gPlayer.moveState &= ~(MOVESTATE_IA_OVERRIDE | MOVESTATE_IGNORE_INPUT);
+    gPlayer.spriteTask->main = RaceTick;
+    opponent = gPlayer;
+    opponentBody = *gPlayer.spriteInfoBody;
+    opponentLimbs = *gPlayer.spriteInfoLimbs;
+    opponent.spriteInfoBody = &opponentBody;
+    opponent.spriteInfoLimbs = &opponentLimbs;
+    // A separate logical tile key keeps stationary poses across ticks.
+    opponentBody.s.graphics.dest = (void *)((uintptr_t)OBJ_VRAM0 + 64 * 32);
+}
 
 void PcfxStartSelectedAct(void)
 {
@@ -173,17 +214,19 @@ unsigned PcfxSelectedCharacter(void)
     return (unsigned)gSelectedCharacter < NUM_CHARACTERS ? (unsigned)gSelectedCharacter : 0u;
 }
 
-void PcfxReadStage(StageView *view)
+static void read_pose(StageView *view, const Player *p, unsigned tile)
 {
-    view->x = I(gPlayer.qWorldX);
-    view->y = I(gPlayer.qWorldY);
-    view->vx = gPlayer.qSpeedAirX;
-    view->vy = gPlayer.qSpeedAirY;
-    view->grounded = !(gPlayer.moveState & MOVESTATE_IN_AIR);
-    view->left = !!(gPlayer.moveState & MOVESTATE_FACING_LEFT);
+    view->x = I(p->qWorldX);
+    view->y = I(p->qWorldY);
+    view->vx = p->qSpeedAirX;
+    view->vy = p->qSpeedAirY;
+    view->dead = !!(p->moveState & MOVESTATE_DEAD);
+    view->grounded = !(p->moveState & MOVESTATE_IN_AIR);
+    view->left = !!(p->moveState & MOVESTATE_FACING_LEFT);
     // Source poses face left. Affine movement clears the ordinary flip flags.
-    const PlayerSpriteInfo *body = gPlayer.spriteInfoBody;
+    const PlayerSpriteInfo *body = p->spriteInfoBody;
     unsigned flags = body ? body->s.frameFlags : SPRITE_FLAG_MASK_ROT_SCALE_ENABLE;
+    view->obj_prio = (int)((flags & SPRITE_FLAG_MASK_PRIORITY) >> SPRITE_FLAG_SHIFT_PRIORITY);
     view->rot_scale = !!(flags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE);
     view->rotation = (view->rot_scale && body) ? ((body->transform.rotation >> 2) & 255) : 0;
     if (view->rot_scale) {
@@ -205,7 +248,7 @@ void PcfxReadStage(StageView *view)
         // TransformSprite's affine pivot. The packed pose uses bottom center.
         const OamData *oam = (const OamData *)OAM;
         for (int i = 0; i < 128; i++) {
-            if (oam[i].split.affineMode == 2 || oam[i].split.tileNum != 0) continue;
+            if (oam[i].split.affineMode == 2 || oam[i].split.tileNum != tile) continue;
             view->frame_h = dims->height;
             view->anchor_x = oam[i].split.x + dims->width / 2;
             view->anchor_y = oam[i].split.y + dims->height;
@@ -214,6 +257,17 @@ void PcfxReadStage(StageView *view)
         view->flip_x ^= dims->flip & 1;
         view->flip_y ^= (dims->flip >> 1) & 1;
     }
+    view->keys = PcfxTileKeys + BG_VRAM_SIZE / 32 + tile;
+}
+
+void PcfxReadOpponent(StageView *view)
+{
+    read_pose(view, &opponent, 64);
+}
+
+void PcfxReadStage(StageView *view)
+{
+    read_pose(view, &gPlayer, 0);
     view->ticks = gStageTime;
     view->count = gRingCount;
     view->camera_x = gCamera.x;
@@ -224,7 +278,6 @@ void PcfxReadStage(StageView *view)
     view->bg3_y = gBgScrollRegs[3][1];
     view->level = gCurrentLevel;
     view->character = gSelectedCharacter;
-    view->obj_prio = (int)((flags & SPRITE_FLAG_MASK_PRIORITY) >> SPRITE_FLAG_SHIFT_PRIORITY);
     view->zone7_bg = gPlayer.unk99[15];
     // ClearOamBufferDma() runs before PcfxReadStage(), clearing FLAGS_EXECUTE_HBLANK_COPY
     // and swapping Primary <-> Secondary. Read the pre-VBlank flag and freshly-written buffer.
@@ -239,6 +292,5 @@ void PcfxReadStage(StageView *view)
     view->oam = OAM;
     view->matrices = PcfxMatrixPose;
     view->player_frames = PcfxPlayerFrames;
-    view->keys = PcfxTileKeys + BG_VRAM_SIZE / 32;
 }
 #endif
