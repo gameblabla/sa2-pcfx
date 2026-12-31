@@ -551,7 +551,9 @@ void PcfxAudioTrigger(unsigned song_id)
         psg_set_volume(0, 0, 1);
         psg_set_volume(0, 0, 0);
         if (ch < 4) {
-            static const u8 widths[] = {4, 8, 16, 24};
+            /* A 75% pulse is a 25% one upside down and sounds the same, but its
+             * level is far from a silent channel's: the console thumps. */
+            static const u8 widths[] = {4, 8, 16, 8};
             for (unsigned j = 0; j < 32; j++) psg_waveform_data(j < widths[ch] ? 31 : 0);
         }
         audio_psg[ch].song = song_id;

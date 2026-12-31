@@ -21,9 +21,13 @@ static void chip_pcm_play(unsigned ch, unsigned start, unsigned words, unsigned 
 }
 
 static unsigned notes;
+static unsigned lfo_control = ~0u;
 void host_out(unsigned port, unsigned value)
 {
     if (port == 0x108 && (value & 128)) notes++;
+    assert(port <= 0x112);
+    if (port == 0x110) assert(value);       /* the manual forbids 0 */
+    if (port == 0x112) lfo_control = value;
 }
 
 int main(void)
@@ -32,6 +36,7 @@ int main(void)
     static uint8_t song[CHIP_SECTORS * 2048];
     assert(bank);
     pe_soundbox_init();
+    assert(lfo_control == 0);               /* channel 2 is a tone */
     unsigned next = 0;
     for (unsigned i = 0; i < sizeof chip_tracks / sizeof *chip_tracks; i++) {
         assert(chip_tracks[i].sector == next);

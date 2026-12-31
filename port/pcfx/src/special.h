@@ -131,12 +131,12 @@ static void special_start(void)
     }
     king_disable_microprogram();
     king_write_microprogram(code, 0, 16);
-    king_set_bg_size(KING_BG0, KING_BGSIZE_1024, KING_BGSIZE_1024, 0, 0);
     king_set_bg_prio(1, 2, 3, 4, 1);
     tetsu_set_priorities(6,5,2,3,4,1,7);
     tetsu_set_king_palette(0,0,0,0);
     tetsu_set_vdc_palette(0,256);
-    king_set_bat_cg_addr(KING_BG0, 0x28000 >> 10, 0x2000 >> 10);
+    // Rows start on either side of the origin and run past the edge.
+    place_bg0(KING_BGSIZE_1024, 0x28000, 0x2000);
     king_set_bg_mode(KING_BGMODE_BAT | KING_BGMODE_256_PAL, 0, 0, 0);
     gfx_king_reg_(0x30, 0);
     gfx_king_reg_(0x31, (u16)-SPECIAL_FLOOR_PIVOT & 0x7ff);
@@ -169,8 +169,7 @@ static void special_stop(void)
     tetsu_set_vdc_palette(256,256);
     king_disable_microprogram();
     king_set_bg_prio(4,3,2,1,0);
-    king_set_bg_size(KING_BG0, KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
-    king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
+    place_bg0(KING_BGSIZE_512, 0x20000, 0x22000);
     king_set_scroll(KING_BG0, 0, 0);
     tetsu_set_priorities(5,4,6,3,2,1,7);
     tetsu_set_king_palette(SCENE_BLACK - SCENE_BLACK_INDEX,0,0,0);

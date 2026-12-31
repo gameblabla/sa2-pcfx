@@ -119,8 +119,7 @@ static COLD int lobby_backdrop(void)
                 put(bat + y * 32 + x, entry);
             }
     }
-    king_set_bg_size(KING_BG0, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
-    king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
+    place_bg0(KING_BGSIZE_256, 0x20000, 0x22000);
     king_set_bg_size(KING_BG3, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
     return 1;
 }

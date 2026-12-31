@@ -127,7 +127,9 @@ void pe_soundbox_tick(void)                     /* pe_soundbox_hot.S in C */
         if (pe_fx3_rare(c, i)) { pe_fx3_ends(); return; }
     }
 }
-void pe_soundbox_init(void) { on = 0; over = 0; silence(); PORT8(0x110, 0); PORT8(0x114, 0); }
+void pe_soundbox_init(void) { on = 0; over = 0; silence();
+    /* The LFO's R09 is undefined after a reset and can hold channel 2's wave still. R08 may not be 0. */
+    PORT8(0x112, 0); PORT8(0x110, 1); }
 void pe_soundbox_stop(void) { if (on) { on = 0; silence(); } over = 0; }
 int  pe_soundbox_over(void) { return over; }
 /* No held notes while the disc is read; the next field brings them back. */

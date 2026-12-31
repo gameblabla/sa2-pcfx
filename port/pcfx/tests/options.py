@@ -67,7 +67,8 @@ with TemporaryDirectory() as saves:
     confirm = '1730 A\n1740 NONE\n1980 A\n1990 NONE\n'
     card, _ = run('card', 2500, '1680 DOWN\n1690 NONE\n' + confirm, '--auto-run')
     # The empty card has no profile yet, so it gets a fresh one to fill in.
-    assert card[4:7] == original[4:7], (card, original)
+    # The port starts new profiles on Easy.
+    assert card[4:7] == bytes((1, 0, 2)), card
     internal, _ = run('internal', 2500, confirm, '--auto-run')
     assert internal == changed, (internal, changed)
 print('Options rendered and saved difficulty, timer, language and controls across reboot')

@@ -96,13 +96,26 @@ static void install_stage_fetch(void)
 static const unsigned layer_bat[] = {0x20000, 0, 4096, 0x21000};
 static const unsigned layer_cg[] = {0x22000, 0x2000, 0x2000, 0x2a000};
 
+// BG0 alone has a sub screen, and it is what KING repeats outside the main one
+// (C6272: REG.16). Without a size and an address of its own the console shows
+// nothing there, while emulators repeat the main screen.
+static void place_bg0(king_bgsize size, unsigned bat, unsigned cg)
+{
+    king_set_bg_size(KING_BG0, size, size, size, size);
+    king_set_bat_cg_addr(KING_BG0, bat >> 10, cg >> 10);
+    king_set_bat_cg_addr(KING_BG0SUB, bat >> 10, cg >> 10);
+}
+
 // The title's water and the intro panel move planes to their own tiles.
 static void place_layers(void)
 {
     static const king_bg layers[] = {KING_BG0, KING_BG1, KING_BG2, KING_BG3};
+    place_bg0(KING_BGSIZE_512, layer_bat[0], layer_cg[0]);
     for (int i=0; i<4; i++) {
-        king_set_bg_size(layers[i],KING_BGSIZE_512,KING_BGSIZE_512,0,0);
-        king_set_bat_cg_addr(layers[i],layer_bat[i]>>10,layer_cg[i]>>10);
+        if (i) {
+            king_set_bg_size(layers[i],KING_BGSIZE_512,KING_BGSIZE_512,0,0);
+            king_set_bat_cg_addr(layers[i],layer_bat[i]>>10,layer_cg[i]>>10);
+        }
         king_set_scroll(layers[i],0,0);
     }
 }
@@ -520,8 +533,7 @@ static void stage_background(unsigned frame)
     if (!brightness) {
         tetsu_set_palette(1, 0x0088);
         tetsu_set_palette(2, panel[PcfxSelectedCharacter()]);
-        king_set_bg_size(KING_BG0, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
-        king_set_bat_cg_addr(KING_BG0, 0x24000 >> 10, 0x24400 >> 10);
+        place_bg0(KING_BGSIZE_256, 0x24000, 0x24400);
         king_set_scroll(KING_BG0, 0, 0);
         king_set_bg_mode(mode, 0, 0, 0);
     } else {
@@ -530,8 +542,7 @@ static void stage_background(unsigned frame)
             for (unsigned i = 0; i < 256; i++) fade_pal[i] = 0x0088;
             fade_ready = 256;
             fade_commit();
-            king_set_bg_size(KING_BG0, KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
-            king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
+            place_bg0(KING_BGSIZE_512, 0x20000, 0x22000);
             king_set_bg_mode(player.level / 4 == 0 ? mode : 0, mode, mode, mode);
         }
         // Writing them now would leave dots at the top of the picture.

@@ -235,9 +235,12 @@ COLD void PcfxCutsceneEnter(unsigned slide, unsigned dialogue)
     tetsu_set_priorities(6, 5, 3, 4, 2, 1, 7);
     tetsu_set_king_palette(0, 0, 256, 0);
     const king_bg planes[] = {KING_BG0, KING_BG1, KING_BG3, KING_BG2};
+    place_bg0(KING_BGSIZE_512, cutscene_planes[0].bat << 10, cutscene_planes[0].cg << 10);
     for (unsigned i = 0; i < 4; i++) {
-        king_set_bg_size(planes[i], KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
-        king_set_bat_cg_addr(planes[i], cutscene_planes[i].bat, cutscene_planes[i].cg);
+        if (i) {
+            king_set_bg_size(planes[i], KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
+            king_set_bat_cg_addr(planes[i], cutscene_planes[i].bat, cutscene_planes[i].cg);
+        }
         king_set_scroll(planes[i], 0, 0);
     }
     king_set_bg_mode(0, 0, 0, 0);
