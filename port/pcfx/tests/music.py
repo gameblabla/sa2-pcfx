@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     if on:
                         active[key] = tick
                     start = active[key] if on else active.pop(key)
-                    repeats = range(6) if 192 <= start < 1728 else [5 if start >= 1728 else 0]
+                    repeats = range(5) if 192 <= start < 1728 else [4 if start >= 1728 else 0]
                     expanded.extend((tick + i * 1536, on, key) for i in repeats)
                 assert not active and sorted(expanded) == sorted(events(after)), src
             else:
@@ -120,3 +120,24 @@ with tempfile.TemporaryDirectory() as tmp:
             assert [x.pitch for x in before if x.type == 'pitchwheel'] == [
                 x.pitch for x in after if x.type == 'pitchwheel']
         print(name, len(channels), 'independent parts')
+
+    boss_mp3 = directory / 'Extra_Music' / boss.name
+    boss_mp3.touch()
+    assert replacements(directory)[32] == boss_mp3
+    (directory / 'music').mkdir()
+    boss_mid = directory / 'music/SA2_Boss-KM.mid'
+    boss_mid.touch()
+    assert replacements(directory)[32] == boss_mid
+    src = ROOT / 'music' / boss_mid.name
+    if src.is_file():
+        assert replacements(ROOT)[32] == src
+        dest = directory / 'boss.mid'
+        arrange(32, src, dest)
+        kits = {}
+        for before, after in zip(mido.MidiFile(src, clip=True).tracks, mido.MidiFile(dest).tracks, strict=True):
+            assert list(events(before)) == list(events(after))
+            if before.name.startswith('Percussion'):
+                channel, = {msg.channel for msg in after if not msg.is_meta}
+                kits[before.name] = (channel, list(programs(after)))
+        assert kits == {'Percussion (Standard Kit)': (10, [(0, 127)]),
+                        'Percussion (Electric Kit)': (9, [(0, 24)])}

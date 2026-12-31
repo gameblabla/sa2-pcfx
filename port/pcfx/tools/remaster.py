@@ -146,6 +146,9 @@ TECHNO_FILES = {23: 'Techno_Base_Act_1.mid', 24: 'Techno_Base_Act_2.mid'}
 
 def replacements(root):
     sources = recordings(root / 'Extra_Music')
+    boss = root / 'music' / (ARRANGEMENTS[32] + '.mid')
+    if boss.is_file():
+        sources[32] = boss
     for song, name in TECHNO_FILES.items():
         path = root / 'extra_midi' / name
         if path.is_file():
@@ -183,7 +186,7 @@ def techno_mix(midi):
                 msg.value = pan
 
 
-def extend_pinch(midi, source, passes=6):
+def extend_pinch(midi, source, passes=5):
     """Repeat the marked phrase in ticks, keeping the intro and final hit once."""
     tick = 0
     markers = {}
@@ -259,6 +262,13 @@ def arrange(song, src, dest):
             delay += x.time
             if x.is_meta and x.type != 'set_tempo' or x.type == 'sysex':
                 continue
+            # The GS arrangement sets up a second percussion channel via
+            # SysEx. Use the auxiliary Standard kit for the first part so
+            # the Electronic kit can take FluidSynth's drum channel.
+            if song == 32 and not x.is_meta and x.channel in (9, 10):
+                x.channel = 10 if x.channel == 9 else 9
+                if x.type == 'program_change' and x.channel == 10:
+                    x.program = 127
             if x.type == 'control_change':
                 if native and x.control == 20:
                     # MP2K BENDR is a semitone range. Select MIDI RPN 0,

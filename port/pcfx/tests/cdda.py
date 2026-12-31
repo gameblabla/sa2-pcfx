@@ -47,11 +47,11 @@ for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
     if int(song) in sources and sources[int(song)].suffix == '.mp3':
         check_source(sources[int(song)], samples)
     if song == '33':
-        # Six passes of the 16-bar loop after a two-bar intro at 150 BPM.
+        # Five passes of the 16-bar loop after a two-bar intro at 150 BPM.
         # Compare downbeats, allowing for the synth's changing chorus phase.
-        assert 157 * 44100 <= len(samples) < 159 * 44100
+        assert 132 * 44100 <= len(samples) < 133 * 44100
         period = round(25.6 * 44100)
-        for i in range(1, 6):
+        for i in range(1, 5):
             join = round(3.2 * 44100) + i * period
             before = samples[join - period:join - period + 44100, 0]
             after = samples[join:join + 44100, 0]

@@ -271,6 +271,11 @@ Act 2's break uses the auxiliary kit on a separate channel so its
 program changes leave the main drums intact. If either file is absent,
 that act falls back independently to the recording below or the decomp.
 
+Track 18 uses `music/SA2_Boss-KM.mid` for the regular boss. Its GS
+arrangement uses two percussion channels. The converter routes the
+Standard kit to the auxiliary preset and the Electronic kit to the drum
+channel to preserve both parts without GS initialization messages.
+
 The optional recordings in `Extra_Music/` map to these disc tracks.
 The source MP3s and MIDI files stay local.
 
@@ -280,7 +285,7 @@ The source MP3s and MIDI files stay local.
 | 08 | SA Player Data | Options, including Player Data |
 | 16 | Techno Base | Act 1 fallback |
 | 17 | Egg Utopia | Act 1 |
-| 18 | Boss Theme | Regular boss |
+| 18 | Boss Theme | Regular boss fallback |
 | 31 | Sky Canyon [Boss] | Knuckles fight |
 | 39 | Staff Roll | Staff credits |
 | 50 | SA1-2-3 Act Clear Jingle | Normal act clear |
@@ -290,9 +295,9 @@ take. Each missing recording falls back to the previous MIDI source
 (19 local arrangements and 52 decomp sequences in total).
 
 Boss Pinch (track 32) plays its two-bar intro once and repeats the
-marked 16-bar phrase six times before the final hit. Rendering the whole
-sequence in one pass preserves effect tails across the five joins. The
-CD player restarts the full track after about 2 minutes 38 seconds.
+marked 16-bar phrase five times before the final hit. Rendering the whole
+sequence in one pass preserves effect tails across the four joins. The
+CD player restarts the full track after about 2 minutes 13 seconds.
 
 The build trims outer
 silence from recordings, adds release time to synthesized cues, targets
