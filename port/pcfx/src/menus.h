@@ -47,6 +47,8 @@ static int menu_load_bg(unsigned id)
         for (int x = 0; x < 64; x++) {
             int sx = x - ox;
             if (id == TM_SOUND_TEST_BG) sx %= w;
+            // Continue the checks past the keyboard's rightmost buttons.
+            if (id == TM_OPTIONS_ENTER_NAME && sy >= 13 && sy <= 18 && sx >= (int)w) sx %= w;
             if (sx < 0) sx = 0;
             else if (sx >= (int)w) sx = (int)w - 1;
             put(0x20000 + y * 64 + x, map[sy * w + sx]);
@@ -110,6 +112,7 @@ void PcfxMenuEnter(unsigned id)
             mn_name_row = ~0u;
         }
         menu_backdrop = records ? menu_pal[255] : 0x52b6u;
+        if (mn_page == TM_OPTIONS_LANGUAGE_SELECT) menu_backdrop = menu_pal[14 * 16 + 7];
         if (records) {
             clear_menu_layer(0x20000, 0x22000);
             clear_menu_layer(0x21000, 0x2a000);
@@ -245,6 +248,7 @@ void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
         int ay = rot_scale ? 0 : (has_dim ? (fy ? (h_dim - oy) : oy) : 0);
         int base_x = x + 8 - ax;
         int base_y = y + 40 - ay;
+        if (anim == 969) { base_x -= 8; base_y -= 40; }
         int back = f->layers & 128;
         // Leave a full 16 lines between wide rows on the VDC.
         if (menu_active == 3 && mn_page == TM_OPTIONS_BG0 && (frameFlags & 0x3000) == 0x3000 && y >= 30)

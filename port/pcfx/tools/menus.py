@@ -81,6 +81,20 @@ def menu_layers(anim, frame, width, options):
 
 
 def menu_images(anim, options):
+    if anim == 969:
+        # Extend the title disc through the PC-FX margins. Continue the
+        # lower arc to the left and reflect the right rim above its center.
+        with Image.open('../../graphics/sa2/obj_tiles/4bpp/anim_0969/f000.png') as source:
+            disc = Image.new('P', (104, 104))
+            disc.paste(source, (8, 40))
+            for x in range(8):
+                for y in range(40, 104):
+                    disc.putpixel((x, y), disc.getpixel((8, min(103, y + (9-x)//2))))
+            for y in range(40):
+                src = max(40, 64-y)
+                disc.paste(disc.crop((0, src, 104, src+1)), (0, y))
+        yield 0, next(r[1] for r in records if r[3] == anim), *disc.size, patterns(disc)
+        return
     if anim == 974:
         # GBA rotates one padded 40x40 quadrant about its bottom right.
         # Bake the full speaker and beat sizes for the VDC.
