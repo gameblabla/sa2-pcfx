@@ -494,7 +494,7 @@ static void race_strip(int id, int x, int y, int w, int h)
     bat_row_bias = 0;
 }
 
-static void race_scroll(int id, int x, int y)
+static __attribute__((noinline)) void race_scroll(int id, int x, int y)
 {
     RaceLane *lane = &lanes[id];
     int col = x / 8 - 1, row = y / 8 - 1;
@@ -519,7 +519,7 @@ static void race_scroll(int id, int x, int y)
 
 // A tagged band and the scenery entry that follows it, whose first field holds
 // the X scroll of BG0. See raster.S.
-static HBlankBand *race_band(HBlankBand *band, int line, int x, int terrain, int hills_x, int hills, int far_x, int far_y)
+static __attribute__((noinline)) HBlankBand *race_band(HBlankBand *band, int line, int x, int terrain, int hills_x, int hills, int far_x, int far_y)
 {
     unsigned count = line + RASTER_TOP - 1;
     band[-1].count = count;
@@ -554,39 +554,39 @@ static int race_distance(int a, int b, int size)
 }
 enum { ARENA_W = 1440, ARENA_H = 864 };
 
+static __attribute__((noinline)) int race_companion_frame(unsigned rel)
+{
+    unsigned lo = 0, hi = active_layout[12], first = active_layout[11];
+    while (lo < hi) {
+        unsigned mid = (lo + hi) / 2;
+        if (player_frames[2 * (first + mid)] < rel) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo < active_layout[12] && player_frames[2 * (first + lo)] == rel ? (int)(first + lo) : -1;
+}
+
+static __attribute__((noinline)) int race_lookup(unsigned racer, unsigned key, int cheese)
+{
+    bind_racer(racer);
+    if (cheese)
+        return active_layout[12] ? race_companion_frame(key - active_layout[10]) : -1;
+    unsigned rel = key - active_layout[9];
+    return rel <= player_frames[2 * (active_layout[6] - 1)] ? find_player_frame(rel) : -1;
+}
+
 // One runner, companion or effect frame that the engine displayed.
-static void race_art(const StageView *view, unsigned id, const u16 *entry, unsigned key, unsigned other_tile, int left_x, int top_y)
+static __attribute__((noinline)) void race_art(const StageView *view, unsigned id, const u16 *entry, unsigned key, unsigned other_tile, int left_x, int top_y)
 {
     unsigned tile = entry[4] & 1023, racer = id;
     int body = !tile || tile == other_tile;
     if (tile && tile == other_tile) racer ^= 1;
-    int cheese = 0, found = -1;
-    unsigned rel = 0;
-    bind_racer(racer);
-    for (unsigned tries = 0; tries < 2 && found < 0; tries++) {
-        if (tries) {
-            // The other player's companion or attack.
-            if (body || same_racer()) return;
-            racer ^= 1;
-            bind_racer(racer);
-        }
-        if (key >= active_layout[9] && key - active_layout[9] <= player_frames[2 * (active_layout[6] - 1)])
-            found = find_player_frame(key - active_layout[9]);
-        if (found < 0 && active_layout[12] && key >= active_layout[10] && key < active_layout[10] + 1600u) {
-            rel = key - active_layout[10];
-            unsigned lo = 0, hi = active_layout[12], first = active_layout[11];
-            while (lo < hi) {
-                unsigned mid = (lo + hi) / 2;
-                if (player_frames[2 * (first + mid)] < rel) lo = mid + 1;
-                else hi = mid;
-            }
-            if (lo < active_layout[12] && player_frames[2 * (first + lo)] == rel) {
-                found = (int)(first + lo);
-                cheese = 1;
-            }
-        }
+    int cheese = entry[3] == PCFX_COMPANION;
+    int found = race_lookup(racer, key, cheese);
+    if (found < 0 && !body && !same_racer()) {
+        racer ^= 1;
+        found = race_lookup(racer, key, cheese);
     }
-    if (found < 0 || cheese != (entry[3] == PCFX_COMPANION)) return;
+    if (found < 0) return;
     if (body) race_shown[racer] = 1;
     unsigned frame = (unsigned)found;
     int w = 24, h = 24, cx = (short)entry[0], cy = (short)entry[1];
@@ -629,10 +629,29 @@ static void race_art(const StageView *view, unsigned id, const u16 *entry, unsig
     }
 }
 
-static void race_plate(int origin, unsigned plate, int y)
+static __attribute__((noinline)) void race_plate(int origin, unsigned plate, int y)
 {
     for (int i = 0; i < 3; i++)
         sprite_queue(VDC0, 80 + 32*i, origin + y, RACE_ART_BASE + plate + i*2, 0x100 | RACE_UI_PALETTE);
+}
+
+static __attribute__((noinline)) void race_runners(unsigned id, const LinkView *v, int x, int y, int origin)
+{
+    oam_scan(&player, 0, object_top);
+    sprite_front = sprite_count[VDC0];
+    race_fx_count[id] = race_shown[0] = race_shown[1] = 0;
+    // The local runner first, so that it wins overlaps.
+    for (unsigned pass = 0; pass < 2; pass++)
+        for (unsigned i = 0; i < oam_count; i++)
+            if ((oam_list[i].entry[3] & (PCFX_BODY | PCFX_COMPANION)) && !(oam_list[i].entry[4] & 1023) == !pass)
+                race_art(&player, id, oam_list[i].entry, oam_list[i].key, v->other_tile, x, y);
+    for (unsigned i = 0; i < race_fx_count[id ^ 1]; i++) {
+        const RacePose *p = &race_fx[id ^ 1][i];
+        if (p->attached ? !race_shown[id ^ 1] : race_busy) continue;
+        int px = p->x, py = p->y;
+        if (p->attached) px += v->other_x, py += v->other_y;
+        race_draw(p, v->x + race_distance(px, v->x, ARENA_W) - x, origin + v->y + race_distance(py, v->y, ARENA_H) - y);
+    }
 }
 
 static void race_cursor(unsigned id, int x, int y, unsigned art, unsigned flip)
@@ -641,7 +660,7 @@ static void race_cursor(unsigned id, int x, int y, unsigned art, unsigned flip)
 }
 
 // Points at the rival, or marks them when they are in view.
-static void race_cursors(unsigned id, const LinkView *v, int x, int y, int origin)
+static __attribute__((noinline)) void race_cursors(unsigned id, const LinkView *v, int x, int y, int origin)
 {
     int dx = race_distance(v->other_x, v->x, ARENA_W), dy = race_distance(v->other_y, v->y, ARENA_H);
     int ox = v->x + dx - x, oy = v->y + dy - y;
@@ -666,7 +685,7 @@ static void race_glyph(u16 *cell, unsigned tile)
     cell[32] = 0x2000 | (tile + 1);
 }
 
-static void race_hud(unsigned id, const LinkView *v)
+static __attribute__((noinline)) void race_hud(unsigned id, const LinkView *v)
 {
     u16 *row = hud_cells + id * 64;
     unsigned time = v->time;
@@ -688,7 +707,7 @@ static void race_hud(unsigned id, const LinkView *v)
 }
 
 // An attack hides part of a view behind blocks. It follows SA2's own mosaic.
-static void race_veil(unsigned id, unsigned level)
+static __attribute__((noinline)) void race_veil(unsigned id, unsigned level)
 {
     if (veil_shown[id] == level) return;
     veil_shown[id] = (u8)level;
@@ -698,7 +717,7 @@ static void race_veil(unsigned id, unsigned level)
     for (unsigned i = first*32; i < end*32; i++) vdc_vram_put(VDC1, level ? 0x2000 | (HUD_VEIL + level - 1) : HUD_FONT);
 }
 
-static void race_standing(void)
+static __attribute__((noinline)) void race_standing(void)
 {
     static const u8 icon[] = { 15, 18, 16, 17, 19 };
     // In front of the line. The leader is on top.
@@ -716,7 +735,8 @@ static void race_standing(void)
     }
 }
 
-static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
+// Keep each pass independently placeable in the 1 KiB instruction cache.
+static __attribute__((noinline)) HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
 {
     LinkView *v = &race_views[id];
     int origin = id ? HEIGHT - VIEW_H : 0;
@@ -758,21 +778,7 @@ static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
     race_cursors(id, v, x, y, origin);
     race_veil(id, v->veil);
 
-    oam_scan(&player, 0, object_top);
-    sprite_front = sprite_count[VDC0];
-    race_fx_count[id] = race_shown[0] = race_shown[1] = 0;
-    // The local runner first, so that it wins overlaps.
-    for (unsigned pass = 0; pass < 2; pass++)
-        for (unsigned i = 0; i < oam_count; i++)
-            if ((oam_list[i].entry[3] & (PCFX_BODY | PCFX_COMPANION)) && !(oam_list[i].entry[4] & 1023) == !pass)
-                race_art(&player, id, oam_list[i].entry, oam_list[i].key, v->other_tile, x, y);
-    for (unsigned i = 0; i < race_fx_count[id ^ 1]; i++) {
-        const RacePose *p = &race_fx[id ^ 1][i];
-        if (p->attached ? !race_shown[id ^ 1] : race_busy) continue;
-        int px = p->x, py = p->y;
-        if (p->attached) px += v->other_x, py += v->other_y;
-        race_draw(p, v->x + race_distance(px, v->x, ARENA_W) - x, origin + v->y + race_distance(py, v->y, ARENA_H) - y);
-    }
+    race_runners(id, v, x, y, origin);
     rings_due = 1;
     draw_object_list(&player);
     clip_sat(VDC0, first[0], 0, 0, x, y - origin);

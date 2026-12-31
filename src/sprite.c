@@ -665,6 +665,11 @@ const u8 gOamShapesSizes[12][2] = {
     { 32, 64 },
 };
 
+#if PLATFORM_PCFX
+static __attribute__((noinline)) bool32 SpriteVisible(Sprite *sprite, const SpriteOffset *sprDims, s32 *left, s32 *top)
+{
+    s32 x, y, sprWidth, sprHeight;
+#else
 void DisplaySprite(Sprite *sprite)
 {
     OamData *oam;
@@ -677,6 +682,7 @@ void DisplaySprite(Sprite *sprite)
 
         const SpriteOffset *sprDims = sprite->dimensions;
 
+#endif
         sprite->numSubFrames = sprDims->numSubframes;
         x = sprite->x;
         y = sprite->y;
@@ -709,8 +715,31 @@ void DisplaySprite(Sprite *sprite)
             }
         }
 
+#if PLATFORM_PCFX
+    *left = x;
+    *top = y;
+    return x + sprWidth >= 0 && x <= DISPLAY_WIDTH && y + sprHeight >= 0 && y <= DISPLAY_HEIGHT;
+}
+
+void DisplaySprite(Sprite *sprite)
+{
+    OamData *oam;
+    s32 x, y, sprWidth, sprHeight;
+    u8 i;
+    u32 sprX, sprY;
+    const u16 *oamData;
+
+    if (sprite->dimensions != (void *)-1) {
+
+        const SpriteOffset *sprDims = sprite->dimensions;
+
+        sprWidth = sprDims->width;
+        sprHeight = sprDims->height;
+        if (SpriteVisible(sprite, sprDims, &x, &y)) {
+#else
         if (x + sprWidth >= 0 && x <= DISPLAY_WIDTH && // fmt
             y + sprHeight >= 0 && y <= DISPLAY_HEIGHT) {
+#endif
 #if (GAME == GAME_SA2)
             u8 mosaicHVSizes = gMosaicReg >> 8;
 #endif
@@ -998,6 +1027,9 @@ UNUSED void DisplaySprites(Sprite *sprite, Vec2_16 *positions, u8 numPositions)
 //
 // This behavior is used by the Pause Menu, whereby all existing OAM values get put to
 // the end of the OAM buffer, while the pause menu itself gets put to the beginning.
+#if PLATFORM_PCFX
+__attribute__((noinline))
+#endif
 OamData *OamMalloc(u8 order)
 {
     if (order > 31) {

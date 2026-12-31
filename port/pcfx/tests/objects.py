@@ -106,11 +106,17 @@ for idx, (cname, alo, ahi, ranms, crange) in enumerate(char_specs):
     assert frames[:2*base_count:2] == [r[0] - key_base for r in body]
     assert frames[-2] == 65535
     for i, (_, offset, size, _, w, h, _) in enumerate(body):
+        assert w % 8 == h % 8 == 0 and 0 < w < 512 and 0 < h < 512  # Extended OAM pose word
         assert frames[2*i+3]-frames[2*i+1] <= 2*slots
         shown = assemble(size, w, h, frames[2*i+1], frames[2*i+3])
         assert (shown == pixels(archive[offset+32:offset+32+size], w, h)).all(), cname
     stride = 1 + rot_steps
     rot_keys = [r[0] - key_base for r in body if r[3] in ranms]
+    # The last eight spin frames are separate ears/tails rotating around the ball.
+    if cname in ('cream', 'tails'):
+        limbs = [r[0] - key_base for r in body if r[3] == alo + 4][4:]
+        assert len(limbs) == 8
+        rot_keys = limbs + rot_keys
     assert rot_count == len(rot_keys)
     for i in range(rot_count):
         row = rot_dir[i*stride:(i+1)*stride]

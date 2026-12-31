@@ -206,6 +206,26 @@ void CreateStageRingsManager(void)
 // SA1: https://decomp.me/scratch/vWBeh
 // SA2: https://decomp.me/scratch/wY4hY
 // SA2 Collect rings: https://decomp.me/scratch/1ad61
+#if PLATFORM_PCFX
+// Separate the local, remote and visible-region walks for the V810 cache.
+static __attribute__((noinline)) void AwardRing(void)
+{
+    INCREMENT_RINGS(1);
+}
+
+static __attribute__((noinline)) bool32 ExtraRingBounds(s8 *rect)
+{
+    u32 flags = SuperSonicGetFlags();
+    SuperSonicGetPos(&gPlayer.qWorldX, &gPlayer.qWorldY);
+    rect[0] = rect[1] = -10;
+    rect[2] = rect[3] = 10;
+    return !(flags & (SUPER_FLAG__200 | SUPER_FLAG__10 | SUPER_FLAG__8 | SUPER_FLAG__4));
+}
+
+static void CollectRemoteRings(u32 *rings, u32 h_regionCount, u32 v_regionCount);
+static void DrawVisibleRings(u32 *rings, u32 h_regionCount, u32 v_regionCount, Sprite *s);
+#endif
+
 void Task_RingsMgrMain(void)
 {
     bool32 sp08;
@@ -261,6 +281,9 @@ void Task_RingsMgrMain(void)
         sp08 = FALSE;
 #ifndef COLLECT_RINGS_ROM
         if (IS_EXTRA_STAGE(gCurrentLevel)) {
+#if PLATFORM_PCFX
+            sp08 = ExtraRingBounds(rect);
+#else
             u32 res = SuperSonicGetFlags() & (SUPER_FLAG__200 | SUPER_FLAG__10 | SUPER_FLAG__8 | SUPER_FLAG__4);
             sp08 = TRUE;
 
@@ -273,6 +296,7 @@ void Task_RingsMgrMain(void)
             rect[1] = -10;
             rect[2] = +10;
             rect[3] = +10;
+#endif
         }
 #endif
 #endif
@@ -326,7 +350,11 @@ void Task_RingsMgrMain(void)
 #endif
                                     {
 #ifndef COLLECT_RINGS_ROM
+#if PLATFORM_PCFX
+                                        AwardRing();
+#else
                                         INCREMENT_RINGS(1);
+#endif
 #else
                                         {
                                             s32 prevLives, newLives;
@@ -363,6 +391,20 @@ void Task_RingsMgrMain(void)
         while (++r4 < gNumSingleplayerCharacters);
 #endif
 
+#if PLATFORM_PCFX
+        if (IS_MULTI_PLAYER)
+            CollectRemoteRings(rings, h_regionCount, v_regionCount);
+        DrawVisibleRings(rings, h_regionCount, v_regionCount, s);
+    }
+}
+
+static __attribute__((noinline)) void CollectRemoteRings(u32 *rings, u32 h_regionCount, u32 v_regionCount)
+{
+    u16 regionX, regionY;
+    CamCoord rx, ry;
+    MapEntity_Ring *meRing;
+    {
+#endif
         // Handle other player collisions
         if (IS_MULTI_PLAYER) {
             u8 i;
@@ -410,9 +452,23 @@ void Task_RingsMgrMain(void)
             }
         }
 
+#if PLATFORM_PCFX
+    }
+}
+
+static __attribute__((noinline)) void DrawVisibleRings(u32 *rings, u32 h_regionCount, u32 v_regionCount, Sprite *s)
+{
+    u16 regionX, regionY;
+    CamCoord rx, ry;
+    MapEntity_Ring *meRing;
+    u8 drawCount = 0;
+    const SpriteOffset *dimensions = s->dimensions;
+    bool32 magnetic = (gPlayer.itemEffect & PLAYER_ITEM_EFFECT__SHIELD_MAGNETIC) && gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS;
+    {
+#endif
         // Draw rings
         regionY = TO_REGION(gCamera.y);
-#ifndef COLLECT_RINGS_ROM
+#if !defined(COLLECT_RINGS_ROM) && !PLATFORM_PCFX
         if (gPlayer.itemEffect & PLAYER_ITEM_EFFECT__SHIELD_MAGNETIC && gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
             for (; TO_WORLD_POS(0, regionY) < gCamera.y + DISPLAY_HEIGHT && regionY < v_regionCount; regionY++) {
 #ifndef NON_MATCHING
@@ -517,6 +573,15 @@ void Task_RingsMgrMain(void)
                             } else {
                                 meRing++;
 
+#if PLATFORM_PCFX
+                                // Share one visibility walk with the magnetic shield.
+                                if (magnetic && rx - 64 <= I(gPlayer.qWorldX) && rx + 64 >= I(gPlayer.qWorldX)
+                                    && ry - 72 <= I(gPlayer.qWorldY) && ry + 56 >= I(gPlayer.qWorldY)) {
+                                    CreateMagneticRing(rx, ry);
+                                    meRing[-1].x = (u8)MAP_ENTITY_STATE_INITIALIZED;
+                                    continue;
+                                }
+#endif
                                 if ((drawCount == 0) || s->oamBaseIndex == 0xFF) {
                                     s->oamBaseIndex = 0xFF;
                                     s->x = rx - gCamera.x;
@@ -531,7 +596,11 @@ void Task_RingsMgrMain(void)
 #ifndef NON_MATCHING
                                     meRing->x += 0;
 #endif
+#if PLATFORM_PCFX
+                                    CopyOamTemplate(oamAllocated, oamDat);
+#else
                                     DmaCopy16(3, oamDat, oamAllocated, sizeof(OamDataShort));
+#endif
 
 #if !EXTENDED_OAM
                                     // TODO: Can these be done more explicitly?

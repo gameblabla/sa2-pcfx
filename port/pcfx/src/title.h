@@ -36,7 +36,7 @@ static int pending_title_fade_valid;
 
 // Blending the palette takes longer than vertical blank. Work it out during the
 // picture and only write the result in the blank.
-static u16 fade_pal[512]; // fade_ready counts the colors to write.
+static LOW_RAM u16 fade_pal[512]; // fade_ready counts the colors to write.
 
 static void fade_commit(void)
 {

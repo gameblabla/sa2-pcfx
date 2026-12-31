@@ -1,5 +1,6 @@
 #pragma once
 #include "acts.h"
+#include "memory.h"
 #include "../../../include/platform/pcfx/act.h"
 #include <string.h>
 
@@ -8,7 +9,8 @@ void *EwramMalloc(unsigned int size);
 // Keep the act immutable across retries.
 enum { MAX_RINGS = 800, MAX_SWITCHES = 200 };
 static const unsigned char *streams[ACT_STREAM_COUNT];
-static unsigned short rings[MAX_RINGS*2], ring_offset[MAX_RINGS];
+static LOW_RAM unsigned short rings[MAX_RINGS*2];
+static unsigned short ring_offset[MAX_RINGS];
 static int ring_count, switch_count;
 
 static unsigned read32(const unsigned char *p)
