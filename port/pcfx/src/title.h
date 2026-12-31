@@ -268,9 +268,11 @@ static void title_write_microprogram_key(int mode_key)
 }
 
 static void scene_commit(void);
+static void cutscene_commit(void);
 void PcfxVBlankCommit(void)
 {
     if (scene_active) scene_commit();
+    else if (cutscene_active) cutscene_commit();
     if (!in_title || menu_screen()) fade_commit();
     if (!in_title || !pending_title_valid || menu_screen())
         return;

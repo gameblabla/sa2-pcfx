@@ -56,7 +56,7 @@ static void sprite_commit_sat(int chip)
 // VDC0 is behind VDC1 whatever the order of the entries. These are the pieces
 // that moved there: what comes later in the list and overlaps one of them has
 // to follow it, or it would show in front.
-static struct { short left, top, right, bottom; } spilled[64];
+static struct { short left, top, right, bottom; } spilled[20];
 static unsigned spilled_count;
 
 static void sprite_begin(void)
