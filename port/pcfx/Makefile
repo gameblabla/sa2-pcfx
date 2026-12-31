@@ -29,7 +29,12 @@ build/menus.h build/menus.bin &: tools/menus.py build/objects.bin build/objects.
 	python3 tools/menus.py
 build/scenes.h build/scenes.bin &: ../../src/game/sa2/special_stage/data.c tools/scenes.py tools/actors.py tools/pack.py build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
 	python3 tools/scenes.py
-build/audio_map.h build/sfx.bin &: tools/audio.py
+SA2_SF2 ?= /usr/share/soundfonts/General_User.sf2
+export SA2_SF2
+AUDIO_SOURCES := $(wildcard ../../music/*.mid ../../sound/sa2/songs/midi/*.mid ../../sound/sa2/voicegroups/*.inc \
+    ../../sound/sa2/direct_sound_samples/*/*.aif ../../sound/shared/direct_sound_samples/*.aif)
+build/audio_map.h build/sfx.bin &: tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
+    ../../sound/sa2/song_table.inc ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) | build
 	python3 tools/audio.py
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h build/audio_map.h src/audio.h
 build/actors.h build/actors.bin &: tools/actors.py tools/tiling.py build/acts.h build/objects.bin build/objects.idx

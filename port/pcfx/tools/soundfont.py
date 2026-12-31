@@ -1,0 +1,132 @@
+"""Layer GeneralUser GS presets offline, retaining its instruments and samples."""
+import re
+import soundfile as sf
+from pathlib import Path
+from struct import iter_unpack, pack, unpack_from
+
+# GM program -> supporting program, attenuation (dB), fine tune (cents), pan.
+# Leave the bass centered. Give keyboards a transient and leads a wider body.
+LAYERS = {
+    0: (4, 14, 0, 45), 4: (5, 9, 3, 80), 5: (11, 14, 0, -70),
+    8: (98, 12, 4, 60), 11: (8, 10, 0, -85), 12: (45, 10, 0, 60),
+    16: (18, 12, -4, 70), 18: (17, 9, 4, -100),
+    26: (4, 12, -3, 85), 29: (30, 8, 5, 150), 30: (29, 7, -5, -150),
+    34: (38, 9, 0, 0), 38: (33, 7, 0, 0), 39: (34, 8, 0, 0),
+    48: (50, 11, 4, 95), 50: (48, 9, -4, -95),
+    56: (61, 8, 3, 85), 61: (62, 9, -4, 90), 62: (61, 8, 4, -90),
+    80: (81, 11, -5, 110), 81: (80, 10, 5, -110), 82: (5, 12, 0, 70),
+    87: (81, 11, 4, 75), 89: (48, 12, -4, 100), 98: (9, 11, 0, 80),
+}
+
+
+def chunks(data):
+    pos = 0
+    while pos < len(data):
+        tag, size = unpack_from('<4sI', data, pos)
+        yield tag, data[pos + 8:pos + 8 + size]
+        pos += 8 + size + size % 2
+
+
+def chunk(tag, data):
+    return pack('<4sI', tag, len(data)) + data + bytes(len(data) % 2)
+
+
+def add_slices(lists, tables):
+    """Voicegroup 014 uses note numbers as sample addresses, even across groups."""
+    root = Path('../../sound/sa2')
+    paths = dict(re.findall(r'(DirectSoundWaveData_\d+):.*\s*\.incbin "([^"]+)"',
+                            (root / 'direct_sound_data.inc').read_text()))
+    voices = []
+    offsets = {}
+    for group in range(16, 20):
+        offsets[group] = len(voices)
+        lines = (root / f'voicegroups/voicegroup{group:03}.inc').read_text().splitlines()
+        voices.extend(line.strip() for line in lines if line.strip().startswith('voice_'))
+
+    pcm = bytearray(dict(chunks(lists[b'sdta']))[b'smpl'])
+    # Remove terminal records while extending the instrument and sample tables.
+    inst = bytearray(tables[b'inst'][:-22])
+    bags = bytearray(tables[b'ibag'][:-4])
+    gens = bytearray(tables[b'igen'][:-4])
+    samples = bytearray(tables[b'shdr'][:-46])
+    mod = len(tables[b'imod']) // 10 - 1
+    instruments = {}
+    for patch, group in [(123, 19), (125, 17), (126, 16)]:
+        instruments[patch] = len(inst) // 22
+        inst.extend(pack('<20sH', f'Slices {patch}'.encode(), len(bags) // 4))
+        for key, line in enumerate(voices[offsets[group]:offsets[group] + 128]):
+            if not line.startswith('voice_directsound_no_resample '):
+                continue
+            wave = re.search(r'DirectSoundWaveData_\d+', line)[0]
+            data, rate = sf.read((Path('../..') / paths[wave]).with_suffix('.aif'), dtype='int16')
+            start = len(pcm) // 2
+            pcm.extend(data.astype('<i2').tobytes())
+            end = len(pcm) // 2
+            pcm.extend(bytes(92))
+            bags.extend(pack('<HH', len(gens) // 4, mod))
+            # Match root to trigger key, then let each one-shot decay on release.
+            gens.extend(pack('<HHHhHH', 43, key * 257, 38, -3600, 53, len(samples) // 46))
+            samples.extend(pack('<20sIIIIIBbHH', wave.encode(), start, end, start + 8,
+                                end - 8, rate, key, 0, 0, 1))
+    lists[b'sdta'] = chunk(b'smpl', pcm)
+    tables[b'inst'] = inst + pack('<20sH', b'EOI', len(bags) // 4)
+    tables[b'ibag'] = bags + pack('<HH', len(gens) // 4, mod)
+    tables[b'igen'] = gens + bytes(4)
+    tables[b'shdr'] = samples + pack('<20s26x', b'EOS')
+    return instruments
+
+
+def build(source, dest):
+    lists = {data[:4]: data[4:] for tag, data in chunks(Path(source).read_bytes()[12:]) if tag == b'LIST'}
+    tables = dict(chunks(lists[b'pdta']))
+    slices = add_slices(lists, tables)
+    headers = list(iter_unpack('<20sHHHIII', tables[b'phdr']))
+    bags = list(iter_unpack('<HH', tables[b'pbag']))
+    gens = list(iter_unpack('<Hh', tables[b'pgen']))
+    mods = list(iter_unpack('<HHhHH', tables[b'pmod']))
+    presets = {(h[2], h[1]): range(h[3], end[3]) for h, end in zip(headers, headers[1:])}
+
+    ph, pb, pg, pm = (bytearray() for _ in range(4))
+
+    def zone(g, m):
+        pb.extend(pack('<HH', len(pg) // 4, len(pm) // 10))
+        for op, value in g:
+            pg.extend(pack('<Hh', op, value))
+        for mod in m:
+            pm.extend(pack('<HHhHH', *mod))
+
+    for name, program, bank, _, lib, genre, morph in headers:
+        ph.extend(pack('<20sHHHIII', name, program, bank, len(pb) // 4, lib, genre, morph))
+        if name.rstrip(b'\0') == b'EOP':
+            break
+        if bank == 0 and program in slices:
+            zone([(41, slices[program])], [])
+            continue
+        layers = [(program, 0, 0, 0)]
+        if bank == 0 and program in LAYERS:
+            layers.append(LAYERS[program])
+        for voice, db, cents, pan in layers:
+            # Flatten global zones so they don't leak into the other layer.
+            base, common = {}, {}
+            for i in presets[bank, voice]:
+                a, b = bags[i]
+                c, d = bags[i + 1]
+                g = dict(gens[a:c])
+                m = {(x[0], x[1], x[3], x[4]): x for x in mods[b:d]}
+                if 41 not in g:
+                    base, common = g, m
+                    continue
+                g = base | g
+                for op, delta in ((48, db * 25), (52, cents), (17, pan)):
+                    if delta:
+                        g[op] = g.get(op, 0) + delta
+                # SF2 requires key/velocity ranges first and instrument last.
+                order = {43: -2, 44: -1, 41: 1}
+                zone(sorted(g.items(), key=lambda p: order.get(p[0], 0)), (common | m).values())
+    zone([(0, 0)], [(0, 0, 0, 0, 0)])
+    tables.update({b'phdr': ph, b'pbag': pb, b'pgen': pg, b'pmod': pm})
+    lists[b'pdta'] = b''.join(chunk(k, v) for k, v in tables.items())
+    info = dict(chunks(lists[b'INFO']))
+    info[b'INAM'] = b'SA2 - GeneralUser GS layered\0\0'
+    lists[b'INFO'] = b''.join(chunk(k, v) for k, v in info.items())
+    dest.write_bytes(chunk(b'RIFF', b'sfbk' + b''.join(chunk(b'LIST', k + v) for k, v in lists.items())))

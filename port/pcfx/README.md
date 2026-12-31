@@ -9,7 +9,7 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
   controller and checks the active banks, task clock and pointers in RAM.
   Use `make check-act-22` for one archive index. This checks startup only.
 * `make cd && make disc-check` builds and validates build/sa2fx.cue.
-  Keep both BIN files beside the CUE.
+  Keep all referenced BIN files beside the CUE.
 * `make -j8 boot-check title-check pad-check play-check swap-check acts-check`
   runs the headless emulator. Use one make command, since each builds the disc.
   Each test saves a screenshot and RAM dump under build. Input starts
@@ -172,7 +172,7 @@ coalescing.
 Run `make game-link` to retain AgbMain and produce build/game.map for
 integration work. The normal disc build also retains AgbMain.
 
-## Object archive and silent audio
+## Object archive and audio
 
 The European object manifest selects 7431 PNG files. Seven animations, listed in
 `tools/objects.py`, keep all their frames in one tall PNG, so the archive holds 7515
@@ -204,9 +204,26 @@ offset 8192. Same-act restarts retain both banks. Visible objects share the
 sprite palettes left after VDC0's fixed allocations. Frame selection follows
 extended OAM. Rotation and scaling still need native variants.
 
-The silent build generates only the 507 sound ID mappings and their
-player numbers. It retains song identity comparisons and reports
-immediate completion to avoid blocking results screens.
+The PC-FX build links all 507 song identities and player assignments.
+The music driver routes 47 of those IDs to CD-DA tracks 03 through 49.
+Short effects use the separate ADPCM bank. Unmapped IDs retain the game’s
+player bookkeeping and immediate completion behavior.
+
+Run `make disc-check` here to build the disc, then `python3 tests/cdda.py`
+to compare each linked track with its WAV in `music/`. Rendering requires
+FluidSynth, FFmpeg, Python mido, NumPy and soundfile, GeneralUser GS 1.471
+by S. Christian Collins (`SA2_SF2=/usr/share/soundfonts/General_User.sf2`)
+and FluidR3 GM for the effects. Set `SA2_SF2` to the location of that bank
+if installed elsewhere. To force a fresh render run `python3 tools/audio.py`
+after creating the build directory.
+
+`tools/remaster.py` selects 19 supplied arrangements from the repository’s
+top-level music directory and maps the remaining 28 cues by part from the
+decomp sequences. It keeps the supplied performance lengths, adds a brief
+release, targets −16 LUFS and aligns the stereo 44.1 kHz PCM to CD sectors.
+`tools/soundfont.py` builds `build/sa2.sf2` offline using layered presets
+and fixed-pitch slices from the game’s AIFF files. The bank is specific to
+these MIDI assignments. Programs 123, 125 and 126 carry sample triggers.
 
 PC-FX save code uses two BIOS-managed files in /SRAM/SA2 with the
 game's original version and checksum. It never formats storage. Host

@@ -2,7 +2,7 @@
    Padding belongs to the allocation because CD reads write whole sectors. */
 SECTIONS {
   /* The decomp's variables. Left alone they would follow the low RAM tables. */
-  .bss_game ALIGN(16) (NOLOAD) : { *(.bss.*) }
+  .bss_game ALIGN(256) (NOLOAD) : { *(.bss.*) }
   .graphics ALIGN(2048) : {
     _graphics_start = .;
     *(.act_graphics)

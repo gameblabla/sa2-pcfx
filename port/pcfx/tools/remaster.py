@@ -1,0 +1,154 @@
+"""Offline stereo CD-DA masters from local arrangements and SA2 sequence data."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import os
+import re
+import subprocess
+import mido
+import soundfont
+
+ROOT = Path('../..')
+MIDI = ROOT / 'sound/sa2/songs/midi'
+OUTPUT = Path('music')
+BANK = Path('build/sa2.sf2')
+SOURCE = Path(os.environ.get('SA2_SF2', '/usr/share/soundfonts/General_User.sf2'))
+
+# Keep existing disc numbers, then append the other acts and sustained cues.
+ORDER = [1, 2, 3, 4, 7, 9, 66, 13, 14, 15, 17, 19, 21, 23, 25, 32, 51, 41,
+         16, 18, 20, 22, 24, 26, 27, 28, 37, 5, 6, 33, 34, 35, 36, 38,
+         42, 43, 44, 45, 46, 48, 49, 52, 55, 57, 58, 61, 64]
+ARRANGEMENTS = {
+    1: 'SonicAdvance2_Intro_GMv3', 13: 'SAdv2_LeafForestA1XG',
+    14: 'Sonic_Advance_2_-_Leaf_Forest_Zone_2', 15: 'SAdv2_HotCrater1',
+    16: 'hot_crater_act2_fixed', 17: 'duo_sadv2_musicplant1',
+    18: 'MusicPlantZoneAct2', 19: 'duo_sadv2_iceparadise1',
+    20: 'gba_sa2_icep2', 21: 'SonicAdvance2_SkyCanyon1', 22: 'skycanyon_act2',
+    25: 'Egg_Utopia', 28: 'TrueArea53', 32: 'SA2_Boss-KM',
+    37: 'SAdv2_Final_Boss', 45: 'SA2demo', 55: 'sa2sp',
+    61: 'sa2-pleaswait', 66: 'CreamLock',
+}
+
+# GM voicings by source part, in SA2 MIDI track order. D is the rhythm kit.
+D = -1
+PARTS = {
+    2: [D, 61, 81, 18, 62, 39, 80],
+    3: [D, 38, 18],
+    4: [11, 38, 80, 4, 80, 26, 5, D],
+    5: [D, 11, 38, 4, 81, 5, 26, 18, 80, 26],
+    6: [D, 11, 38, 4, 80, 5, 26, 18, 61, 62],
+    7: [39, D, 18, 80, 4, 81],
+    9: [38, D, D, 4, 5, 11, 98, 80, 80, 18],
+    23: [D, 126, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 62, 89],
+    24: [123, D, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 55, 89, 62, D],
+    26: [D, 61, 34, 48, 30, 62, 81, 38, 80, 55, 18],
+    27: [D, 81, 39, 30, 62, 80, 50],
+    33: [126, 80, 39, 50, 55, D, 30, 62, 48],
+    34: [123, D, 34, 61, 62, 18, 80, 81, 48, 29, 11, 50, 87],
+    35: [38, D, D, 30, 80, 81, 61, 18, 18, 11, 62, 48, 29, 50, 55, 34],
+    36: [38, D, D, 80, 81, 61, 11, 62, 48, 29, 34],
+    38: [D, 33, 30, 55, 61, 48, 81, 62, 29],
+    41: [D, 4, 33, 48],
+    42: [4, D, 33, 80, 48, 0, 11, 73],
+    43: [33, D, D, 80, 11, 61, 26, 98, 48, 48, 4, 5, 18],
+    44: [34, D, D, 80, 81, 61, 11, 48, 26, 50, 18, 29, 80, 80, 62, 4],
+    46: [D, 18, 38, 61, 71, 81],
+    48: [38, D, D, 48, 80, 81, 4, 5],
+    49: [38, D, D, 48, 61, 80, 81, 4, 5, 50, 62, 18],
+    51: [D, 39, 80, 81, 11, 55, 18],
+    52: [39, D, 80, 11, 18],
+    57: [80, 81, 38, 4, D],
+    58: [D, 38, 81, 61, 62, 48, 11],
+    64: [D, 38, 26, 18, 4, 80, 81],
+}
+
+
+def arrange(song, src, dest):
+    midi = mido.MidiFile(src, clip=True)
+    parts = iter(PARTS.get(song, []))
+    channels = iter(i for i in range(16) if i != 9)
+    out = mido.MidiFile(type=1, ticks_per_beat=midi.ticks_per_beat)
+    for track in midi.tracks:
+        dst = out.add_track()
+        native = song in PARTS and any(x.type == 'note_on' and x.velocity for x in track)
+        if native:
+            patch = next(parts)
+            channel = 9 if patch == D else next(channels)
+            dst.append(mido.Message('program_change', channel=channel, program=0 if patch == D else patch))
+        delay = 0
+        for x in track:
+            if x.type == 'end_of_track':
+                continue  # includes an overflowing delta in mus_final_ending
+            delay += x.time
+            if x.is_meta and x.type != 'set_tempo' or x.type == 'sysex':
+                continue
+            if x.type == 'control_change':
+                if x.control in (0, 32) or (native and x.control not in (1, 7, 10, 11, 64)):
+                    continue
+                if x.control == 10:
+                    x.value = round(64 + .76 * (x.value - 64))
+            if native and not x.is_meta:
+                if x.type == 'program_change':
+                    continue
+                x.channel = channel
+            dst.append(x.copy(time=delay))
+            delay = 0
+    assert next(parts, None) is None, src
+    out.save(dest)
+
+
+def render(job):
+    song, src, name, tmp = job
+    mid, raw = tmp / (name + '.mid'), tmp / (name + '.wav')
+    arrange(song, src, mid)
+    synth = subprocess.run([
+        'fluidsynth', '-ni', '-q', '-g', '0.25', '-r', '44100', '-O', 'float',
+        '-o', 'synth.polyphony=512', '-o', 'synth.reverb.room-size=0.32',
+        '-o', 'synth.reverb.level=0.22', '-o', 'synth.chorus.level=0.4',
+        '-F', raw, BANK, mid,
+    ], capture_output=True, text=True)
+    if synth.returncode or 'fluidsynth: error:' in synth.stderr:
+        raise RuntimeError(synth.stderr)
+    eq = 'highpass=f=32,bass=g=1.6:f=95,equalizer=f=360:t=q:w=1:g=-1.3,treble=g=1.2:f=7400'
+    meter = subprocess.run(['ffmpeg', '-nostats', '-i', raw, '-af', eq + ',ebur128=framelog=verbose',
+                            '-f', 'null', '-'], capture_output=True, text=True, check=True)
+    loudness = float(re.findall(r'I:\s+(-?[\d.]+) LUFS', meter.stderr)[-1])
+    if loudness < -60:
+        raise ValueError(f'{src}: silent render')
+    filters = f'{eq},volume={-16-loudness}dB,alimiter=limit=0.84:attack=5:release=100:level=0:latency=1'
+    # Leave room for release, fade only after the last event and end
+    # on a whole CD sector. Some synth voices otherwise linger for 30s.
+    frames = round((mido.MidiFile(mid).length + 1.25) * 75) * 588
+    filters += f',apad=whole_len={frames},atrim=end_sample={frames},afade=t=out:ss={frames-44100}:ns=44100'
+    dest = OUTPUT / (name + '.wav')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af', filters, '-ar', '44100',
+                    '-ac', '2', '-c:a', 'pcm_s16le', dest], check=True)
+    raw.unlink()
+    print(f'{name}  {dest.stat().st_size/176400:.1f}s  {src.name}', flush=True)
+
+
+def build_music(tmp):
+    OUTPUT.mkdir(exist_ok=True)
+    soundfont.build(SOURCE, BANK)
+    songs = re.findall(r'song C_DECL\((\w+)\)', (ROOT / 'sound/sa2/song_table.inc').read_text())
+    jobs, mapping = [], []
+    for index, song in enumerate(ORDER, 1):
+        stem = songs[song]
+        name = f'{index:02}_{stem.removeprefix("mus_").replace("__act_", "_")}'
+        src = ROOT / 'music' / (ARRANGEMENTS[song] + '.mid') if song in ARRANGEMENTS else MIDI / (stem + '.mid')
+        jobs.append((song, src, name, tmp))
+        mapping.append(f'    {{ {song}, {index + 2} }}, /* {name} */')
+    expected = {name + '.wav' for _, _, name, _ in jobs}
+    extra = {path.name for path in OUTPUT.glob('*.wav')} - expected
+    # Retire only outputs listed by the previous generator.
+    previous = Path('build/audio_map.h')
+    if previous.exists():
+        for old in re.findall(r'/\* (\d\d_\w+) \*/', previous.read_text()):
+            filename = old + '.wav'
+            if filename in extra:
+                (OUTPUT / filename).replace(previous.parent / filename)
+                extra.remove(filename)
+    if extra:
+        raise ValueError(f'Unexpected CD tracks in {OUTPUT}: {sorted(extra)}')
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(render, jobs))
+    return mapping

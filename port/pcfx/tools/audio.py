@@ -4,33 +4,12 @@ from struct import pack
 import subprocess
 import tempfile
 
+from remaster import build_music
+
 SOUNDFONT = '/usr/share/soundfonts/FluidR3_GM.sf2'
 MIDI_DIR = Path('../../sound/sa2/songs/midi')
-MUSIC_DIR = Path('music')
 ADPCM_RATE = 15734
 ADPCM_MAX_BYTES = 0x0E000 * 2  # KRAM Page 0 0x12000..0x1FFFF = 112 KiB
-
-# Sorted CD-DA music tracks (track 3 onward on the mastered disc).
-MUSIC_TRACKS = [
-    (1,  '01_intro',            'mus_intro.mid',               25),
-    (2,  '02_title',            'mus_title_fanfare.mid',       12),
-    (3,  '03_charsel',          'mus_character_selection.mid', 25),
-    (4,  '04_coursesel',        'mus_ta_course_selection.mid', 25),
-    (7,  '05_timeattack',       'mus_time_attack_menu.mid',    25),
-    (9,  '06_options',          'mus_options.mid',             25),
-    (66, '07_multiplayer',      'mus_vs_select_pak_mode.mid',  25),
-    (13, '08_leaf_forest_1',    'mus_leaf_forest__act_1.mid',  30),
-    (14, '09_leaf_forest_2',    'mus_leaf_forest__act_2.mid',  30),
-    (15, '10_hot_crater',       'mus_hot_crater__act_1.mid',   25),
-    (17, '11_music_plant',      'mus_music_plant__act_1.mid',  25),
-    (19, '12_ice_paradise',     'mus_ice_paradise__act_1.mid', 25),
-    (21, '13_sky_canyon',       'mus_sky_canyon__act_1.mid',   25),
-    (23, '14_techno_base',      'mus_techno_base__act_1.mid',  25),
-    (25, '15_egg_utopia',       'mus_egg_utopia__act_1.mid',   25),
-    (32, '16_boss',             'mus_boss.mid',                25),
-    (51, '17_special_stage',    'mus_special_stage.mid',       25),
-    (41, '18_game_over',        'mus_game_over.mid',           10),
-]
 
 # Core ADPCM sound effects (voice 0 = player/UI, voice 1 = world/rings/enemies).
 SFX_LIST = [
@@ -111,31 +90,6 @@ def render_midi_to_wav(mid_path, out_wav, sample_rate):
         ['fluidsynth', '-ni', '-q', '-F', str(out_wav), '-r', str(sample_rate), SOUNDFONT, str(mid_path)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-
-
-def build_music(tmp):
-    MUSIC_DIR.mkdir(exist_ok=True)
-    for old in MUSIC_DIR.glob('*.wav'):
-        old.unlink()
-    cdda_map = []
-    for idx, (song_id, name, mid_name, max_sec) in enumerate(MUSIC_TRACKS):
-        track_num = idx + 3  # track 1 = warning, track 2 = data, track 3+ = CD-DA
-        src_mid = MIDI_DIR / mid_name
-        assert src_mid.exists(), src_mid
-        raw_wav = tmp / f'{name}.raw.wav'
-        out_wav = MUSIC_DIR / f'{name}.wav'
-        render_midi_to_wav(src_mid, raw_wav, 44100)
-        fade_start = max(1, max_sec - 2)
-        subprocess.check_call([
-            'ffmpeg', '-y', '-i', str(raw_wav),
-            '-t', str(max_sec),
-            '-af', f'afade=t=out:st={fade_start}:d=2,volume=0.85',
-            '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le',
-            str(out_wav),
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        cdda_map.append(f'    {{ {song_id}, {track_num} }}, /* {name} */')
-        print(f'CD-DA track {track_num:2d}: {name}.wav ({out_wav.stat().st_size // 1024} KiB)')
-    return cdda_map
 
 
 def build_sfx(tmp):
