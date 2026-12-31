@@ -8,9 +8,9 @@ import numpy as np
 from scipy.signal import correlate
 
 sys.path.insert(0, 'tools')
-from remaster import ROOT, recordings
+from remaster import ROOT, replacements
 
-replacements = recordings(ROOT / 'Extra_Music')
+sources = replacements(ROOT)
 
 
 def check_source(path, samples):
@@ -44,8 +44,19 @@ for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
         total += wav.getnframes()
         pcm = wav.readframes(wav.getnframes())
     samples = np.frombuffer(pcm, '<i2').reshape(-1, 2)
-    if int(song) in replacements:
-        check_source(replacements[int(song)], samples)
+    if int(song) in sources and sources[int(song)].suffix == '.mp3':
+        check_source(sources[int(song)], samples)
+    if song == '33':
+        # Six passes of the 16-bar loop after a two-bar intro at 150 BPM.
+        # Compare downbeats, allowing for the synth's changing chorus phase.
+        assert 157 * 44100 <= len(samples) < 159 * 44100
+        period = round(25.6 * 44100)
+        for i in range(1, 6):
+            join = round(3.2 * 44100) + i * period
+            before = samples[join - period:join - period + 44100, 0]
+            after = samples[join:join + 44100, 0]
+            assert np.corrcoef(before, after)[0, 1] > .9, (stem, i)
+            assert samples[join - 441:join].std() > 100, (stem, i)
     assert np.abs(samples[:882]).max() > 3, stem  # audible onset within 20 ms
     assert samples.min() > -32768 and samples.max() < 32767, stem
     assert (samples.max(axis=0) > 1024).all(), stem

@@ -141,8 +141,87 @@ DRUMS = {
 }
 
 
+TECHNO_FILES = {23: 'Techno_Base_Act_1.mid', 24: 'Techno_Base_Act_2.mid'}
+
+
+def replacements(root):
+    sources = recordings(root / 'Extra_Music')
+    for song, name in TECHNO_FILES.items():
+        path = root / 'extra_midi' / name
+        if path.is_file():
+            sources[song] = path
+    return sources
+
+
+# The two GM arrangements use the same channel layout. Values are
+# (program, volume, pan). Keep the 303 and four-on-the-floor kick centered.
+TECHNO_CHANNELS = {
+    0: (18, 105, 52), 1: (38, 94, 64), 2: (80, 91, 74),
+    3: (80, 79, 38), 4: (17, 110, 84), 6: (87, 86, 55),
+    7: (61, 100, 73), 8: (81, 90, 78), 9: (25, 99, 64),
+    10: (50, 111, 47), 11: (127, 85, 64),
+}
+
+
+def techno_mix(midi):
+    for track in midi.tracks:
+        for msg in track:
+            if msg.is_meta:
+                continue
+            # Act 2 puts two conflicting program changes on the drum
+            # channel. Give the break its own layered Standard kit.
+            if track.name == 'Amen Break':
+                msg.channel = 11
+                if msg.type in ('note_on', 'note_off') and msg.note == 28:
+                    msg.note = 37  # rim layer on the snare accents
+            program, volume, pan = TECHNO_CHANNELS[msg.channel]
+            if msg.type == 'program_change':
+                msg.program = program
+            elif msg.type == 'control_change' and msg.control == 7:
+                msg.value = volume
+            elif msg.type == 'control_change' and msg.control == 10:
+                msg.value = pan
+
+
+def extend_pinch(midi, source, passes=6):
+    """Repeat the marked phrase in ticks, keeping the intro and final hit once."""
+    tick = 0
+    markers = {}
+    for msg in source.tracks[0]:
+        tick += msg.time
+        if msg.type == 'marker':
+            markers[msg.text] = tick
+    start, end = markers['['], markers[']']
+    period = end - start
+    assert period > 0
+    for track in midi.tracks:
+        intro, phrase, tail = [], [], []
+        tick = 0
+        for msg in track:
+            tick += msg.time
+            # Releases at either boundary belong to the preceding phrase.
+            off = msg.type == 'note_off' or (msg.type == 'note_on' and not msg.velocity)
+            position = tick - int(off)
+            section = intro if position < start else phrase if position < end else tail
+            section.append((tick, msg))
+        track.clear()
+        previous = 0
+        sections = [(0, intro)]
+        sections.extend((i * period, phrase) for i in range(passes))
+        sections.append(((passes - 1) * period, tail))
+        for offset, section in sections:
+            for tick, msg in section:
+                at = tick + offset
+                track.append(msg.copy(time=at - previous))
+                previous = at
+
+
 def arrange(song, src, dest):
     midi = mido.MidiFile(src, clip=True)
+    if src.name == TECHNO_FILES.get(song):
+        techno_mix(midi)
+        midi.save(dest)
+        return
     parts = iter(PARTS.get(song, []))
     channels = iter(i for i in range(16) if i != 9)
     kit_available = True
@@ -213,6 +292,8 @@ def arrange(song, src, dest):
             dst.append(x.copy(time=delay))
             delay = 0
     assert next(parts, None) is None, src
+    if song == 33:
+        extend_pinch(out, midi)
     out.save(dest)
 
 
@@ -223,11 +304,14 @@ def loops(sequence):
     return {'[', ']'} <= markers
 
 
-def midi_mix(song):
+def midi_mix(song, src):
     # Bass, low mids, presence, air and side gain relative to the mid signal.
     bass, body, bite, air, width = 2, -2, 1, 3, 1.25
     if song in BOSS_MUSIC:
         bass, body, bite, air, width = 5, -5, 0, 9, 2.0
+    elif src.name == TECHNO_FILES.get(song):
+        # The supplied 303 and 808 kick already fill the low end.
+        bass, body, bite, air, width = 0, -1, 1, 3, 1.8
     elif song in (23, 24):
         bass, body, bite, air, width = 5, -2, 1, 6, 1.9
     elif song in (25, 26):
@@ -274,7 +358,7 @@ def render(job):
         eq = 'anull'
     else:
         length = synthesize(song, src, mid, raw)
-        eq = midi_mix(song)
+        eq = midi_mix(song, src)
     meter = subprocess.run(['ffmpeg', '-nostats', '-i', raw, '-af', eq + ',silencedetect=n=-80dB:d=0.01,ebur128=framelog=verbose',
                             '-f', 'null', '-'], capture_output=True, text=True, check=True)
     loudness = float(re.findall(r'I:\s+(-?[\d.]+) LUFS', meter.stderr)[-1])
@@ -308,13 +392,13 @@ def build_music(tmp):
     OUTPUT.mkdir(exist_ok=True)
     soundfont.build(SOURCE, BANK)
     songs = re.findall(r'song C_DECL\((\w+)\)', (ROOT / 'sound/sa2/song_table.inc').read_text())
-    replacements = recordings(ROOT / "Extra_Music")
+    overrides = replacements(ROOT)
     jobs, mapping = [], []
     for index, song in enumerate(ORDER, 1):
         stem = songs[song]
         name = f'{index:02}_{stem.removeprefix("mus_").replace("__act_", "_")}'
         src = ROOT / 'music' / (ARRANGEMENTS[song] + '.mid') if song in ARRANGEMENTS else MIDI / (stem + '.mid')
-        jobs.append((song, replacements.get(song, src), name, tmp))
+        jobs.append((song, overrides.get(song, src), name, tmp))
         mapping.append(f'    {{ {song}, {index + 2}, {int(loops(MIDI / (stem + ".mid")))} }}, /* {name} */')
     expected = {name + '.wav' for _, _, name, _ in jobs}
     extra = {path.name for path in OUTPUT.glob('*.wav')} - expected

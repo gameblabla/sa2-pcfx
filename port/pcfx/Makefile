@@ -44,7 +44,7 @@ AUDIO_SOURCES := $(wildcard ../../music/*.mid ../../sound/sa2/songs/midi/*.mid .
     ../../sound/sa2/direct_sound_samples/*.aif ../../sound/sa2/direct_sound_samples/*/*.aif ../../sound/shared/direct_sound_samples/*.aif)
 # Quote spaces in the optional replacement filenames for GNU make.
 EXTRA_MUSIC := $(wildcard ../../Extra_Music) $(shell find ../../Extra_Music -maxdepth 1 -name '*.mp3' 2>/dev/null | sed 's/ /\\ /g')
-build/audio_map.h: $(EXTRA_MUSIC) ../../sound/shared/direct_sound_samples/sfx/ring.aif tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
+build/audio_map.h: $(wildcard ../../extra_midi ../../extra_midi/Techno_Base_Act_*.mid) $(EXTRA_MUSIC) ../../sound/shared/direct_sound_samples/sfx/ring.aif tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
     ../../sound/sa2/song_table.inc ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) | build
 	python3 tools/audio.py
 build/sfx.h build/sfx.bin &: tools/sfx.py ../../sa2_songs.mk ../../sound/sa2/song_table.inc \

@@ -7,7 +7,7 @@ import tempfile
 import mido
 
 sys.path.insert(0, 'tools')
-from remaster import D, DRUMS, MIDI, PARTS, ROOT, SA2, arrange, recordings
+from remaster import D, DRUMS, MIDI, PARTS, ROOT, SA2, arrange, recordings, replacements, TECHNO_FILES
 from soundfont import SA2_BANK, VOICES
 
 songs = re.findall(r'song C_DECL\((\w+)\)', (ROOT / 'sound/sa2/song_table.inc').read_text())
@@ -57,7 +57,20 @@ with tempfile.TemporaryDirectory() as tmp:
             if patch == D:
                 assert after[0].program == (0 if channel == 9 else 127)
                 notes = [(tick, on, DRUMS[key]) for tick, on, key in notes]
-            assert notes == list(events(after)), src
+            if song == 33:
+                # The first two bars and the closing downbeat play once.
+                # Match note pairs so boundary releases stay with their hits.
+                active = {}
+                expanded = []
+                for tick, on, key in notes:
+                    if on:
+                        active[key] = tick
+                    start = active[key] if on else active.pop(key)
+                    repeats = range(6) if 192 <= start < 1728 else [5 if start >= 1728 else 0]
+                    expanded.extend((tick + i * 1536, on, key) for i in repeats)
+                assert not active and sorted(expanded) == sorted(events(after)), src
+            else:
+                assert notes == list(events(after)), src
         assert len(channels) == len(patches), src
 print(f'{len(PARTS)} sequences preserve note timing and independent channels')
 
@@ -75,3 +88,35 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in (loop, boss, sky):
         path.touch()
     assert recordings(directory) == {3: loop, 32: boss, 34: sky}
+
+    (directory / 'Extra_Music').mkdir()
+    (directory / 'extra_midi').mkdir()
+    mp3 = directory / 'Extra_Music/Sonic Advance 2 - Techno Base [Silent Dreams Remix].mp3'
+    mp3.touch()
+    assert replacements(directory) == {23: mp3}
+    for song, name in TECHNO_FILES.items():
+        path = directory / 'extra_midi' / name
+        path.touch()
+        assert replacements(directory)[song] == path
+        src = ROOT / 'extra_midi' / name
+        if not src.is_file():
+            continue
+        dest = directory / 'remastered.mid'
+        arrange(song, src, dest)
+        original, mixed = mido.MidiFile(src), mido.MidiFile(dest)
+        assert original.length == mixed.length
+        channels = set()
+        for before, after in zip(original.tracks, mixed.tracks, strict=True):
+            notes = list(events(before))
+            if not notes:
+                continue
+            channel, = {msg.channel for msg in after if not msg.is_meta}
+            assert channel not in channels
+            channels.add(channel)
+            if before.name == 'Amen Break':
+                assert channel == 11 and {p for _, p in programs(after)} == {127}
+                notes = [(t, on, 37 if key == 28 else key) for t, on, key in notes]
+            assert notes == list(events(after))
+            assert [x.pitch for x in before if x.type == 'pitchwheel'] == [
+                x.pitch for x in after if x.type == 'pitchwheel']
+        print(name, len(channels), 'independent parts')

@@ -263,15 +263,22 @@ touch src/main.c
 make cd
 ```
 
-`tools/remaster.py` checks the repository's `Extra_Music/` directory
-before rendering each cue. The eight optional recordings replace these
-disc tracks. The source MP3s stay local, like the supplied MIDI files.
+`tools/remaster.py` gives `extra_midi/Techno_Base_Act_1.mid` and
+`extra_midi/Techno_Base_Act_2.mid` first priority on tracks 16 and 25.
+Both arrangements keep their 155 BPM tempo and pitch bends. The mix
+centers the 303 and 808/909 kit and spreads the organs and synths.
+Act 2's break uses the auxiliary kit on a separate channel so its
+program changes leave the main drums intact. If either file is absent,
+that act falls back independently to the recording below or the decomp.
+
+The optional recordings in `Extra_Music/` map to these disc tracks.
+The source MP3s and MIDI files stay local.
 
 | Track | Recording | Game cue |
 |---|---|---|
 | 05 | Character Select [Loopable] | Character selection |
 | 08 | SA Player Data | Options, including Player Data |
-| 16 | Techno Base | Act 1 |
+| 16 | Techno Base | Act 1 fallback |
 | 17 | Egg Utopia | Act 1 |
 | 18 | Boss Theme | Regular boss |
 | 31 | Sky Canyon [Boss] | Knuckles fight |
@@ -280,11 +287,17 @@ disc tracks. The source MP3s stay local, like the supplied MIDI files.
 
 The plain Character Select recording is the fallback for the loopable
 take. Each missing recording falls back to the previous MIDI source
-(19 local arrangements and 52 decomp sequences in total). Act 2 and
-accelerated boss cues retain their own sequences. The build trims outer
+(19 local arrangements and 52 decomp sequences in total).
+
+Boss Pinch (track 32) plays its two-bar intro once and repeats the
+marked 16-bar phrase six times before the final hit. Rendering the whole
+sequence in one pass preserves effect tails across the five joins. The
+CD player restarts the full track after about 2 minutes 38 seconds.
+
+The build trims outer
 silence from recordings, adds release time to synthesized cues, targets
 −16 LUFS and aligns stereo 44.1 kHz PCM to CD sectors. `tests/cdda.py`
-also matches a stereo excerpt of each replacement against its source.
+also checks the Boss Pinch joins and matches each active MP3 to its master.
 
 `tools/soundfont.py` builds `build/sa2.sf2` offline using layered presets
 and fixed-pitch slices from the game’s AIFF files. The bank is specific to
@@ -295,8 +308,8 @@ brass and distortion guitar. The boss, Techno Base and Egg Utopia mixes
 have separate EQ and stereo settings. Programs 108–114 hold the pitched character
 selection and XX samples. Programs 123, 125 and 126 carry sample triggers.
 Bank 120 holds the sampled voices for 1-Up, Final Ending, Boss Pinch and
-both Techno Base acts. The ending uses filtered noise for the opening swells.
-Techno Base keeps the sequence's switches between voices 99–101. Its fast
+both fallback Techno Base sequences. The ending uses filtered noise for the
+opening swells. The fallback keeps the sequence's switches between voices 99–101. Its fast
 slices and the Boss Pinch break use short releases to keep hits distinct.
 The converter translates MP2K bend ranges to MIDI RPN 0. For the decomp
 sequences it maps kit 127 to GM percussion and softens the synth's velocity
