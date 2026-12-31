@@ -88,6 +88,7 @@ void PcfxSceneEnter(unsigned scene)
     loaded_character = -1; // Spilled sprites use the player's VDC0 room.
     scene_active = 0;
     scene_loaded = -1;
+    if (scene >= SCENE_SPECIAL) audio_load_bank(SFX_STAGE);
     unsigned bytes = scenes[scene].bytes;
     if (bytes > 0x54000 || !load_bank(BINARY_LBA_SCENES_BIN + scenes[scene].sector, level_start, level_start + bytes)
         || !install_objects(level_start, scenes[scene].sprites, 1)) {

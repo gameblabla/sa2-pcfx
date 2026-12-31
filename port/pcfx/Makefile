@@ -37,7 +37,9 @@ build/audio_map.h: tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2
     ../../sound/sa2/song_table.inc ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) | build
 	python3 tools/audio.py
 build/sfx.h build/sfx.bin &: tools/sfx.py ../../sa2_songs.mk ../../sound/sa2/song_table.inc \
-    ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) $(wildcard ../../sound/shared/direct_sound_samples/sfx/*.aif) | build
+    ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) ../../sound/sa2/songs/se_291.s \
+    $(wildcard ../../sound/shared/direct_sound_samples/sfx/*.aif ../../sound/shared/direct_sound_samples/voices/cheese/*.aif \
+    ../../sound/sa2/direct_sound_samples/voices/announcer/*.aif) | build
 	python3 tools/sfx.py
 build/main.o: build/sfx.h src/kram_map.h
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h build/audio_map.h src/audio.h
@@ -93,8 +95,9 @@ check: build/sfx.h build/sfx.bin build/title.bin build/charsel.bin build/actors.
 
 .PHONY: boot-check
 boot-check: cd
-	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3310 --commands tests/story.txt --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
+	$(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames 3310 --commands tests/story.txt --wav build/boot.wav --screenshot build/test.png --dump ram build/test.ram build/sa2fx.cue
 	python3 tests/boot.py
+	python3 tests/announcer.py build/boot.wav
 
 .PHONY: pad-check
 pad-check: cd build/pad.txt
@@ -143,7 +146,7 @@ build/%.txt: tests/story.txt tests/%.txt | build
 
 .PHONY: title-check
 title-check: cd
-	@for pair in press:1810 mode:1910 single:1970; do \
+	@for pair in press:1900 mode:2000 single:2060; do \
 	    $(PCFX_TOOLKIT_ROOT)/toolchain/bin/pcfx-headless --bios-dir "$(PCFX_BIOS_DIR)" --pcfx --auto-run --frames $${pair#*:} --commands tests/story.txt --screenshot build/$${pair%:*}.png build/sa2fx.cue || exit 1; \
 	done
 	python3 tests/title.py

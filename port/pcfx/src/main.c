@@ -152,6 +152,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end);
 #include "occlusion.h"
 #include "effects.h"
 #include "objects.h"
+#include "audio.h"
 
 
 void PcfxSpecialStageExit(void);
@@ -273,6 +274,7 @@ COLD int PcfxPrepareStage(unsigned level)
     }
     if (resident_act != (int)index) {
         resident_act = -1;
+        audio_load_bank(level / 4 == 2 ? SFX_PLANT : SFX_STAGE);
         if (!load_objects(index)) { errors |= 0x400; return 0; }
     }
     if (!ensure_act(level)) {
@@ -313,8 +315,6 @@ COLD int PcfxPrepareStage(unsigned level)
     king_enable_microprogram();
     return 1;
 }
-
-#include "audio.h"
 
 static int load_bank(unsigned lba, u8 *start, u8 *end)
 {
@@ -503,6 +503,7 @@ int main(void)
     display();
     audio_init();
 #ifdef PCFX_TEST_SFX
+    audio_load_bank(SFX_STAGE);
     for (;;) {
         game_screen_wait_frame();
         audio_pump();
@@ -513,6 +514,7 @@ int main(void)
         case 220: PcfxAudioTrigger(109); break;
         case 280: PcfxAudioStop(109); break;
         case 320: PcfxAudioTrigger(110); break;
+        case 400: case 460: case 520: case 580: PcfxAudioTrigger(208 + (fields - 400) / 60); break;
         }
     }
 #endif

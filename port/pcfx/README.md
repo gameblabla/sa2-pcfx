@@ -206,18 +206,25 @@ extended OAM. Rotation and scaling still need native variants.
 
 The PC-FX build links all 507 song identities and player assignments.
 The music driver routes 47 of those IDs to CD-DA tracks 03 through 49.
-The 24 mapped effects follow the original m4a start and stop calls.
-`tools/sfx.py` reads the MIDI events, group and gain rules in
-`sa2_songs.mk`, and the corresponding voicegroup entries. Five Direct Sound
-AIFF samples serve seven IDs. The build resamples them to 15,734 Hz and
-encodes low-nibble-first HuC6230 ADPCM into a 64 KiB bank on KRAM page 0
-at word 0x12000. Rings and player samples have independent decoders.
-The remaining 17 effects use four SoundBox pulse duties and two noise
-channels. Their pitch, gain and envelope writes are computed offline at
-60 Hz. Noise pitch is approximate and the sequencer omits modulation
-and release tails. Effects sharing a channel interrupt one another.
-Unmapped IDs retain the game’s player bookkeeping and immediate completion
-behavior.
+All 187 non-dummy effects and voice IDs from 102 through 333 follow
+the original m4a start and stop calls. The PC-FX driver checks active
+channels for continuous effects such as grinding. The game still sees
+immediate completion in the portable player bookkeeping.
+
+`tools/sfx.py` reads the supplied sequences, voicegroups and AIFF files.
+It builds three sector-aligned HuC6230 ADPCM banks for KING page 0 at
+word 0x12000. The menu bank includes the title and character names.
+Stage banks include the spoken countdown. Bank changes use the free act
+window during screen loads. Playback needs no CD seeks or conversion.
+Menus and regular stages run at 15,734 Hz. Music Plant uses 7,867 Hz
+and shorter fades on its instruments to fit all 30 extra effects within
+112 KiB. Both decoders share a clock. Rings and player samples use
+separate decoders.
+
+Four SoundBox pulse duties and two noise channels play the other tracks.
+Pitch, gain and envelope writes are computed offline at 60 Hz. Noise
+pitch and envelopes are approximate. The sequencer omits modulation and
+release tails. Effects sharing a channel interrupt one another.
 
 Run `make disc-check` here to build the disc, then `python3 tests/cdda.py`
 to compare each linked track with its WAV in `music/`. Rendering requires
@@ -227,14 +234,18 @@ FluidSynth, FFmpeg, Python mido, NumPy, SciPy, soundfile and GeneralUser GS
 `python3 tools/audio.py` for music or `python3 tools/sfx.py` for effects
 after creating the build directory.
 
-`make check` decodes the ADPCM bank and checks it against the source AIFFs.
+`make check` decodes the three ADPCM banks and checks the source AIFFs.
+`make boot-check PCFX_BIOS_DIR=~/.mednafen/pcfx.rom` checks the mixed
+audio from title through character selection and the Leaf Forest countdown.
+The input replay is timed for the real BIOS. Cold boot the rebuilt CUE
+because older save states contain the previous program and KRAM contents.
 To check pulse, noise and overlapping samples through the emulator, run
 the following from `port/pcfx`. The last two commands restore the game build.
 
 ```sh
 touch src/main.c
 make cd EXTRA_CFLAGS=-DPCFX_TEST_SFX
-pcfx-headless --bios-dir ~/.mednafen/pcfx.rom --pcfx --auto-run --frames 2000 --wav build/sfx.wav build/sa2fx.cue
+pcfx-headless --bios-dir ~/.mednafen/pcfx.rom --pcfx --auto-run --frames 2100 --wav build/sfx.wav build/sa2fx.cue
 python3 tests/sfx_capture.py
 touch src/main.c
 make cd

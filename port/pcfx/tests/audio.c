@@ -2,7 +2,8 @@
 #include "global.h"
 #include "lib/m4a/m4a.h"
 
-static unsigned started, stopped;
+static unsigned started, stopped, playing;
+int PcfxAudioPlaying(unsigned song) { return playing == song; }
 void PcfxAudioTrigger(unsigned song) { started = song; }
 void PcfxAudioStop(unsigned song) { stopped = song; }
 
@@ -20,6 +21,16 @@ int main(void)
         assert(stopped == i);
         assert(gMPlayTable[player].info->status & MUSICPLAYER_STATUS_PAUSE);
     }
+    playing = 114;
+    started = 0;
+    m4aSongNumStartOrContinue(114);
+    m4aSongNumStartOrChange(114);
+    assert(!started);
+    m4aSongNumStart(114);
+    assert(started == 114);
+    playing = started = 0;
+    m4aSongNumStartOrContinue(114);
+    assert(started == 114);
     m4aMPlayAllStop();
     assert(!stopped);
     m4aSoundInit();

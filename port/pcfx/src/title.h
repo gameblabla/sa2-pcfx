@@ -373,6 +373,7 @@ static int title_menu(Controls *state, int entry)
     start_game = 0;
     king_disable_microprogram();
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
+    audio_load_bank(SFX_MENU);
     if (!load_title_sprites(!entry)) return 0;
 
     // Allow Tetsu to mix the VDC credits and flare over the KING scene.

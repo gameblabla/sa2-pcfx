@@ -26,22 +26,45 @@ def rows(name):
 
 bank = Path('build/sfx.bin').read_bytes()
 header = Path('build/sfx.h').read_text()
-assert len(bank) % 2048 == 0 and len(bank) <= 0x1C000
-samples = {102: 'ring', 109: 'spin_attack', 117: 'ring', 118: 'rings_lost',
-           135: 'sa1_goal', 141: 'score_count_complete', 147: 'spin_attack'}
-for song, start, words, ch, volume in rows('pcm_table'):
-    assert start % 256 == 0 and (start + words) * 2 <= len(bank)
-    assert ch in (0, 1) and 27 < volume <= 63
-    name = samples.pop(song)
-    pcm, rate = sf.read(f'../../sound/shared/direct_sound_samples/sfx/{name}.aif')
-    original = resample_poly(pcm, RATE, rate)
-    actual = np.fromiter(decode(bank[start * 2:(start + words) * 2]), float)
-    assert 64 <= len(actual) - len(original) <= 67 and abs(actual[-1]) <= 16
-    error = actual[:len(original)] / 16384 - original
-    snr = 20 * np.log10(np.linalg.norm(original) / np.linalg.norm(error))
-    print(name, round(snr, 1), 'dB')
-    assert snr > 12
-assert not samples
+pcm_rows = rows('pcm_table')
+banks = rows('sfx_banks')
+assert len(banks) == 3
+names = {102: 'ring', 109: 'spin_attack', 117: 'ring', 118: 'rings_lost',
+         135: 'sa1_goal', 141: 'score_count_complete', 147: 'spin_attack'}
+voices = dict(zip([201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212],
+                  ['sonic_advance_2', 'sonic', 'tails', 'knuckles', 'amy', 'cream',
+                   'countdown_3', 'countdown_2', 'countdown_1', 'countdown_go', 'congratulations']))
+offset = 0
+for index, (sector, sectors, first, end, code) in enumerate(banks):
+    assert sector == offset and sectors * 2048 <= 0x1C000
+    offset += sectors
+    data = bank[sector * 2048:offset * 2048]
+    songs = {row[0] for row in pcm_rows[first:end]}
+    if index == 0:
+        assert set(range(201, 207)) <= songs
+    else:
+        assert {102, 109, 117, 118, 128, 129, 141, 147, 208, 209, 210, 211, 229, 274} <= songs
+    if index == 2:
+        assert set(range(300, 330)) <= songs
+    assert code == (2 if index == 2 else 1)
+    for song, start, words, ch, volume in pcm_rows[first:end]:
+        assert start % 256 == 0 and (start + words) * 2 <= len(data)
+        assert ch in (0, 1) and 27 < volume <= 63
+        actual = np.fromiter(decode(data[start * 2:(start + words) * 2]), float)
+        assert abs(actual[-1]) <= 16 and actual.std() > 100, song
+        if song in names:
+            path = f'../../sound/shared/direct_sound_samples/sfx/{names[song]}.aif'
+        elif song in voices:
+            path = f'../../sound/sa2/direct_sound_samples/voices/announcer/{voices[song]}.aif'
+        else:
+            continue
+        pcm, rate = sf.read(path)
+        original = resample_poly(pcm, RATE // code, rate)
+        assert 64 <= len(actual) - len(original) <= 67
+        error = actual[:len(original)] / 16384 - original
+        snr = 20 * np.log10(np.linalg.norm(original) / np.linalg.norm(error))
+        assert snr > (10 if code == 2 else 12), (song, snr)
+assert offset * 2048 == len(bank)
 
 writes = rows('psg_writes')
 channels = {}
@@ -55,3 +78,4 @@ for song, first, count, ch in rows('psg_table'):
     if song == 116:
         assert len({freq for _, freq, _ in track}) > 15
 assert channels[138] == {2, 4} and channels[116] == {2}
+assert len(set(channels) | {row[0] for row in pcm_rows}) == 187

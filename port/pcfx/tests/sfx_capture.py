@@ -42,3 +42,8 @@ for frame in (20, 320):
     assert audio[start:start + 15 * field].std() > 0.005
     assert audio[start - 10 * field:start - 3 * field].std() < 0.002
 print('Captured pulse, noise, repeated rings and uninterrupted spin attack')
+for frame, digit in zip((400, 460, 520, 580), ('3', '2', '1', 'go')):
+    data, hz = sf.read(f'../../sound/sa2/direct_sound_samples/voices/announcer/countdown_{digit}.aif')
+    score = match(frame, resample_poly(data, rate, hz))
+    print(digit, round(score, 3))
+    assert score > 0.6

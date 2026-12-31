@@ -1,4 +1,5 @@
 """Compile SA2 Direct Sound one-shots and PSG tracks for the HuC6230."""
+from fractions import Fraction
 from math import log10
 from pathlib import Path
 import re
@@ -11,10 +12,6 @@ from scipy.signal import resample_poly
 ROOT = Path('../..')
 SOUND = ROOT / 'sound/sa2'
 RATE = 15734
-# Player, world and menu effects. Read group, program and gain from the game.
-IDS = (102, 104, 106, 107, 108, 109, 110, 115, 116, 117, 118, 119,
-       135, 138, 139, 140, 141, 142, 144, 147, 152, 153, 154, 155)
-
 # HuC6230 / PC-FX ADPCM step table (identical to pcfxemu soundbox.c).
 STEP_TABLE = [
     16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
@@ -47,12 +44,28 @@ def encode_king_adpcm(pcm):
     return data
 
 
-def sample(path):
-    pcm, rate = sf.read(path)
-    assert pcm.ndim == 1
-    pcm = resample_poly(pcm, RATE, rate)
+def sample(path, notes, rate, limit=None):
+    """Render the supplied instrument at each MIDI pitch before encoding."""
+    source, hz = sf.read(path)
+    assert source.ndim == 1
+    pcm = np.zeros(0)
+    for start, key, velocity in notes:
+        # M4A melodic Direct Sound plays the stored frequency at C4.
+        ratio = Fraction(rate / hz * 2 ** ((60 - key) / 12)).limit_denominator(2048)
+        note = resample_poly(source, ratio.numerator, ratio.denominator)
+        offset = round(start * rate)
+        end = offset + len(note)
+        if end > len(pcm):
+            pcm = np.pad(pcm, (0, end - len(pcm)))
+        pcm[offset:end] += note * velocity / notes[0][2]
+    if len(notes) > 1:
+        pcm /= max(1, abs(pcm).max())
+    fade = 64
+    if limit and len(pcm) > round(limit * rate):
+        pcm = pcm[:round(limit * rate)]
+        fade = rate // 8
     # KING holds the last level after a one-shot. Settle the predictor near zero.
-    pcm[-64:] *= np.linspace(1, 0, 64)
+    pcm[-fade:] *= np.linspace(1, 0, fade)
     pcm = np.pad(pcm, (0, 64 + (-len(pcm)) % 4))
     return encode_king_adpcm(np.rint(pcm.clip(-1, 1) * 32767))
 
@@ -65,7 +78,7 @@ def psg_events(events, voice, gain):
     duty = int(params[-5])
     channel = 4 + duty if noise else duty
     attack, decay, sustain, _ = map(int, params[-4:])
-    assert not attack and (decay or sustain == 15)
+    key = None
     velocity = bend = 0
     volume, span = 127, 2
     previous = None
@@ -93,7 +106,13 @@ def psg_events(events, voice, gain):
             else:
                 hz = 440 * 2 ** ((note - 69) / 12)
                 freq = max(1, min(4095, round(3579545 / (32 * hz))))
-            env = max(sustain, 15 - (frame - start) * 64 // (60 * decay)) if decay else 15
+            age = (frame - start + 1) * 64 / 60
+            if age < attack * 15:
+                env = age / attack
+            elif decay:
+                env = max(sustain, 15 - int((age - attack * 15) / decay))
+            else:
+                env = sustain
             amp = gain * velocity * volume * env / (127 ** 3 * 15)
             if amp:
                 level = max(0, round(26 + 20 * log10(amp) / 1.5))
@@ -103,54 +122,104 @@ def psg_events(events, voice, gain):
     return channel, changes
 
 
+def song_tracks(name):
+    if name == 'se_291':
+        # The flying handle is an assembly sequence, with no MIDI counterpart.
+        asm = (SOUND / 'songs/se_291.s').read_text()
+        assert 'Ds3' in asm and asm.count('N05') == 32
+        events = {}
+        for i in range(32):
+            for tick, kind in [(0, 'note_on'), (5, 'note_off')]:
+                frame = round((6 * i + tick) * 60 * 60 / (96 * 24))
+                events[frame] = [mido.Message(kind, note=51, velocity=127)]
+        yield 91, events, []
+        return
+    tracks, notes = {}, {}
+    elapsed = 0
+    for msg in mido.MidiFile(SOUND / f'songs/midi/{name}.mid'):
+        elapsed += msg.time
+        if not msg.is_meta:
+            tracks.setdefault(msg.channel, {}).setdefault(round(elapsed * 60), []).append(msg)
+            if msg.type == 'note_on' and msg.velocity:
+                notes.setdefault(msg.channel, []).append((elapsed, msg.note, msg.velocity))
+    for ch, events in tracks.items():
+        program, = [m.program for row in events.values() for m in row if m.type == 'program_change']
+        yield program, events, notes[ch]
+
+
+def group_voices(group):
+    # Group 3 indexes past its last entry into the adjoining group 4.
+    return [line.split('@')[0].replace(',', ' ').split()
+            for g in ([3, 4] if group == 3 else [group])
+            for line in (SOUND / f'voicegroups/voicegroup{g:03}.inc').read_text().splitlines()
+            if line.strip().startswith('voice_')]
+
+
 def build():
     songs = re.findall(r'song C_DECL\((\w+)\)', (SOUND / 'song_table.inc').read_text())
     rules = (ROOT / 'sa2_songs.mk').read_text()
-    paths = dict(re.findall(r'(DirectSoundWaveData_\d+):.*\s*\.incbin "([^"]+)"',
+    paths = dict(re.findall(r'(DirectSoundWaveData_\w+):.*\s*\.incbin "([^"]+)"',
                             (SOUND / 'direct_sound_data.inc').read_text()))
-    bank, samples, pcm, psg, writes = bytearray(), {}, [], [], []
-    for song in IDS:
+    psg, writes, instruments = [], [], {}
+    for song in range(102, 334):
         name = songs[song]
+        if 'dummy' in name:
+            continue
         group, gain = map(int, re.search(r'/' + name + r'\.s:.*\n.*-G(\d+).* -V(\d+)', rules).groups())
-        voices = [line.split('@')[0].replace(',', ' ').split()
-                  for line in (SOUND / f'voicegroups/voicegroup{group:03}.inc').read_text().splitlines()
-                  if line.strip().startswith('voice_')]
-        tracks = {}
-        elapsed = 0
-        for msg in mido.MidiFile(SOUND / f'songs/midi/{name}.mid'):
-            elapsed += msg.time
-            if not msg.is_meta:
-                tracks.setdefault(msg.channel, {}).setdefault(round(elapsed * 60), []).append(msg)
-        for events in tracks.values():
-            messages = [m for row in events.values() for m in row]
-            program, = [m.program for m in messages if m.type == 'program_change']
+        voices = group_voices(group)
+        for program, events, notes in song_tracks(name):
             voice = voices[program]
-            if voice[0] == 'voice_directsound':
-                note, = [m.note for m in messages if m.type == 'note_on' and m.velocity]
-                assert note == int(voice[1]) and not any(m.type == 'pitchwheel' for m in messages)
-                wave = voice[3]
-                if wave not in samples:
-                    data = sample((ROOT / paths[wave]).with_suffix('.aif'))
-                    samples[wave] = len(bank) // 2, len(data) // 2
-                    bank.extend(data)
-                    bank.extend(bytes(-len(bank) % 512))
-                start, words = samples[wave]
-                volume = round(53 + 20 * log10(gain / 127) / 1.5)
-                pcm.append(f'    {{ {song}, {start}, {words}, {int(program in (2, 3))}, {volume} }}, /* {name} */')
+            if voice[0].startswith('voice_directsound'):
+                path = (ROOT / paths[voice[3]]).with_suffix('.aif')
+                instruments[song] = path, notes, gain
             else:
                 channel, changes = psg_events(events, voice, gain)
                 psg.append(f'    {{ {song}, {len(writes)}, {len(changes)}, {channel} }}, /* {name} */')
                 writes.extend(f'    {{ {frame}, {freq}, {level} }},' for frame, freq, level in changes)
-    bank.extend(bytes(-len(bank) % 2048))
-    assert len(bank) <= 0xE000 * 2
-    Path('build/sfx.bin').write_bytes(bank)
-    lines = [f'#define SFX_BANK_BYTES {len(bank)}u',
+
+    archive, banks, pcm = bytearray(), [], []
+    for index, label in enumerate(('MENU', 'STAGE', 'PLANT')):
+        bank, samples = bytearray(), {}
+        # The two decoders share a clock. Music Plant has 30 additional pitches.
+        rate = RATE // 2 if label == 'PLANT' else RATE
+        first = len(pcm)
+        for song, (path, notes, gain) in instruments.items():
+            if label == 'MENU':
+                if song != 212 and not 201 <= song <= 206:
+                    continue
+            elif 201 <= song <= 206 or (song >= 300 and label != 'PLANT'):
+                continue
+            if label == 'PLANT' and song in (135, 212):
+                continue
+            key = path, tuple(notes)
+            if key not in samples:
+                limit = None
+                if song >= 300:
+                    limit = 1.55 if song in (320, 322, 323) else 0.38
+                    if song in (300, 301, 302, 303, 319, 321, 324, 325):
+                        limit = 0.64
+                data = sample(path, notes, rate, limit)
+                samples[key] = len(bank) // 2, len(data) // 2
+                bank.extend(data)
+                bank.extend(bytes(-len(bank) % 512))
+            start, words = samples[key]
+            volume = round(57 + 20 * log10(gain / 127) / 1.5)
+            channel = int(song in (102, 117, 118, 274) or song >= 300)
+            pcm.append(f'    {{ {song}, {start}, {words}, {channel}, {volume} }}, /* {songs[song]} */')
+        bank.extend(bytes(-len(bank) % 2048))
+        print(label, len(samples), len(bank), 'bytes', len(writes), 'PSG writes')
+        assert len(bank) <= 0xE000 * 2
+        banks.append(f'    {{ {len(archive)//2048}, {len(bank)//2048}, {first}, {len(pcm)}, {1 if rate == RATE else 2} }},')
+        archive.extend(bank)
+    Path('build/sfx.bin').write_bytes(archive)
+    lines = ['enum { SFX_MENU, SFX_STAGE, SFX_PLANT };',
+             'static const struct { u8 sector, sectors, first, end, rate; } sfx_banks[] = {',
+             *banks, '};',
              'static const struct { u16 song, start, words; u8 channel, volume; } pcm_table[] = {',
              *pcm, '};', 'static const struct { u16 song, first, count; u8 channel; } psg_table[] = {',
              *psg, '};', 'static const struct { u16 frame, freq; u8 volume; } psg_writes[] = {',
              *writes, '};']
     Path('build/sfx.h').write_text('\n'.join(lines) + '\n')
-    print(f'{len(samples)} samples, {len(bank)} bytes, {len(psg)} PSG tracks')
 
 
 if __name__ == '__main__':
