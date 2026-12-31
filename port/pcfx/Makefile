@@ -42,7 +42,7 @@ SA2_SF2 ?= /usr/share/soundfonts/General_User.sf2
 export SA2_SF2
 AUDIO_SOURCES := $(wildcard ../../music/*.mid ../../sound/sa2/songs/midi/*.mid ../../sound/sa2/voicegroups/*.inc \
     ../../sound/sa2/direct_sound_samples/*.aif ../../sound/sa2/direct_sound_samples/*/*.aif ../../sound/shared/direct_sound_samples/*.aif)
-build/audio_map.h: tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
+build/audio_map.h: ../../sound/shared/direct_sound_samples/sfx/ring.aif tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
     ../../sound/sa2/song_table.inc ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) | build
 	python3 tools/audio.py
 build/sfx.h build/sfx.bin &: tools/sfx.py ../../sa2_songs.mk ../../sound/sa2/song_table.inc \

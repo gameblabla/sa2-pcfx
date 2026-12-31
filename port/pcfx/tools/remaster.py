@@ -60,16 +60,16 @@ PARTS = {
     54: [D, 38, 61, 10, 80, 81],
     405: [38, D, D, 2, 12, 61, 62, 80],
     406: [38, D, D, 115, 1, 12, 61, 62, 80],
-    2: [D, 61, 81, 18, 62, 39, 80],
+    2: [D, 81, 61, 4, 18, 39, 17],
     3: [D, 38, 108],
-    4: [11, 38, 80, 4, 80, 26, 5, D],
+    4: [11, 38, 61, 4, 62, 33, 5, D],
     5: [D, 11, 38, 4, 81, 5, 26, 18, 80, 26],
     6: [D, 11, 38, 4, 80, 5, 26, 18, 61, 62],
-    7: [39, D, 18, 80, 4, 81],
-    9: [38, D, D, 4, 5, 11, 98, 80, 80, 18],
+    7: [39, D, 48, 80, 4, 10],
+    9: [38, D, D, 4, 5, 11, 98, 61, 62, 18],
     23: [D, 126, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 62, 89],
     24: [123, D, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 55, 89, 62, D],
-    26: [D, 61, 34, 48, 30, 62, 81, 38, 80, 55, 18],
+    26: [D, 61, 34, 46, 30, 62, 81, 38, 80, 55, 18],
     27: [D, 80, 38, 112, 113, 81, 114],
     33: [126, 80, 39, 50, 55, D, 30, 62, 48],
     34: [123, D, 34, 61, 62, 18, 80, 81, 48, 29, 11, 50, 87],
@@ -80,7 +80,7 @@ PARTS = {
     42: [4, D, 33, 80, 48, 0, 11, 73],
     43: [33, D, D, 80, 11, 61, 26, 98, 48, 48, 4, 5, 18],
     44: [34, D, D, 80, 81, 61, 11, 48, 26, 50, 18, 29, 80, 80, 62, 4],
-    46: [D, 18, 38, 61, 71, 81],
+    46: [D, 22, 38, 16, 17, 18],
     48: [38, D, D, 48, 80, 81, 4, 5],
     49: [38, D, D, 48, 61, 80, 81, 4, 5, 50, 62, 18],
     51: [D, 39, 80, 81, 11, 55, 18],
@@ -91,18 +91,40 @@ PARTS = {
 }
 
 
+# MP2K kit 127 is shared by the music voicegroups. Two sets of kick/snare
+# samples, three noise envelopes, ascending toms and pitched crashes.
+DRUMS = {
+    36: 36, 37: 38, 38: 42, 39: 44, 40: 46,
+    41: 41, 42: 43, 43: 45, 44: 47, 45: 50,
+    46: 40, 47: 39, 48: 51, 49: 49, 50: 37,
+    51: 35, 52: 40, 53: 57, 54: 49, 55: 55,
+    **soundfont.EXTRA_KEYS,
+}
+
+
 def arrange(song, src, dest):
     midi = mido.MidiFile(src, clip=True)
     parts = iter(PARTS.get(song, []))
     channels = iter(i for i in range(16) if i != 9)
+    kit_available = True
     out = mido.MidiFile(type=1, ticks_per_beat=midi.ticks_per_beat)
     for track in midi.tracks:
         dst = out.add_track()
         native = song in PARTS and any(x.type == 'note_on' and x.velocity for x in track)
         if native:
             patch = next(parts)
-            channel = 9 if patch == D else next(channels)
-            dst.append(mido.Message('program_change', channel=channel, program=0 if patch == D else patch))
+            # Keep each part's controllers independent. The melodic-bank kit
+            # also carries non-GM triggers above the regular drum range.
+            program = patch
+            if patch == D and kit_available and not any(
+                    x.type == 'note_on' and x.note in soundfont.EXTRA_KEYS for x in track):
+                channel, program = 9, 0
+                kit_available = False
+            else:
+                channel = next(channels)
+                if patch == D:
+                    program = 127
+            dst.append(mido.Message('program_change', channel=channel, program=program))
         delay = 0
         for x in track:
             if x.type == 'end_of_track':
@@ -127,6 +149,14 @@ def arrange(song, src, dest):
                     if song != 3 or patch != 108:
                         continue
                     x.program = {70: 108, 71: 109, 72: 110, 73: 111}[x.program]
+                if patch == D and x.type in ('note_on', 'note_off'):
+                    x.note = DRUMS[x.note]
+                # MP2K scales amplitude linearly. Compensate for the synth's
+                # steeper response without flattening accents or fades.
+                if x.type == 'note_on' and x.velocity:
+                    x.velocity = round(127 * (x.velocity / 127) ** .75)
+                if x.type == 'control_change' and x.control == 7:
+                    x.value = round(127 * (x.value / 127) ** .75)
                 x.channel = channel
             dst.append(x.copy(time=delay))
             delay = 0

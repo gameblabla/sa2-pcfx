@@ -271,7 +271,13 @@ release, targets −16 LUFS and aligns the stereo 44.1 kHz PCM to CD sectors.
 and fixed-pitch slices from the game’s AIFF files. The bank is specific to
 these MIDI assignments. Programs 108–114 hold the pitched character
 selection and XX samples. Programs 123, 125 and 126 carry sample triggers.
-The converter translates MP2K bend ranges to MIDI RPN 0.
+The converter translates MP2K bend ranges to MIDI RPN 0. For the decomp
+sequences it maps kit 127 to GM percussion and softens the synth's velocity
+and volume curves. Each part has a separate channel for its own mix and
+bend controls. Bank 0 program 127 duplicates the Standard kit with eight
+additional game samples or pitched variants for non-GM triggers. Run
+`python3 tests/music.py` to check note timing, kit routing and channel
+allocation before rendering.
 
 PC-FX save code uses two BIOS-managed files in /SRAM/SA2 with the
 game's original version and checksum. It never formats storage. Host

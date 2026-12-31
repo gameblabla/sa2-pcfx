@@ -31,6 +31,13 @@ def chunk(tag, data):
     return pack('<4sI', tag, len(data)) + data + bytes(len(data) % 2)
 
 
+# Source trigger -> (wave, playback key). Reserve the top octave of
+# the auxiliary kit for pitched percussion, effects and the ring sound.
+EXTRA_WAVES = {**{56 + i: (46, 45 + 5 * i) for i in range(5)},
+               62: (124, 60), 63: (125, 70), 85: (50, 60)}
+EXTRA_KEYS = {key: 116 + i for i, key in enumerate(EXTRA_WAVES)}
+
+
 def add_slices(lists, tables):
     """Voicegroup 014 uses note numbers as sample addresses, even across groups."""
     root = Path('../../sound/sa2')
@@ -90,6 +97,20 @@ def add_slices(lists, tables):
             gens.extend(pack('<HHHhHH', 43, key * 257, 38, -3600, 53, len(samples) // 46))
             samples.extend(pack('<20sIIIIIBbHH', wave.encode(), start, end, start + 8,
                                 end - 8, rate, key, 0, 0, 1))
+    instruments[127] = len(inst) // 22
+    inst.extend(pack('<20sH', b'SA2 percussion', len(bags) // 4))
+    for trigger, (wave, pitch) in EXTRA_WAVES.items():
+        key = EXTRA_KEYS[trigger]
+        path = (Path('../..') / paths[f'DirectSoundWaveData_{wave}']).with_suffix('.aif')
+        data, rate = sf.read(path, dtype='int16')
+        start = len(pcm) // 2
+        pcm.extend(data.astype('<i2').tobytes())
+        end = len(pcm) // 2
+        pcm.extend(bytes(92))
+        bags.extend(pack('<HH', len(gens) // 4, mod))
+        gens.extend(pack('<HHHhHH', 43, key * 257, 38, -3600, 53, len(samples) // 46))
+        samples.extend(pack('<20sIIIIIBbHH', path.stem.encode(), start, end, start + 8,
+                            end - 8, round(rate * 2 ** ((pitch - 60) / 12)), key, 0, 0, 1))
     lists[b'sdta'] = chunk(b'smpl', pcm)
     tables[b'inst'] = inst + pack('<20sH', b'EOI', len(bags) // 4)
     tables[b'ibag'] = bags + pack('<HH', len(gens) // 4, mod)
@@ -121,7 +142,10 @@ def build(source, dest):
         ph.extend(pack('<20sHHHIII', name, program, bank, len(pb) // 4, lib, genre, morph))
         if name.rstrip(b'\0') == b'EOP':
             break
-        if bank == 0 and program in slices:
+        if bank == 0 and program == 127:
+            zone([(41, slices[program])], [])
+            bank, program = 128, 0  # append Standard kit zones
+        elif bank == 0 and program in slices:
             zone([(41, slices[program])], [])
             continue
         layers = [(program, 0, 0, 0)]
