@@ -8,8 +8,11 @@ cue = Path('build/sa2fx.cue').read_text()
 files = re.findall(r'FILE "([^"]+)" BINARY\s+TRACK (\d+) AUDIO', cue)
 routes = re.findall(r'\{ (\d+), (\d+), ([01]) \}, /\* (\w+) \*/', Path('build/audio_map.h').read_text())
 assert len(files) == len(routes) + 1 and len(routes) == len(set(r[0] for r in routes))
-assert set(range(13, 29)) <= {int(song) for song, _, _, _ in routes}
-assert {int(song) for song, _, loop, _ in routes if loop == "0"} == {54, 401, 402, 403, 404, 405, 406}
+songs = re.findall(r'song C_DECL\((\w+)\)', Path('../../sound/sa2/song_table.inc').read_text())
+assert {i for i, name in enumerate(songs) if name.startswith('mus_')} == {int(r[0]) for r in routes}
+assert {int(song) for song, _, loop, _ in routes if loop == "0"} == {
+    31, 50, 53, 54, 56, *range(401, 409), *range(410, 416), 504, 505, 506
+}
 total = 0
 for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
     assert int(number) == int(track), (binary, stem)

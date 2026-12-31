@@ -523,7 +523,7 @@ void eris_cdda_music_play(u8 track, int loop)
 {
     if (track < 1 || track > 99) { eris_cdda_music_stop(); return; }
     loop = loop != 0;
-    if (track == m.want && loop == m.loop && m.state != CDDA_STATE_OVER) { m.paused = 0; return; }
+    /* Start always seeks, even on a retry of the same act. MPlay handles continuation. */
     leave();
     m.want = track; m.loop = (u8)loop; m.paused = 0;
     m.state = CDDA_STATE_IDLE;

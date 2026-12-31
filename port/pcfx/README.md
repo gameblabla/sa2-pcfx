@@ -205,11 +205,14 @@ sprite palettes left after VDC0's fixed allocations. Frame selection follows
 extended OAM. Rotation and scaling still need native variants.
 
 The PC-FX build links all 507 song identities and player assignments.
-The music driver routes 54 of those IDs to CD-DA tracks 03 through 56.
-Tracks 50 through 56 play once for stage clears and time attack results.
+The music driver routes all 71 music IDs to CD-DA tracks 03 through 73.
+Stage clears, results jingles, extra lives and the character unlock cue play
+once. The stage manager sees a pending seek as active and can restore the
+act after a jingle finishes. Explicit starts seek to the beginning even
+on the same track. Start-or-continue preserves an active track.
 All 187 non-dummy effects and voice IDs from 102 through 333 follow
 the original m4a start and stop calls. The PC-FX driver checks active
-channels for continuous effects such as grinding. The game still sees
+channels for continuous effects such as grinding. Effects still report
 immediate completion in the portable player bookkeeping.
 
 `tools/sfx.py` reads the supplied sequences, voicegroups and AIFF files.
@@ -259,7 +262,7 @@ make cd
 ```
 
 `tools/remaster.py` selects 19 supplied arrangements from the repository’s
-top-level music directory and maps the remaining 28 cues by part from the
+top-level music directory and maps the remaining 52 cues by part from the
 decomp sequences. It keeps the supplied performance lengths, adds a brief
 release, targets −16 LUFS and aligns the stereo 44.1 kHz PCM to CD sectors.
 `tools/soundfont.py` builds `build/sa2.sf2` offline using layered presets

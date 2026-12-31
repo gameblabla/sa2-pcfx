@@ -21,6 +21,31 @@ int main(void)
         assert(stopped == i);
         assert(gMPlayTable[player].info->status & MUSICPLAYER_STATUS_PAUSE);
     }
+    // A retry starts the same act from zero. Polling an active song must not seek.
+    playing = 13;
+    m4aSongNumStart(13);
+    started = 0;
+    m4aSoundMain();
+    assert(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK);
+    m4aSongNumStartOrContinue(13);
+    m4aSongNumStartOrChange(13);
+    assert(!started);
+    m4aSongNumStart(13);
+    assert(started == 13);
+    playing = 29;
+    m4aSongNumStart(29);
+    m4aSoundMain();
+    assert(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK);
+    MPlayStop(&gMPlayInfo_BGM);
+    assert(stopped == 29);
+    for (unsigned id = 407; id <= 410; id += 3) {
+        playing = id;
+        m4aSongNumStart(id);
+        assert(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK);
+        playing = 0;
+        m4aSoundMain();
+        assert(gMPlayInfo_BGM.status == MUSICPLAYER_STATUS_PAUSE);
+    }
     playing = 114;
     started = 0;
     m4aSongNumStartOrContinue(114);

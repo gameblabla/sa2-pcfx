@@ -17,7 +17,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     parts = line.split()
     if parts[-2:] == ["=", "."]:
         parts = parts[:-2]
-    if parts and parts[-1] in ('_player_dir', '_overflow_tiles', '_slot_keys', '_gRefSpriteTables', '_gSpriteTables', '_gLoadedSaveGame',
+    if parts and parts[-1] in ('_pcfxBgm', '_audio_music_song', '_gMPlayInfo_BGM', '_player_dir', '_overflow_tiles', '_slot_keys', '_gRefSpriteTables', '_gSpriteTables', '_gLoadedSaveGame',
                                 '_gLastWrittenSaveGame', '_gSaveSectorDataBuffer', '_gFrameCount', '_gNumTasks', '_gTilemapsRef', '_gTilemaps', '_gCollisionTable', '_gRefCollision', '_gCurrentLevel', '_screen_bank', '_ring_count', '_gPlayerControls', '_gStageTime', '_gRingCount', '_gCamera', '_gPlayer', '_ring_offset', '_fields', '_errors', '_pad_count', '_pad_trace', '_player', '_level_start', '_graphics_start'):
         addresses[parts[-1]] = int(parts[0], 16)
 
@@ -28,6 +28,9 @@ def word(name):
 
 print('fields', word('_fields'), 'KRAM errors', word('_errors'))
 assert word('_fields') > 60 and word('_errors') == 0
+if mode == 'test':
+    assert word('_pcfxBgm') == word('_audio_music_song') == 13
+    assert unpack_from('<I', ram, addresses['_gMPlayInfo_BGM'] + 4)[0] == 1
 if cycling:
     print('level', ram[addresses['_gCurrentLevel']], 'stage ticks', word('_gStageTime'))
     # Zone 6 starts the background clock at 0x380 in zone_6.inc.c.

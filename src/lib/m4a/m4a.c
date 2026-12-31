@@ -83,8 +83,9 @@ void MPlayFadeOut(struct MP2KPlayerState *mplayInfo, u16 speed)
 }
 
 #if PLATFORM_PCFX
-// Silent mode keeps the comparisons used by stage logic. A sound finishes
-// immediately so screens waiting for the end of a jingle can advance.
+// The stage manager polls BGM status to restore the act after temporary music.
+static unsigned pcfxBgm;
+int PcfxAudioPlaying(unsigned song_id);
 #include "audio_ids.inc"
 const struct MusicPlayer gMPlayTable[] = {
     { &gMPlayInfo_BGM }, { &gMPlayInfo_SE1 }, { &gMPlayInfo_SE2 }, { &gMPlayInfo_SE3 },
@@ -92,6 +93,7 @@ const struct MusicPlayer gMPlayTable[] = {
 
 void m4aSoundInit(void)
 {
+    pcfxBgm = 0;
     for (int i = 0; i < NUM_MUSIC_PLAYERS; ++i) {
         struct MP2KPlayerState *player = gMPlayTable[i].info;
         memset(player, 0, sizeof(*player));
@@ -100,7 +102,13 @@ void m4aSoundInit(void)
     }
 }
 
-void m4aSoundMain(void) {}
+void m4aSoundMain(void)
+{
+    if (pcfxBgm && !PcfxAudioPlaying(pcfxBgm)) {
+        gMPlayInfo_BGM.status = MUSICPLAYER_STATUS_PAUSE;
+        pcfxBgm = 0;
+    }
+}
 void m4aSoundVSync(void) {}
 #else
 void m4aSoundInit(void)
@@ -130,6 +138,17 @@ void m4aSoundMain(void) { SoundMain(); }
 __attribute__((weak)) void PcfxAudioTrigger(unsigned song_id) { (void)song_id; }
 __attribute__((weak)) int PcfxAudioPlaying(unsigned song_id) { (void)song_id; return 0; }
 __attribute__((weak)) void PcfxAudioStop(unsigned song_id) { (void)song_id; }
+
+static void PcfxStartSong(struct MP2KPlayerState *player, unsigned song, int restart)
+{
+    if (restart || !PcfxAudioPlaying(song)) PcfxAudioTrigger(song);
+    player->songHeader = gSongTable[song].header;
+    player->status = MUSICPLAYER_STATUS_PAUSE;
+    if (player == &gMPlayInfo_BGM) {
+        pcfxBgm = song && PcfxAudioPlaying(song) ? song : 0;
+        if (pcfxBgm) player->status = 1;
+    }
+}
 #endif
 
 void m4aSongNumStart(u16 n)
@@ -140,9 +159,10 @@ void m4aSongNumStart(u16 n)
     const struct MusicPlayer *mplay = &mplayTable[song->ms];
 
 #if PLATFORM_PCFX
-    PcfxAudioTrigger(n);
-#endif
+    PcfxStartSong(mplay->info, n, 1);
+#else
     MPlayStart(mplay->info, song->header);
+#endif
 }
 
 void m4aSongNumStartOrChange(u16 n)
@@ -154,15 +174,17 @@ void m4aSongNumStartOrChange(u16 n)
 
     if (mplay->info->songHeader != song->header) {
 #if PLATFORM_PCFX
-        if (!PcfxAudioPlaying(n)) PcfxAudioTrigger(n);
-#endif
+        PcfxStartSong(mplay->info, n, 0);
+#else
         MPlayStart(mplay->info, song->header);
+#endif
     } else {
         if ((mplay->info->status & MUSICPLAYER_STATUS_TRACK) == 0 || (mplay->info->status & MUSICPLAYER_STATUS_PAUSE)) {
 #if PLATFORM_PCFX
-            if (!PcfxAudioPlaying(n)) PcfxAudioTrigger(n);
-#endif
+            PcfxStartSong(mplay->info, n, 0);
+#else
             MPlayStart(mplay->info, song->header);
+#endif
         }
     }
 }
@@ -176,14 +198,16 @@ void m4aSongNumStartOrContinue(u16 n)
 
     if (mplay->info->songHeader != song->header) {
 #if PLATFORM_PCFX
-        if (!PcfxAudioPlaying(n)) PcfxAudioTrigger(n);
-#endif
+        PcfxStartSong(mplay->info, n, 0);
+#else
         MPlayStart(mplay->info, song->header);
+#endif
     } else if ((mplay->info->status & MUSICPLAYER_STATUS_TRACK) == 0) {
 #if PLATFORM_PCFX
-        if (!PcfxAudioPlaying(n)) PcfxAudioTrigger(n);
-#endif
+        PcfxStartSong(mplay->info, n, 0);
+#else
         MPlayStart(mplay->info, song->header);
+#endif
     } else if (mplay->info->status & MUSICPLAYER_STATUS_PAUSE)
         MPlayContinue(mplay->info);
 }
@@ -217,6 +241,7 @@ void m4aMPlayAllStop(void)
 {
     s32 i;
 #if PLATFORM_PCFX
+    pcfxBgm = 0;
     PcfxAudioStop(0);
 #endif
 
@@ -624,8 +649,13 @@ void MPlayOpen(struct MP2KPlayerState *mplayInfo, struct MP2KTrack *tracks, u8 t
 void MPlayStart(struct MP2KPlayerState *mplayInfo, struct MP2KSongHeader *songHeader)
 {
 #if PLATFORM_PCFX
-    mplayInfo->songHeader = songHeader;
-    mplayInfo->status = MUSICPLAYER_STATUS_PAUSE;
+    // Sound Test passes a header directly and forces the BGM player.
+    for (unsigned i = 0; i < sizeof(gSongTable) / sizeof(gSongTable[0]); i++) {
+        if (gSongTable[i].header == songHeader) {
+            PcfxStartSong(mplayInfo, i, 1);
+            return;
+        }
+    }
 #else
     s32 i;
     u8 checkSongPriority;
@@ -682,6 +712,10 @@ void MPlayStart(struct MP2KPlayerState *mplayInfo, struct MP2KSongHeader *songHe
 void MPlayStop(struct MP2KPlayerState *mplayInfo)
 {
 #if PLATFORM_PCFX
+    if (mplayInfo == &gMPlayInfo_BGM && pcfxBgm) {
+        PcfxAudioStop(pcfxBgm);
+        pcfxBgm = 0;
+    }
     mplayInfo->status = MUSICPLAYER_STATUS_PAUSE;
 #else
     s32 i;

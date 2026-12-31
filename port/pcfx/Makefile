@@ -5,12 +5,21 @@ DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
+# The toolkit binary keeps only the first 64 directory entries before sorting.
+# Build its large-game linker locally with room for all tracks after 01 and 02.
+CDLINK := build/pcfx-cdlink
+CDLINK_SRC := $(PCFX_TOOLKIT_ROOT)/tools/large-game/pcfxtools
 APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin build/charsel.bin build/coursesel.bin build/menus.bin build/scenes.bin build/sfx.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 # Low RAM tables end below the special stage floor's page at 0x7BC0.
 LDFLAGS := -Tresident.ld $(LDFLAGS) --defsym __zdalimit=0x7BC0 --gc-sections --undefined=_AgbMain
 $(ELF): resident.ld
+cd: build/pcfx-cdlink
+build/pcfx-cdlink: $(CDLINK_SRC)/pcfx-cdlink.c $(CDLINK_SRC)/boot.h | build
+	sed 's/^#define MAX_WAV_FILES 64$$/#define MAX_WAV_FILES 97/' $< > build/pcfx-cdlink.c
+	cc -O2 -I$(CDLINK_SRC) build/pcfx-cdlink.c -o $@
+
 boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
 build/graphics.bin: $(ELF)

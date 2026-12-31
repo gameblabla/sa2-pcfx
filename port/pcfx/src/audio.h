@@ -20,6 +20,7 @@ enum {
 };
 
 static int audio_cdda_ok;
+static unsigned audio_music_song;
 static int audio_sfx_ok;
 static unsigned audio_last_ring_field = -3u;
 
@@ -145,6 +146,10 @@ static void audio_stop_psg(unsigned song)
 
 void PcfxAudioStop(unsigned song)
 {
+    if (audio_music_song && (!song || song == audio_music_song)) {
+        eris_cdda_music_stop();
+        audio_music_song = 0;
+    }
     audio_stop_psg(song);
     if (!audio_sfx_ok) return;
     for (unsigned ch = 0; ch < 2; ch++) {
@@ -157,10 +162,11 @@ void PcfxAudioStop(unsigned song)
     }
 }
 
-/* The portable MPlay bookkeeping completes immediately. Continuous effects
+/* A pending CD seek counts as active playback. Continuous effects
  * such as grinding still have a running SoundBox program across game ticks. */
 int PcfxAudioPlaying(unsigned song)
 {
+    if (song && song == audio_music_song) return !eris_cdda_music_over();
     for (unsigned ch = 0; ch < 6; ch++)
         if (audio_psg[ch].song == song && audio_psg[ch].next < audio_psg[ch].end) return 1;
     if (audio_sfx_ok && song && (audio_pcm[0] == song || audio_pcm[1] == song)) {
@@ -178,6 +184,7 @@ void PcfxAudioTrigger(unsigned song_id)
             if (cdda_tracks[i].song_id == song_id) {
                 int track = cdda_tracks[i].track;
                 if (track <= eris_cdda_last_track()) {
+                    audio_music_song = song_id;
                     eris_cdda_music_play(track, cdda_tracks[i].loop);
                 }
                 return;

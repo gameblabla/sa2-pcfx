@@ -19,6 +19,9 @@ ORDER = [1, 2, 3, 4, 7, 9, 66, 13, 14, 15, 17, 19, 21, 23, 25, 32, 51, 41,
          42, 43, 44, 45, 46, 48, 49, 52, 55, 57, 58, 61, 64]
 CLEAR_CUES = [401, 402, 403, 404, 54, 405, 406]
 ORDER += CLEAR_CUES
+ORDER += [29, 59]
+JINGLES = [31, 50, 53, 56, 407, 408, 410, 411, 412, 413, 414, 415, 504, 505, 506]
+ORDER += JINGLES
 ARRANGEMENTS = {
     1: 'SonicAdvance2_Intro_GMv3', 13: 'SAdv2_LeafForestA1XG',
     14: 'Sonic_Advance_2_-_Leaf_Forest_Zone_2', 15: 'SAdv2_HotCrater1',
@@ -33,6 +36,23 @@ ARRANGEMENTS = {
 # GM voicings by source part, in SA2 MIDI track order. D is the rhythm kit.
 D = -1
 PARTS = {
+    29: [D, 38, 29, 2, 80, 81, 62, 61],
+    31: [61, 62, D],
+    50: [D, 38, 87, 81, 12],
+    53: [D, 38, 87, 81, 80],
+    56: [10, 34, 35, 48, 61, 62, 63, 64],
+    59: [D, 38, 29, 30, 48, 81, 80],
+    407: [D, 81, 80, 38],
+    408: [D, 34, 41, 10, 12, 64],
+    410: [D, 13, 13, 13, 12, 61, 37, 38],
+    411: [D, 38, 61, 62, 80, 81, 61, D],
+    412: [113, 114, 68, 69, 68],
+    413: [10, 12, 64, 63],
+    414: [10, 12, 63, 64],
+    415: [D, 38, 41, 10, 12, 64],
+    504: [D, 61, 62, 48, 81, 61, 80],
+    505: [63, 61, 38, 60, 60, 5, 6, 7, D],
+    506: [D, 81, 81, 10, 80, 12, 48],
     401: [61, 38, 62, D],
     402: [D, 61, 38, 29, 29, 62, 62, 81],
     403: [61, 48, 38, 29, 62, 80, 81, D, 36],
@@ -154,7 +174,7 @@ def build_music(tmp):
         name = f'{index:02}_{stem.removeprefix("mus_").replace("__act_", "_")}'
         src = ROOT / 'music' / (ARRANGEMENTS[song] + '.mid') if song in ARRANGEMENTS else MIDI / (stem + '.mid')
         jobs.append((song, src, name, tmp))
-        mapping.append(f'    {{ {song}, {index + 2}, {int(song not in CLEAR_CUES)} }}, /* {name} */')
+        mapping.append(f'    {{ {song}, {index + 2}, {int(song not in CLEAR_CUES + JINGLES)} }}, /* {name} */')
     expected = {name + '.wav' for _, _, name, _ in jobs}
     extra = {path.name for path in OUTPUT.glob('*.wav')} - expected
     # Retire only outputs listed by the previous generator.
