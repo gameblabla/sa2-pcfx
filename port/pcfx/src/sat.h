@@ -53,11 +53,18 @@ static void sprite_commit_sat(int chip)
     vdc_setreg(chip, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
 }
 
+// VDC0 is behind VDC1 whatever the order of the entries. These are the pieces
+// that moved there: what comes later in the list and overlaps one of them has
+// to follow it, or it would show in front.
+static struct { short left, top, right, bottom; } spilled[64];
+static unsigned spilled_count;
+
 static void sprite_begin(void)
 {
     memset(sprite_lines, 0, sizeof sprite_lines);
     sprite_count[0] = sprite_count[1] = 0;
     sprite_front = 0;
+    spilled_count = 0;
 }
 
 // Take width cells on every line, or none if one of them is full. Four lines
@@ -212,6 +219,14 @@ static int spill_object(int x, int y, unsigned pattern, unsigned attr)
     return -1;
 }
 
+static int under_spilled(int x, int y, int w, int h)
+{
+    for (unsigned i = 0; i < spilled_count; i++)
+        if (x < spilled[i].right && x + w > spilled[i].left && y < spilled[i].bottom && y + h > spilled[i].top)
+            return 1;
+    return 0;
+}
+
 // Show a piece on whichever chip has room for it. When neither can take it
 // whole, halve it, since only some of its lines or patterns may be short.
 // raise puts what lands on VDC0 in front of the player.
@@ -224,13 +239,22 @@ static void place_object(int x, int y, unsigned pattern, unsigned attr, int rais
         goto halve;
     // VDC1 is in front of the plates.
     int plate = y < plate_end && y + h > plate_first && x < 176 && x + w > 80;
-    if (!plate && sprite_queue(VDC1, x, y, pattern, attr)) return;
+    int covered = !plate && under_spilled(x, y, w, h);
+    if (!plate && !covered && sprite_queue(VDC1, x, y, pattern, attr)) return;
     failed = spill_object(x, y, pattern, attr);
     if (failed < 0) {
         if (raise) sprite_raise();
+        if (spilled_count < sizeof spilled / sizeof *spilled) {
+            spilled[spilled_count].left = (short)x;
+            spilled[spilled_count].top = (short)y;
+            spilled[spilled_count].right = (short)(x + w);
+            spilled[spilled_count++].bottom = (short)(y + h);
+        }
         return;
     }
     if (w == 16 || (sprite_count[VDC0] >= 64 && sprite_count[VDC1] >= 64)) {
+        // Out of order beats missing.
+        if (covered && sprite_queue(VDC1, x, y, pattern, attr)) return;
         DROP(failed);
         return;
     }
