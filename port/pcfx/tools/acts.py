@@ -75,15 +75,19 @@ for zone in range(1, 10):
             roots[:3] = [None] * 3
         roots += [None] * 4  # Filled from the pre-compression outputs below.
         pointers = ' '.join(f'LONG(_{name})' if name else 'LONG(0)' for name in roots)
-        script = Path('build/act.ld')
-        script.write_text(f'''SECTIONS {{
-            .act {BASE} : {{ {pointers} LONG(0) LONG(0) *(.rodata*) . = ALIGN(2048); }}
-            ASSERT(SIZEOF(.act) <= {LIMIT - BASE}, "act exceeds RAM")
-        }}''')
-        args = [f'--undefined=_{name}' for name in roots if name]
-        subprocess.run([linker, '--gc-sections', '--oformat=binary', '-T', script,
-                        *args, core, '-o', 'build/act.bin'], check=True)
-        data = Path('build/act.bin').read_bytes()
+        # Keep each linked act for the web builder; '-' reuses them.
+        raw = Path(f'build/act_{zone}_{slot}.raw')
+        if core != '-':
+            script = Path('build/act.ld')
+            script.write_text(f'''SECTIONS {{
+                .act {BASE} : {{ {pointers} LONG(0) LONG(0) *(.rodata*) . = ALIGN(2048); }}
+                ASSERT(SIZEOF(.act) <= {LIMIT - BASE}, "act exceeds RAM")
+            }}''')
+            args = [f'--undefined=_{name}' for name in roots if name]
+            subprocess.run([linker, '--gc-sections', '--oformat=binary', '-T', script,
+                            *args, core, '-o', 'build/act.bin'], check=True)
+            raw.write_bytes(Path('build/act.bin').read_bytes())
+        data = raw.read_bytes()
         assert len(data) % 2048 == 0 and len(data) <= LIMIT - BASE
         for name, ptr in zip(roots, unpack_from('<8I', data)):
             assert (BASE + 40 <= ptr < BASE + len(data)) if name else ptr == 0

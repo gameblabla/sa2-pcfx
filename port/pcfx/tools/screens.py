@@ -95,11 +95,12 @@ def convert(data, address, symbols):
 
 
 core, linker = sys.argv[1:]
-script = Path('build/screens.ld')
-script.write_text('SECTIONS { .screens 0 : { *(.rodata*) } }')
-subprocess.run([linker, '--gc-sections', '--oformat=binary', '-u', '_gDiscTilemaps',
-                '-u', '_sZoneLoadingCharacterColors', '-u', '_sWavesBrightnessPalette', '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
-                '-o', 'build/screens.raw', '-Map', 'build/screens.map'], check=True)
+if core != '-':  # '-': build/screens.raw and .map are prebuilt (web builder)
+    script = Path('build/screens.ld')
+    script.write_text('SECTIONS { .screens 0 : { *(.rodata*) } }')
+    subprocess.run([linker, '--gc-sections', '--oformat=binary', '-u', '_gDiscTilemaps',
+                    '-u', '_sZoneLoadingCharacterColors', '-u', '_sWavesBrightnessPalette', '-u', '_Tiles_AnimTiles_spotlight_snow', '-T', script, core,
+                    '-o', 'build/screens.raw', '-Map', 'build/screens.map'], check=True)
 data = Path('build/screens.raw').read_bytes()
 symbols = {}
 for line in Path('build/screens.map').read_text().splitlines():

@@ -98,3 +98,5 @@ sa2_debug.log
 
 # third party deps
 /ext
+
+__pycache__/

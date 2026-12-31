@@ -32,7 +32,9 @@ def patterns(image):
 
 def manifest():
     source = '../../graphics/sa2/obj_tiles_4bpp.inc'
-    text = subprocess.check_output(['cpp', '-P', '-DEUROPE', source], text=True)
+    text = Path(source).read_text()
+    if '#' in text:  # The web builder supplies it already preprocessed.
+        text = subprocess.check_output(['cpp', '-P', '-DEUROPE', source], text=True)
     for line in text.split('.if ENABLE_DECOMP_CREDITS')[0].splitlines():
         if line.strip():
             yield (Path('../..') / re.fullmatch(r'\.incbin "([^"]+)"', line)[1]).with_suffix('.png')

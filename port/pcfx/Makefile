@@ -211,3 +211,10 @@ chip-check: build/chip.h build/chip.bin
 .PHONY: chip-render
 chip-render: build/chip.h build/chip.bin
 	cc -O3 -std=gnu11 -DPE_HOST_TEST -Isrc -Ibuild tests/chip_render.c src/pe_soundbox.c -o build/chip-render -lm
+
+# The static web builder. Players supply their own ROM; see web/README.md.
+ROMS ?= ../../../sa2_europe.gba
+SITE ?= build/site
+.PHONY: web
+web: cd
+	python3 web/tools/make_site.py $(SITE) $(ROMS)
