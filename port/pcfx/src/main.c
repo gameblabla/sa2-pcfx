@@ -548,7 +548,7 @@ static COLD void upload_boot_screen(const u16 *screen, unsigned size, unsigned b
 }
 
 // The storage choice is on BG0 and the music choice on BG1.
-static void show_boot_screen(const u16 *pal, unsigned plane)
+static COLD void show_boot_screen(const u16 *pal, unsigned plane)
 {
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     game_screen_wait_frame();
