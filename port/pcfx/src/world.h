@@ -43,7 +43,8 @@ static void run(int layer, int x, int y, int vertical, int count)
     const unsigned short *grid = layer ? Map_zone_1_act_1_fg1 : Map_zone_1_act_1_fg0;
     const unsigned short *metatiles = act_metatiles(), *source = 0;
     unsigned width = (unsigned)map_width*12, height = (unsigned)map_height*12;
-    unsigned address = (unsigned)(y&63)*64 + (unsigned)(x&63), in_metatile = 0;
+    unsigned address = (unsigned)(y&63)*64 + (unsigned)(x&63), in_metatile = 0, across = 0;
+    const unsigned short *place = 0; // In the grid of metatiles
     int step = vertical ? 64 : 1, stride = vertical ? 12 : 1;
     unsigned char bit = (unsigned char)(1 << layer), *cover = world_cover + address;
     unsigned short *tile = world_tiles[layer] + address;
@@ -53,18 +54,25 @@ static void run(int layer, int x, int y, int vertical, int count)
     for (int i = 0; i < count; i++) {
         unsigned value = 0, covers = 0;
         if ((unsigned)x < width && (unsigned)y < height) {
-            if (!source) {
-                unsigned mx = (unsigned)x/12, my = (unsigned)y/12;
-                unsigned cx = (unsigned)x - mx*12, cy = (unsigned)y - my*12;
-                source = metatiles + grid[my*(unsigned)map_width + mx]*144 + cy*12 + cx;
-                in_metatile = 12 - (vertical ? cy : cx);
+            if (!in_metatile) {
+                unsigned along = 0;
+                if (place) place += vertical ? map_width : 1;
+                else {
+                    unsigned mx = (unsigned)x/12, my = (unsigned)y/12;
+                    unsigned cx = (unsigned)x - mx*12, cy = (unsigned)y - my*12;
+                    place = grid + my*(unsigned)map_width + mx;
+                    across = vertical ? cx : cy*12;
+                    along = vertical ? cy : cx;
+                }
+                source = metatiles + (*place << 7) + (*place << 4) + across + along*(unsigned)stride;
+                in_metatile = 12 - along;
             }
             unsigned descriptor = *source;
             unsigned found = terrain_lookup[descriptor & 4095];
             value = (descriptor & 0xf000) | (found & 4095);
             covers = found >> 15; // Worked out by tools/acts.py
             source += stride;
-            if (!--in_metatile) source = 0;
+            in_metatile--;
         }
         data[i] = (unsigned short)value;
         if (i == before_wrap) {

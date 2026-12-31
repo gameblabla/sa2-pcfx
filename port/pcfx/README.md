@@ -60,11 +60,12 @@ panel from the cloud bank, then restores the stage planes during the fade.
 The panel uses a fixed banner and wedge in the selected character's color.
 Leaf Forest keeps a single BG3 scroll across repeated fields while BG0
 scrolls the clouds independently. VDC0 draws the player and companion.
-Both chips hold HUD and ring patterns. The HUD gets first use of VDC1,
-which takes precedence over VDC0. Objects that exceed VDC1 limits can
-use eight additional 16×16 patterns per field on VDC0. Each chip has
-64 SAT entries and a budget of 16 sprite cells per line. Missing frames,
-affine transforms and sprite limits can still leave hazards invisible.
+Both chips hold HUD and ring patterns. The HUD's digits are characters on
+VDC1's background, which takes precedence over VDC0 and costs no sprites. Each
+chip has 64 SAT entries and a budget of 16 sprite cells per line. An object
+that VDC1 has no room for goes to VDC0, and is halved until its parts fit.
+Rings come last. Missing frames, affine transforms and sprite limits can still
+leave hazards invisible.
 KING draws two terrain planes and two repeating scenery planes with uniform
 scrolling. Tetsu gives both sprite layers one priority. Offline coverage masks
 let the renderer clip priority 2 sprites against the front plane and priority 3
@@ -112,8 +113,8 @@ Startup loads the cloud screen and actor graphics. The player.bin directory
 occupies 22 KiB at offset 24576 in the screen buffer. It indexes all
 762 Sonic frames in animation IDs 0 through 90 by body tile key.
 Startup stages patterns through the empty act window. VDC0 holds the
-first 912 patterns and KING page 1 holds the remaining Sonic patterns
-including padding. On a pose change the renderer copies up to ten
+first 752 patterns and KING page 1 holds the remaining Sonic patterns
+including padding. On a pose change the renderer copies up to seven
 preconverted 16×16 patterns into alternating VDC0 slots. This reserves
 the start of KING page 1 for graphics while audio is disabled.
 Stage creation then
@@ -191,11 +192,12 @@ and corresponding act or zone name. End-of-act playback still needs an
 in-game check. Banks also include box-break clouds, special rings, shields,
 invincibility, grinding, bubbles and dust. Mirrored patterns share a slot.
 The loader uses the act window as temporary storage before loading terrain.
-VDC1 reserves 52 patterns for shared art. Another 32 hold clipped copies. Up to 936 object patterns fit
-directly in VDC1. Larger banks pin the first 872
-and use 64 cache slots for patterns stored in KING KRAM. The offline packer
-groups dense boss art into aligned 32×32 sprites in the pinned region.
-Each group uses one SATB entry and four consecutive 16×16 patterns.
+VDC1 reserves its first 32 patterns for the HUD's map and font, 52 for shared
+art and 32 for clipped copies. Up to 904 object patterns fit directly in VDC1.
+Larger banks pin the first 840 and use 64 cache slots for patterns stored in
+KING KRAM. `tools/tiling.py` cuts every frame again into the fewest 16×16 cells,
+which may start at any pixel, and joins neighbors into 32 pixel wide sprites.
+Both a line's cell budget and the SATB depend on that.
 The actor test checks the first boss against the 64-entry SATB limit.
 The draw list and palettes occupy the screen buffer above
 offset 8192. Same-act restarts retain both banks. Visible objects share the
@@ -211,6 +213,17 @@ game's original version and checksum. It never formats storage. Host
 tests simulate short reads, a damaged record and a failed write. The
 boot loop initializes the game state and reads any existing profile.
 Profile screens and gameplay save writes remain untested.
+
+## Pictures drawn for the taller screen
+
+The GBA shows 160 lines and the PC-FX 240. True Area 53's sky is a 20 row picture
+of one planet, which would repeat below. `tools/scenery.py` adds ten rows of stars
+taken from the picture itself, and the sky does not scroll.
+
+The Time Attack and multiplayer menus cut a colored wedge out of a white backdrop
+with a window that the GBA moves on every line. `tools/menus.py` draws the 17 steps
+of that sweep as KING maps with the GBA's own slopes, and the menu only selects one
+(`PcfxMenuWedge()`). Menus center the original 240×160 layout.
 
 ## Special stages and campaign checks
 
@@ -239,7 +252,8 @@ use temporary save directories. Pass --bios to override ~/.mednafen/pcfx.rom.
 `python3 tests/run.py` runs and jumps through Leaf Forest on the normal disc and
 fails if more than 6 of 1245 pictures are missed. It also runs through the Leaf
 Forest boss and both Hot Crater acts, allows 4 missed pictures in 599 fields, and
-checks that their title cards appear. With `--colors`, on
+checks that their title cards appear. With `--drops`, on a PCFX_TEST_STATS disc, it
+plays all nine bosses and fails if any part of a sprite but a ring is dropped. With `--colors`, on
 the PCFX_TEST_CAMPAIGN disc, it compares the sprite palettes after an act change.
 Touching main.c forces the changed test flags into the next disc.
 
@@ -255,6 +269,10 @@ python3 tests/campaign.py
 touch src/main.c
 make cd EXTRA_CFLAGS='-DPCFX_TEST_CAMPAIGN -DPCFX_TEST_LEVEL=29 -DPCFX_TEST_UNLOCK'
 python3 tests/campaign.py --extra
+
+touch src/main.c
+make cd EXTRA_CFLAGS=-DPCFX_TEST_STATS
+python3 tests/run.py --drops
 
 touch src/main.c
 make check cd

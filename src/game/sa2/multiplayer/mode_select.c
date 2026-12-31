@@ -30,16 +30,25 @@ extern void PcfxMenuEnter(unsigned id);
 extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
                            unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
 extern void PcfxReenterTitle(void);
+extern void PcfxMenuPalette(int step);
+extern void PcfxMenuWedge(unsigned step);
 static inline void PcfxMpDisplaySprite(Sprite *s)
 {
     const SpriteOffset *d = s->dimensions;
     int has_dim = d && d != (const void *)-1;
+    PcfxMenuPalette((s8)s->palId);
     PcfxMenuSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
                    has_dim ? d->offsetX : 0, has_dim ? d->offsetY : 0,
                    has_dim ? d->width : 0, has_dim ? d->height : 0, has_dim);
 }
 #undef DisplaySprite
 #define DisplaySprite(s) PcfxMpDisplaySprite(s)
+// Each angle of the sweep is a map made offline.
+#define ScreenMask_Right_OriginTop(x, angle) PcfxMenuWedge((DEG_TO_SIN(112.5) - (angle)) / DEG_TO_SIN(7.03125))
+// The port centers the 240x160 picture, so its items slide as far as there.
+#define MENU_WIDTH 240
+#else
+#define MENU_WIDTH DISPLAY_WIDTH
 #endif
 
 #define PAK_MODE_MULTI  0
@@ -289,11 +298,11 @@ static void Task_EnterAnimPart2(void)
     unk80->y = 10;
     unk80 = &modeScreen->unkB0;
     if (modeScreen->animFrame < 10) {
-        unk80->x = -(DISPLAY_WIDTH / 3);
+        unk80->x = -(MENU_WIDTH / 3);
     } else if (modeScreen->animFrame < 20) {
-        unk80->x = modeScreen->animFrame * 0x10 - DISPLAY_WIDTH;
+        unk80->x = modeScreen->animFrame * 0x10 - MENU_WIDTH;
     } else {
-        unk80->x = (DISPLAY_WIDTH / 3);
+        unk80->x = (MENU_WIDTH / 3);
     }
 #if PLATFORM_PCFX
     unk80->y = 60;

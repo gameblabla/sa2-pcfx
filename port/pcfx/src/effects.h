@@ -55,11 +55,21 @@ static void build_zone_bands(const StageView *p, int cam_x)
     if (zone == 1u && p->hblank_active && p->hblank_offsets) {
         /* Zone 2 (Hot Crater) Acts 1, 2, AND Boss: run-length deduplicated
          * per-scanline sky + molten lava shimmer from SA2's live HBlank table. */
-        for (unsigned y = 0; y < 240u - 1u; y += 2u) {
-            unsigned bx = p->hblank_offsets[y * 2];
-            unsigned by = p->hblank_offsets[y * 2 + 1];
-            push_band(y, bx, by);
+        typedef unsigned __attribute__((may_alias)) Pair;
+        const Pair *pair = (const Pair *)p->hblank_offsets;
+        HBlankBand *band = fx_bands;
+        unsigned last = ~0u;
+        for (unsigned y = 0; y < 240u - 1u; y += 2u, pair += 2) {
+            unsigned both = *pair & 0x01ff01ffu;
+            if (both == last) continue;
+            last = both;
+            band->line = (unsigned short)y;
+            band->bx = (unsigned short)both;
+            band->by = (unsigned short)(both >> 16);
+            band->count = (unsigned short)(y + RASTER_TOP - 1);
+            band++;
         }
+        fx_band_count = (unsigned)(band - fx_bands);
         return;
     }
 
@@ -75,6 +85,12 @@ static void build_zone_bands(const StageView *p, int cam_x)
         push_band(0, (unsigned)p->bg3_x, (unsigned)p->bg3_y);
         for (unsigned y = 106; y < 160u; y++)
             push_band(y + 1, p->course_time >> (p->cloud_shifts[y] - 1u), (unsigned)p->bg3_y);
+        return;
+    }
+
+    if (p->level == 29) {
+        /* True Area 53: the planet hangs still in the middle of the picture. */
+        push_band(0, 0, 0);
         return;
     }
 
@@ -226,6 +242,9 @@ static void effects_timer_stop(void)
 // After a tick that ran past its field, start the next one at once. The clock
 // keeps its pace and the picture repeats one field instead of losing a tick.
 static unsigned tick_field;
+#ifdef PCFX_TEST_STATS
+volatile unsigned tick_lines; // How long the last tick took. A field has 263.
+#endif
 
 static int tick_is_late(void)
 {

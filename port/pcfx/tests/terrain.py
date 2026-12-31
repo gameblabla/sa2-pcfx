@@ -4,6 +4,7 @@ import re
 import sys
 sys.path.insert(0, "tools")
 from pack import convert, words, color
+from scenery import extend_sky
 from struct import unpack_from
 from PIL import Image
 
@@ -54,6 +55,12 @@ for sector, length, name in records:
     # The final acts have their own background. Zones share the one of act 1.
     bg = root.parent / 'bg' if name.startswith('zone_final') else root.parents[2] / 'act_1/tilemaps/bg'
     source = words(bg / 'tilemap.tilemap2')
+    if name == 'zone_final_act_ta53':
+        # One planet: the rows added below it hold nothing but stars.
+        picture, source = source, extend_sky(source)
+        assert len(picture) == 20*32 and len(source) == 30*32 and list(source[:640]) == list(picture)
+        stars = {d & 1023 for d in picture[12*32:]}
+        assert {d & 1023 for d in source[640:]} <= stars
     entries, pixels = convert(bg / 'tiles.png', source, 2048)
     bat = [entries[(i//64*32+i%32) % len(entries)] for i in range(4096)]
     sky = (bg / 'palette.pal').read_text().splitlines()[3:]

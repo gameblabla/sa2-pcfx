@@ -3,6 +3,7 @@ from pathlib import Path
 from struct import iter_unpack, pack, unpack_from
 import re
 from pack import color
+from tiling import SHAPES, tile
 
 # Same order as gSpriteInits_Enemies, including each enemy's projectiles.
 ENEMIES = [(478,), (479,480,481), (482,), (483,484), (485,486,487),
@@ -23,16 +24,10 @@ BOSS_EXTRAS = {
 # Stage intro letters, logo, wheel, icons and names, then the countdown.
 RESIDENT_UI = (1112, 1114, 1115, 1116, 1117, 1118, 1129)
 
-# HuC6270 hardware sprite shapes encoded in piece pattern bits 12..14.
-# Only strictly contiguous (CGX=1 or 16x16) shapes are emitted because HuC6270
+# HuC6270 hardware sprite shapes encoded in piece pattern bits 12..14. Only strictly contiguous (CGX=1 or 16x16) shapes are emitted because HuC6270
 # CGY stride skips bit 0 (16x32 uses p+0,p+2; 16x64 uses p+0,p+2,p+4,p+6).
 # Order: largest first for greedy tiling (cuts SATB entries and descriptor bytes).
-SHAPES = (
-    (0x5000, 2, 4, 8, 6),  # 32x64 (8 pats, align 8, pack if >=6 non-empty)
-    (0x1000, 2, 2, 4, 3),  # 32x32 (4 pats, align 4, pack if >=3 non-empty)
-    (0x2000, 2, 1, 2, 2),  # 32x16 (2 pats, align 2, pack if ==2 non-empty)
-)
-SHAPE_INFO = {code: (w, h, n) for code, w, h, n, _ in SHAPES}
+# tiling.py cuts every frame into these.
 
 
 def animations(index, name):
@@ -71,7 +66,7 @@ def pattern_id(patterns, piece):
 def make_bank(selected, records, archive):
     frames, palettes, patterns = [], {}, {}
     # Reserve aligned, contiguous VDC patterns for multi-cell HuC6270 sprites
-    # (bosses, START banner, etc.). These stay strictly below FIXED_OBJECTS (872).
+    # (bosses, START banner, etc.). These stay strictly below FIXED_OBJECTS (840).
     block_ids = {}     # block bytes -> temp index
     block_sizes = []   # temp index -> pattern count (2, 4, or 8)
     raw_pieces = []    # (is_block, id_or_pat, x, y, shape_code)
@@ -85,9 +80,8 @@ def make_bank(selected, records, archive):
     records = list(records)
     for key, off, size, anim, w, h, _ in records:
         if anim in RESIDENT_UI and anim in selected and not allow_multicell(anim, w, h):
-            for pos in range(off+32, off+32+size, 128):
-                if any(archive[pos:pos+128]):
-                    pattern_id(patterns, archive[pos:pos+128])
+            for _, _, _, (piece,) in tile(archive[off+32:off+32+size], w, h, False):
+                pattern_id(patterns, piece)
 
     for key, off, size, anim, w, h, _ in records:
         if anim not in selected:
@@ -95,47 +89,22 @@ def make_bank(selected, records, archive):
         palette = archive[off:off+32]
         pal = palettes.setdefault(palette, len(palettes))
         start = len(raw_pieces)
-        cols = (w+15)//16
-        rows = (h+15)//16
-        cells = [archive[pos:pos+128] for pos in range(off+32, off+32+size, 128)]
-        used = set()
         multicell = allow_multicell(anim, w, h)
-        is_boss = 628 <= anim < 724
-        # Only pack non-16x16 shapes when it keeps resident blocks well under 872.
+        # Only pack non-16x16 shapes when it keeps resident blocks well under 840.
         # Reserve extra headroom for boss banks so everything pins cleanly.
-        block_budget = 840 if is_boss else 256
-        for i, piece in enumerate(cells):
-            if i in used or not any(piece):
+        block_budget = 808 if 628 <= anim < 724 else 256
+        for code, x, y, cells in tile(archive[off+32:off+32+size], w, h, multicell):
+            block, count = b''.join(cells), len(cells)
+            if code and (block in block_ids or used_pats + count <= block_budget):
+                if block not in block_ids:
+                    block_ids[block] = len(block_sizes)
+                    block_sizes.append(count)
+                    used_pats += count
+                raw_pieces.append((True, block_ids[block], x, y, code))
                 continue
-            row, col = divmod(i, cols)
-            packed = False
-            if multicell:
-                for code, sw, sh, count, min_filled in SHAPES:
-                    if col + sw > cols or row + sh > rows:
-                        continue
-                    indices = tuple((row + dy) * cols + (col + dx)
-                                    for dy in range(sh) for dx in range(sw))
-                    if not used.isdisjoint(indices):
-                        continue
-                    req = min_filled if (is_boss or anim == 1130) else count
-                    if sum(any(cells[k]) for k in indices) < req:
-                        continue
-                    block = b''.join(cells[k] for k in indices)
-                    if block not in block_ids:
-                        if used_pats + count > block_budget:
-                            continue
-                        bid = len(block_sizes)
-                        block_ids[block] = bid
-                        block_sizes.append(count)
-                        used_pats += count
-                    else:
-                        bid = block_ids[block]
-                    used.update(indices)
-                    raw_pieces.append((True, bid, col*16, row*16, code))
-                    packed = True
-                    break
-            if not packed:
-                raw_pieces.append((False, pattern_id(patterns, piece), col*16, row*16, 0))
+            for i, piece in enumerate(cells):
+                if any(piece):
+                    raw_pieces.append((False, pattern_id(patterns, piece), x + i%2*16, y + i//2*16, 0))
         frames.append(pack('<IHBBBBH', key, start, len(raw_pieces)-start, pal, w, h, 0))
 
     # Emit resident blocks sorted largest-first (8, 4, 2) for ZERO wasted alignment padding!
@@ -151,7 +120,7 @@ def make_bank(selected, records, archive):
         bid_to_pat[bid] = len(resident) // 128
         resident.extend(block)
     base = len(resident) // 128
-    assert base <= 872, f'resident blocks overflow: {base}'
+    assert base <= 840, f'resident blocks overflow: {base}'
 
     pieces = []
     for is_block, val, x, y, code in raw_pieces:
@@ -229,7 +198,7 @@ def build():
             and (r[3] != 1117 or r[0] in name_keys)
         )
         bank, sizes = make_bank(selected, active, archive)
-        assert sizes[0] <= 16384 and sizes[1] <= 32 and sizes[2] <= 1760, (name, sizes)
+        assert sizes[0] <= 16384 and sizes[1] <= 32 and sizes[2] <= 1728, (name, sizes)
         entry = f'    {{ {len(banks)//2048}, {len(bank)} }},'
         directory.append(entry)
         if index < 21 and index % 3 == 0:

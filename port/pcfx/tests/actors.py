@@ -2,6 +2,11 @@
 from pathlib import Path
 import re
 from struct import iter_unpack, unpack_from
+import sys
+
+import numpy as np
+sys.path.insert(0, 'tools')
+from tiling import pixels
 
 SHAPES = {
     0x0000: (1, 1),
@@ -36,7 +41,7 @@ for index, (sector, length) in enumerate(directory):
     palette_base = piece_base + pieces*4
     tiles = palette_base + palettes*32
     assert tiles <= 16384 and tiles+128*patterns <= len(bank)
-    assert 0 < patterns <= 1760 and 0 < palettes <= 32
+    assert 0 < patterns <= 1728 and 0 < palettes <= 32
     present = {r[0] for r in iter_unpack('<IHBBBBH', bank[16:piece_base])}
     if index < 21 and index % 3 < 2:
         assert present.intersection(labels) == {labels[0], labels[1]}
@@ -79,8 +84,9 @@ for index, (sector, length) in enumerate(directory):
         assert first+count <= pieces and pal < palettes
         color = palette_base + 32*pal
         assert bank[color:color+32] == archive[off:off+32]
-        out = bytearray(size)
-        cols = (w + 15) // 16
+        # Pieces may start anywhere in the frame and stick out of it.
+        wanted = pixels(archive[off+32:off+32+size], w, h)
+        out = np.zeros((wanted.shape[0] + 64, wanted.shape[1] + 32), np.uint8)
         for i in range(first, first+count):
             pattern, x, y = unpack_from('<HBB', bank, piece_base + 4*i)
             mirrored = pattern & 0x800
@@ -91,21 +97,16 @@ for index, (sector, length) in enumerate(directory):
             sw, sh = SHAPES[shape]
             ncells = sw * sh
             if shape:
-                assert not mirrored and pattern % ncells == 0 and pattern + ncells <= min(patterns, 872), (key, shape, pattern)
-                for dy in range(sh):
-                    for dx in range(sw):
-                        cell_idx = (y//16 + dy) * cols + (x//16 + dx)
-                        src = tiles + 128 * (pattern + dy * sw + dx)
-                        out[cell_idx*128:(cell_idx+1)*128] = bank[src:src+128]
-                continue
-            pos = (y//16*cols + x//16)*128
-            src = tiles+128*pattern
-            tile = bank[src:src+128]
+                assert not mirrored and pattern % ncells == 0 and pattern + ncells <= min(patterns, 840), (key, shape, pattern)
+            src = tiles + 128*pattern
+            part = pixels(bank[src:src + 128*ncells], 16*sw, 16*sh)
             if mirrored:
-                tile = b''.join(int(f'{v:016b}'[::-1], 2).to_bytes(2, 'little')
-                                for v, in iter_unpack('<H', tile))
-            out[pos:pos+128] = tile
-        assert out == archive[off+32:off+32+size], (index, key, anim)
+                part = part[:, ::-1]
+            area = out[y:y + 16*sh, x:x + 16*sw]
+            assert not (area.astype(bool) & part.astype(bool) & (area != part)).any(), (key, 'pieces disagree')
+            np.maximum(area, part, out=area)
+        assert not out[wanted.shape[0]:].any() and not out[:, wanted.shape[1]:].any(), (index, key, anim)
+        assert (out[:wanted.shape[0], :wanted.shape[1]] == wanted).all(), (index, key, anim)
         total += 1
 assert end == len(banks)
 print('Verified', total, 'object frames across', len(directory), 'VDC1 banks')

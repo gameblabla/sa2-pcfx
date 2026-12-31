@@ -67,6 +67,40 @@ NONMATCH("asm/non_matching/game/sa2/stage/background/StageBgUpdate_Zone2Acts12.i
 
         cursor = gBgOffsetsHBlankPrimary;
         dt = gStageTime * 0x18;
+#if PLATFORM_PCFX
+        {
+            // The port scrolls every second line, so work out only those. As
+            // below, the heat haze starts one line late.
+            s32 line, first;
+            for (line = 0; line < DISPLAY_HEIGHT - 1; line += 2) {
+                s32 y = camFracY + line;
+                if ((u32)(y - 111) < 10) {
+                    camFracX = (((y - 110) * cameraX) >> 5) & 0xFF;
+                } else if (y > 120) {
+                    camFracX = ((cameraX * 10) >> 5) & 0xFF;
+                }
+                cursor[line * 2] = camFracX;
+                cursor[line * 2 + 1] = camFracY;
+                if (y + (SIN((y * 8) & ONE_CYCLE) >> 12) >= 178) {
+                    break;
+                }
+                y++;
+                if (y + (SIN((y * 8) & ONE_CYCLE) >> 12) >= 178) {
+                    line++;
+                    break;
+                }
+            }
+            first = line;
+            for (line = (first + 2) & ~1; line < DISPLAY_HEIGHT; line += 2) {
+                s32 y = line - 1;
+                x0 = CLAMP_SIN_PERIOD((line - first) * 8);
+                cursor[line * 2] = camFracX + (SIN(x0) >> 13) + (COS((gStageTime * 2 + x0) & 0x3FF) >> 11)
+                    + (SIN(CLAMP_SIN_PERIOD(dt + y * 0x40)) >> 13);
+                cursor[line * 2 + 1] = (y - first) / 2 + camFracY + (SIN(x0) >> 12) + (COS(CLAMP_SIN_PERIOD(gStageTime + y * 8)) >> 10);
+            }
+            return;
+        }
+#endif
 
         // Sky and Clouds
         for (i = 0; i < DISPLAY_HEIGHT - 1; i++) {

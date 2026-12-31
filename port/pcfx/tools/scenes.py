@@ -197,7 +197,7 @@ def build():
             art = objects + extra
             selected = selected | {-1}
         bank, sizes = make_bank(selected, entries, art)
-        assert sizes[0] <= 16384 and sizes[1] <= 32 and sizes[2] <= 1760, (n, sizes)
+        assert sizes[0] <= 16384 and sizes[1] <= 32 and sizes[2] <= 1728, (n, sizes)
         backgrounds = [(i, background(screens, index[i])) for i in sorted(set(maps))]
         at = 4 + 8*len(backgrounds)
         table, body = pack('<I', len(backgrounds)), bytearray()

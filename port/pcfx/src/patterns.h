@@ -15,7 +15,9 @@ enum {
     VDC_PATTERNS  = VDC1_OBJECT_PATTERNS,
     OBJECT_LIMIT  = VDC1_OBJECT_LIMIT,
     CACHE_SLOTS   = VDC1_CACHE_SLOTS,
-    FIXED_OBJECTS = VDC1_FIXED_OBJECTS
+    FIXED_OBJECTS = VDC1_FIXED_OBJECTS,
+    OBJECT_BASE   = VDC1_OBJECT_BASE,
+    NO_PATTERN    = 0xffff
 };
 
 #ifndef PCFX_DISC
@@ -50,20 +52,20 @@ static inline void vram_cache_begin_frame(void)
     }
 }
 
-/* Returns a VDC1 pattern index [0, VDC_PATTERNS) ready for SATB use.
+/* Returns the place of a pattern in VDC1 ready for SATB use, or NO_PATTERN.
  * Callers should resolve patterns before starting the SATB stream so no
  * mid-SATB VRAM write-pointer switching is required. */
 static unsigned visible_pattern(unsigned pattern)
 {
     if (pattern < fixed_count)
-        return pattern;
+        return OBJECT_BASE + pattern;
 
     /* Fast path: find already-resident slot. */
     for (unsigned i = 0; i < CACHE_SLOTS; i++) {
         if (slot_keys[i] == pattern) {
             slot_gen[i] = cache_gen;
             cache_hits++;
-            return FIXED_OBJECTS + i;
+            return OBJECT_BASE + FIXED_OBJECTS + i;
         }
     }
 
@@ -89,12 +91,12 @@ static unsigned visible_pattern(unsigned pattern)
         }
     }
 
-    if (!found_empty && !best_score) return VDC_PATTERNS;
+    if (!found_empty && !best_score) return NO_PATTERN;
     if (!found_empty)
         cache_evictions++;
     cache_misses++;
 
-    unsigned slot = FIXED_OBJECTS + victim;
+    unsigned slot = OBJECT_BASE + FIXED_OBJECTS + victim;
 #ifdef PCFX_DISC
     vdc_set_vram_write(VDC1, slot * 64u);
     if (overflow_ram) {

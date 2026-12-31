@@ -26,16 +26,21 @@ extern void PcfxMenuEnter(unsigned id);
 extern void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
                            unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim);
 extern void PcfxReenterTitle(void);
+extern void PcfxMenuPalette(int step);
+extern void PcfxMenuWedge(unsigned step);
 static inline void PcfxTaDisplaySprite(Sprite *s)
 {
     const SpriteOffset *d = s->dimensions;
     int has_dim = d && d != (const void *)-1;
+    PcfxMenuPalette((s8)s->palId);
     PcfxMenuSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
                    has_dim ? d->offsetX : 0, has_dim ? d->offsetY : 0,
                    has_dim ? d->width : 0, has_dim ? d->height : 0, has_dim);
 }
 #undef DisplaySprite
 #define DisplaySprite(s) PcfxTaDisplaySprite(s)
+// Each angle of the sweep is a map made offline.
+#define ScreenMask_Right_OriginBottom(x, angle) PcfxMenuWedge(((angle) - DEG_TO_SIN(246.09375)) / DEG_TO_SIN(7.03125))
 #endif
 
 struct TimeAttackModeSelectionScreen {
@@ -201,8 +206,14 @@ void CreateTimeAttackModeSelectionScreen(void)
     s->graphics.anim = gUnknown_080E0384[TextElementOffset(lang, 5, 2)].anim;
     s->variant = gUnknown_080E0384[TextElementOffset(lang, 5, 2)].variant;
     s->prevVariant = -1;
+#if PLATFORM_PCFX
+    // The port centers the whole 240x160 picture.
+    s->x = 8;
+    s->y = 103;
+#else
     s->x = DISPLAY_CENTER_X - 112;
     s->y = DISPLAY_HEIGHT - 57;
+#endif
     s->oamFlags = SPRITE_OAM_ORDER(4);
     s->graphics.size = 0;
     s->animCursor = 0;

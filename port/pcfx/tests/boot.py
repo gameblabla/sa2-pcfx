@@ -68,7 +68,7 @@ frames, pieces, palettes, pattern_count = unpack_from("<4I", actor)
 desc = 16 + frames*12 + pieces*4 + palettes*32
 start = addresses["_screen_bank"] + 8192
 assert ram[start:start+desc] == actor[:desc]
-fixed_objects = 872 if pattern_count > 936 else pattern_count
+fixed_objects = 840 if pattern_count > 904 else pattern_count
 overflow = actor[desc+128*fixed_objects:desc+128*pattern_count]
 # Overflow patterns reside in KING page 0, outside a CPU RAM dump.
 slots = unpack_from('<64H', ram, addresses['_slot_keys'])

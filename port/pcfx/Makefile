@@ -25,14 +25,14 @@ build/charsel.h build/charsel.bin &: tools/charsel.py build/objects.bin build/ob
 	python3 tools/charsel.py
 build/coursesel.h build/coursesel.bin &: tools/coursesel.py build/objects.bin build/objects.idx
 	python3 tools/coursesel.py
-build/menus.h build/menus.bin &: tools/menus.py build/objects.bin build/objects.idx
+build/menus.h build/menus.bin &: tools/menus.py build/objects.bin build/objects.idx build/screens.h build/screens.bin
 	python3 tools/menus.py
 build/scenes.h build/scenes.bin &: ../../src/game/sa2/special_stage/data.c tools/scenes.py tools/actors.py tools/pack.py build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
 	python3 tools/scenes.py
 build/audio_map.h build/sfx.bin &: tools/audio.py
 	python3 tools/audio.py
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h build/audio_map.h src/audio.h
-build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
+build/actors.h build/actors.bin &: tools/actors.py tools/tiling.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
 build/main.o: build/scenes.h src/scene.h src/cutscene.h src/sat.h src/actors.h
 build/main.o: build/actors.h src/objects.h src/occlusion.h src/patterns.h src/kram_map.h src/effects.h src/special.h ../../include/platform/pcfx/special.h
@@ -47,7 +47,7 @@ $(CORE): FORCE
 LEAF := ../../data/sa2/maps/zone_1/act_1/tilemaps
 build/objects.bin build/objects.idx &: tools/objects.py tools/pack.py ../../graphics/sa2/obj_tiles_4bpp.inc $(wildcard ../../graphics/sa2/obj_tiles/4bpp/*/*.png) | build
 	python3 tools/objects.py
-build/leaf.h build/player.bin &: tools/pack.py build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
+build/leaf.h build/player.bin &: tools/pack.py tools/tiling.py build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
 	python3 $< $(LEAF) build/leaf.h
 build/main.o: build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
 .PHONY: check
@@ -68,6 +68,8 @@ check: build/title.bin build/charsel.bin build/actors.bin build/leaf.h build/act
 	build/check-play
 	cc -std=c11 -Wall -Werror -ffunction-sections -Ibuild -Isrc tests/residency.c -Wl,--gc-sections -o build/check-residency
 	build/check-residency
+	cd ../.. && cc $(HOST_FLAGS) -iquote src -O1 -w port/pcfx/tests/lava.c src/trig.c -Wl,--gc-sections -o $(HOST_DIR)/check-lava
+	build/check-lava
 	python3 tests/terrain.py
 	python3 tests/screens.py
 	python3 tests/objects.py

@@ -4,6 +4,23 @@ from pack import color
 from terrain import terrain_bank
 
 
+# True Area 53 has a 256x160 picture: the planet at the top, then stars. A copy
+# of it below would show a second planet, so the other 80 lines are star rows
+# in a new order, some of them mirrored. (source row, mirrored, columns moved)
+STARS = ((17, 1, 5), (14, 0, 11), (19, 1, 19), (12, 0, 23), (16, 1, 13),
+         (13, 1, 27), (18, 0, 9), (15, 1, 21), (12, 1, 3), (17, 0, 15))
+
+
+def extend_sky(entries):
+    rows = list(entries)
+    for row, mirrored, moved in STARS:
+        line = entries[row*32:row*32 + 32]
+        if mirrored:
+            line = [d ^ 0x400 for d in reversed(line)]
+        rows += line[moved:] + line[:moved]
+    return rows
+
+
 def scenery_bank(data, base, bg, root, foreground):
     def palette(directory):
         lines = (directory / 'palette.pal').read_text().splitlines()[3:]
@@ -18,7 +35,10 @@ def scenery_bank(data, base, bg, root, foreground):
         assert width == 32 and 0 < height <= 64
         assert base <= grid <= base+len(data)-width*height*2
         assert base <= tiles <= base+len(data)-size
-        entries = unpack_from(f'<{width*height}H', data, grid-base)
+        entries = list(unpack_from(f'<{width*height}H', data, grid-base))
+        if root.name == 'act_ta53':
+            assert height == 20
+            entries, height = extend_sky(entries), 30
         converted = terrain_bank(data[tiles-base:tiles-base+size], entries)
         lookup = unpack_from('<4096H', converted)
         patterns = converted[8192:]

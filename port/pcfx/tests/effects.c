@@ -60,6 +60,16 @@ int main(void)
     assert(fx_band_count == 2);
     assert(fx_bands[0].bx == 0 && fx_bands[1].line == 89 && fx_bands[1].bx == (300 & 255));
 
+    /* TA53: the planet stays in the middle whatever the camera does. */
+    v.level = 29;
+    v.bg3_x = 77;
+    v.bg3_y = 33;
+    v.ticks = 1000;
+    build_zone_bands(&v, 500);
+    assert(fx_band_count == 1);
+    assert(fx_bands[0].line == 0 && fx_bands[0].bx == 0 && fx_bands[0].by == 0);
+    v.bg3_y = 0;
+
     /* Sky Canyon boss: clouds speed up toward the bottom. */
     static unsigned char shifts[160];
     for (int i = 0; i < 160; i++) shifts[i] = i < 130 ? 6 : 2;

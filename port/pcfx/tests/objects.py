@@ -5,6 +5,8 @@ import sys
 from PIL import Image, ImageChops
 sys.path.insert(0, 'tools')
 from objects import frames as source_frames
+from tiling import pixels
+import numpy as np
 
 archive = Path('build/objects.bin').read_bytes()
 records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
@@ -61,6 +63,22 @@ def unflip_piece(tile, flags):
         tile = bytes(out)
     return tile
 
+def assemble(size, w, h, first, last):
+    """Draw a pose the way the VDC does and return its pixels."""
+    rows, cols = (h+15)//16*16, (w+15)//16*16
+    out = np.zeros((rows + 32, cols + 32), np.uint8)
+    for j in range(first, last, 2):
+        raw, xy = pieces[j:j+2]
+        pattern = raw & 0x1fff
+        x, y = (xy & 255)-128+w//2, (xy >> 8)-128+h
+        assert 0 <= x < w and 0 <= y < h
+        part = pixels(bytes(unflip_piece(bank[pattern*128:pattern*128+128], raw)), 16, 16)
+        area = out[y:y+16, x:x+16]
+        assert not (area.astype(bool) & part.astype(bool) & (area != part)).any()
+        np.maximum(area, part, out=area)
+    assert not out[rows:].any() and not out[:, cols:].any()
+    return out[:rows, :cols]
+
 char_specs = [
     ('sonic', 0, 91, (9, 55, 75), None),
     ('cream', 91, 182, (100, 146, 166), (455, 471)),
@@ -89,15 +107,8 @@ for idx, (cname, alo, ahi, ranms, crange) in enumerate(char_specs):
     assert frames[-2] == 65535
     for i, (_, offset, size, _, w, h, _) in enumerate(body):
         assert frames[2*i+3]-frames[2*i+1] <= 2*slots
-        out = bytearray(size)
-        for j in range(frames[2*i+1], frames[2*i+3], 2):
-            raw, xy = pieces[j:j+2]
-            pattern = raw & 0x1fff
-            x, y = (xy & 255)-128+w//2, (xy >> 8)-128+h
-            assert x % 16 == y % 16 == 0
-            start = (y//16*((w+15)//16) + x//16)*128
-            out[start:start+128] = unflip_piece(bank[pattern*128:pattern*128+128], raw)
-        assert out == archive[offset+32:offset+32+size], cname
+        shown = assemble(size, w, h, frames[2*i+1], frames[2*i+3])
+        assert (shown == pixels(archive[offset+32:offset+32+size], w, h)).all(), cname
     stride = 1 + rot_steps
     rot_keys = [r[0] - key_base for r in body if r[3] in ranms]
     assert rot_count == len(rot_keys)
@@ -115,12 +126,6 @@ for idx, (cname, alo, ahi, ranms, crange) in enumerate(char_specs):
         assert [frames[2*(comp_first+i)] for i in range(comp_count)] == [r[0] - comp_key_base for r in comp]
         for i, (_, offset, size, _, w, h, _) in enumerate(comp):
             fi = comp_first + i
-            out = bytearray(size)
-            for j in range(frames[2*fi+1], frames[2*fi+3], 2):
-                raw, xy = pieces[j:j+2]
-                pattern = raw & 0x1fff
-                x, y = (xy & 255)-128+w//2, (xy >> 8)-128+h
-                start = (y//16*((w+15)//16) + x//16)*128
-                out[start:start+128] = unflip_piece(bank[pattern*128:pattern*128+128], raw)
-            assert out == archive[offset+32:offset+32+size], 'cheese'
+            shown = assemble(size, w, h, frames[2*fi+1], frames[2*fi+3])
+            assert (shown == pixels(archive[offset+32:offset+32+size], w, h)).all(), 'cheese'
     print(f'Verified {cname}: {len(body)} base + {rot_count*rot_steps} rot + {comp_count} comp frames')

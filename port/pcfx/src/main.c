@@ -19,6 +19,10 @@ static unsigned screen_fade_shown; // Last fade written to the palettes
 static StageView player;
 static int camera, paused, in_title;
 
+#ifdef PCFX_TEST_STATS
+volatile int test_warp[2];
+#endif
+
 static int stage_active(void);
 int PcfxStageSuspended(unsigned keys)
 {
@@ -120,7 +124,7 @@ static COLD void display(void)
     install_stage_fetch();
     king_enable_microprogram();
     tetsu_set_video_mode(TETSU_LINES_262,0,TETSU_DOTCLOCK_5MHz,
-                         TETSU_COLORS_256,TETSU_COLORS_16,0,1,1,1,1,1,0);
+                         TETSU_COLORS_16,TETSU_COLORS_16,1,1,1,1,1,1,0);
 }
 
 #include <eris/cd.h>
@@ -173,7 +177,7 @@ static COLD int load_player(unsigned ch)
     sector += dir_sectors;
     unsigned bytes = fixed * 128;
     if (!load_bank(sector, level_start, level_start + bytes)) return 0;
-    vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
+    vdc_set_vram_write(VDC0, VDC0_PLAYER * 64);
     vdc_vram_stream(VDC0);
     for (unsigned i = 0; i < bytes / 2; i++)
         vdc_vram_put(VDC0, ((const u16 *)level_start)[i]);
@@ -218,12 +222,14 @@ static void reveal_menu(u16 backdrop)
 // one, so turning sprites off is not enough to forget the old screen.
 static void blank_sprites(void)
 {
+    vdc_layers[VDC1] = VDC_CR_SB;
     for (int chip = 0; chip < 2; chip++) {
         vdc_setreg(chip ? VDC1 : VDC0, VDC_REG_CR, 0);
         vdc_set_vram_write(chip ? VDC1 : VDC0, 0xff00);
         vdc_vram_stream(chip ? VDC1 : VDC0);
         for (int i = 0; i < 256; i++) vdc_vram_put(chip ? VDC1 : VDC0, 0);
         vdc_set_satb_address(chip ? VDC1 : VDC0, 0xff00);
+        sat_shown[chip] = 0;
     }
 }
 
@@ -394,6 +400,9 @@ void wait_pcfx_field(void)
     }
     else if (in_title && pending_title_valid && pending_title_fade_valid)
         fade_prepare(pending_title_bldCnt, pending_title_bldAlpha, pending_title_bldY);
+#ifdef PCFX_TEST_STATS
+    tick_lines = (raster_fields - tick_field) * 263 + (unsigned)raster_line();
+#endif
     // Palettes may only change in the blank.
     if (stage_active() && !fade_ready && tick_is_late()) return;
     game_screen_wait_frame();
@@ -572,6 +581,17 @@ int main(void)
         }
         run_game_frame(&state.held, &state.pressed, &state.released);
         if (coursesel_active || charsel_active || cutscene_active || scene_active || title_request) continue;
+#ifdef PCFX_TEST_STATS
+        if (test_warp[0]) {
+            // An emulator check moved the player: world position in pixels.
+            extern int gPlayer[], gCamera[];
+            gPlayer[2] = test_warp[0] << 8;
+            gPlayer[3] = test_warp[1] << 8;
+            gCamera[0] = test_warp[0] - WIDTH / 2;
+            gCamera[1] = test_warp[1] - HEIGHT / 2;
+            test_warp[0] = 0;
+        }
+#endif
 #ifdef PCFX_TEST_CAMPAIGN
         // Exercise the real results, save, unlock, course and ending tasks.
         // Only the act clear itself is simulated.
@@ -618,23 +638,19 @@ int main(void)
         if (frame) upload(0x2000 + animation[0]*16, frame, animation[1]);
         update(x,y);
         stage_background(PcfxIntroFrame);
-        unsigned player_end = sizeof actor_tiles / 128 + active_layout[4] + 2 * active_layout[5]
+        unsigned player_end = VDC0_PLAYER + active_layout[4] + 2 * active_layout[5]
             + (active_layout[12] ? 8 : 0);
         if (!stage_brightness || player.level == 29) {
             // No pose is streamed during an intro or while Super Sonic flies.
             // Lend its slots to the icon row or the final boss.
             cached_pose = cached_comp = 65535;
-            player_end = sizeof actor_tiles / 128 + active_layout[4];
-            if (stage_brightness) {
-                // The arm needs more room. The next stage reloads these poses.
-                player_end -= 64;
-                loaded_character = -1;
-            }
+            player_end = VDC0_PLAYER + active_layout[4];
         }
         arena_begin(player_end, fields & 1);
         if (!stage_brightness) {
             effects_timer_stop();
             sprite_begin();
+            hud_clear();
             oam_scan(&player, 0, 0);
             draw_objects(&player, camera, x, y);
             continue;

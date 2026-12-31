@@ -33,10 +33,6 @@ static int menu_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int co
     const u16 *cg = map + w * h;
     if (copy_pal) {
         for (int i = pal_offset ? pal_offset : 1; i < 256; i++) menu_pal[i] = palette[i];
-    } else if (id == TM_TA_ORANGE_BG) {
-        for (int i = 1; i < 16; i++) menu_pal[i] = palette[i];
-    } else if (id == TM_MP_ORANGE_BG) {
-        for (int i = 240; i < 256; i++) menu_pal[i] = palette[i];
     }
     upload(cg_addr, cg, size);
     int ox = (w == 30) ? 1 : 0;
@@ -55,35 +51,38 @@ static int menu_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int co
     return 1;
 }
 
+enum { WEDGE_BAT = 0x21000, WEDGE_CG = 0x2a000 };
+static unsigned mn_wedge;
+
+// Steps count down from fully colored to 0, the menu's resting picture.
+void PcfxMenuWedge(unsigned step)
+{
+    if (step < MENU_WEDGE_STEPS) mn_wedge = step;
+}
+
+static void menu_wedge_commit(void)
+{
+    king_set_bat_cg_addr(KING_BG3, (WEDGE_BAT >> 10) + mn_wedge, WEDGE_CG >> 10);
+}
+
 void PcfxMenuEnter(unsigned id)
 {
     if (id >= 3) return;
     begin_screen_load();
     resident_act = -1; // Menu data replaces level_start and VDC1 patterns.
     resident_actors_sector = -1;
-    unsigned bg0 = TM_TA_AND_MP_WHITE_BG;
-    unsigned bg3 = TM_TA_ORANGE_BG;
-    if (id == 1) bg3 = TM_MP_ORANGE_BG;
-    else if (id == 2) {
-        bg0 = TM_OPTIONS_BG0;
-        bg3 = TM_OPTIONS_LANGUAGE_SELECT;
-    }
-    menu_load_bg(bg0, 0x20000, 0x22000, 1, 0);
-    menu_load_bg(bg3, 0x21000, 0x2a000, 0, 0);
-    if (id == 0 || id == 1) {
-        /* Clear BG3 BAT to tile 0 (transparent) so Tetsu shows the active orange backdrop color. */
-        king_set_kram_write(0x21000, 1);
-        for (int i = 0; i < 4096; i++) king_kram_write(0);
-    }
-    if (id == 0) {
-        /* Time Attack: warm orange-gold backdrop (GBA TA menu). */
-        menu_backdrop = 0xa86bu;
-    } else if (id == 1) {
-        /* Multiplayer: warm amber-orange backdrop (GBA MP menu). */
-        menu_backdrop = 0x926cu;
-    } else if (id == 2) {
+    if (id == 2) {
+        menu_load_bg(TM_OPTIONS_BG0, 0x20000, 0x22000, 1, 0);
+        menu_load_bg(TM_OPTIONS_LANGUAGE_SELECT, 0x21000, 0x2a000, 0, 0);
         /* Options: crisp blue-teal backdrop matching SA2 menu tint. */
         menu_backdrop = 0x52b6u;
+    } else {
+        // White, with the GBA's green or amber wedge on BG3.
+        menu_backdrop = MENU_WHITE;
+        menu_pal[1] = id == 0 ? MENU_GREEN : MENU_ORANGE;
+        king_set_bg_size(KING_BG3, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
+        PcfxMenuWedge(MENU_WEDGE_STEPS - 1);
+        menu_wedge_commit();
     }
 
     static u16 mn_code[] = {
@@ -107,6 +106,13 @@ void PcfxMenuEnter(unsigned id)
                    level_start, level_start + menu_banks[id].bytes)) {
         errors |= 0x10000;
         return;
+    }
+    if (menu_banks[id].wedge_bytes) {
+        const u16 *maps = (const u16 *)(level_start + menu_banks[id].wedge);
+        const unsigned bats = MENU_WEDGE_STEPS * 1024;
+        _Static_assert(WEDGE_BAT + MENU_WEDGE_STEPS * 1024 <= WEDGE_CG, "wedge maps overlap their tiles");
+        upload(WEDGE_BAT, maps, bats * 2);
+        upload(WEDGE_CG, maps + bats, menu_banks[id].wedge_bytes - bats * 2);
     }
     const u16 *pal = (const u16 *)level_start;
     for (int i = 0; i < 256; i++) set_sprite_color(i, pal[i]);
@@ -132,6 +138,11 @@ void PcfxMenuEnter(unsigned id)
     menu_active = (int)(id + 1);
 }
 
+// The GBA highlights an item by giving it its neighbor's palette. Items are
+// neighboring variants, so that is the palette of the next or last frame.
+static int mn_borrow;
+void PcfxMenuPalette(int step) { mn_borrow = step; }
+
 void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
                     unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim)
 {
@@ -145,9 +156,7 @@ void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
         int ax = rot_scale ? 0 : (has_dim ? (fx ? (w_dim - ox) : ox) : 0);
         int ay = rot_scale ? 0 : (has_dim ? (fy ? (h_dim - oy) : oy) : 0);
         int base_x = x + 8 - ax;
-        int base_y = y + (menu_active == 3 ? 40 : 20) - ay;
-        if (menu_active != 3 && base_y + (int)f->h > HEIGHT - 4)
-            base_y = HEIGHT - 4 - (int)f->h;
+        int base_y = y + 40 - ay;
         for (unsigned j = 0; j < f->count && mn_sprite_count < 64; j++) {
             const MenuPiece *p = mn_pieces + f->first + j;
             int pw = (p->cg & 1) ? 32 : 16;
@@ -157,7 +166,7 @@ void PcfxMenuSprite(unsigned anim, unsigned variant, int x, int y,
             int sx = base_x + px;
             int sy = base_y + py;
             if (sx <= -pw || sx >= WIDTH || sy <= -ph || sy >= HEIGHT) continue;
-            unsigned attr = f->pal | 0x0080u | (fx << 11) | (fy << 15)
+            unsigned attr = f[mn_borrow].pal | 0x0080u | (fx << 11) | (fy << 15)
                           | ((p->cg & 1) ? 0x0100u : 0u)
                           | ((p->cg & 2) ? 0x1000u : 0u);
             vdc_vram_put(VDC1, (u16)(sy + 64));
@@ -175,10 +184,12 @@ static void menus_begin_frame(void)
     vdc_set_vram_write(VDC1, 0xff00);
     vdc_vram_stream(VDC1);
     mn_sprite_count = 0;
+    mn_borrow = 0;
 }
 
 static void menus_end_frame(void)
 {
+    if (menu_active != 3) menu_wedge_commit();
     while (mn_sprite_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
     vdc_set_satb_address(VDC1, 0xff00);
     reveal_menu(menu_backdrop);

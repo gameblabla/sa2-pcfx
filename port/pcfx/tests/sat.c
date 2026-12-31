@@ -7,7 +7,9 @@ typedef unsigned char u8;
 #include "world.h"
 #define VDC0 0
 #define VDC1 1
-#define vdc_setreg(chip, reg, value) ((void)0)
+#define VDC_CR_SB 0x40
+#define VDC_DCR_SATB_AUTO 0x10
+#define vdc_setreg(chip, reg, value) ((void)(value))
 #define vdc_vram_stream(chip) ((void)0)
 #define vdc_set_satb_address(chip, addr) assert((addr) == 0xff00)
 static u16 vram[2][65536];
@@ -104,9 +106,61 @@ static void check_occlusion(void)
     }
 }
 
+// Cells a chip's entries put on one line.
+static int cells_at(int chip, int line)
+{
+    int found = 0;
+    for (unsigned i = 0; i < sprite_count[chip]; i++) {
+        const u16 *entry = sprite_sat[chip][i];
+        int y = entry[0] - 64;
+        if (line >= y && line < y + (int)sat_height_cells(entry[3])*16) found += (int)sat_width_cells(entry[3]);
+    }
+    return found;
+}
+
+static void check_place(void)
+{
+    arena_forget();
+    arena_begin(900, 0);
+    // With room on VDC1 a piece stays whole.
+    sprite_begin();
+    place_object(40, 50, 64, 0x3100, 0);
+    assert(sprite_count[VDC1] == 1 && !sprite_count[VDC0] && sprite_sat[VDC1][0][2] == 128);
+
+    // VDC1 is full on the last 16 lines and VDC0 has one cell left on all.
+    // Halves and quarters still show every line of a 32x64 piece.
+    sprite_begin();
+    for (int i = 0; i < 16; i++) assert(sprite_queue(VDC1, i*16, 98, 0, 0));
+    for (int i = 0; i < 15; i++) for (int j = 0; j < 4; j++) assert(sprite_queue(VDC0, i*16, 50 + j*16, 0, 0));
+    int before[2][240];
+    for (int c = 0; c < 2; c++) for (int y = 0; y < 240; y++) before[c][y] = cells_at(c, y);
+    place_object(40, 50, 64, 0x3100, 0);
+    for (int y = 50; y < 98; y++)
+        assert(cells_at(0, y) + cells_at(1, y) == before[0][y] + before[1][y] + 2);
+    // One of the two cells fits below.
+    assert(cells_at(0, 100) == 16 && cells_at(1, 100) == 16);
+    for (int c = 0; c < 2; c++) for (int y = 0; y < 240; y++) {
+        assert(cells_at(c, y) <= 16 && cells_at(c, y) == sprite_lines[c][y]);
+    }
+
+    // Halves of a flipped piece trade places.
+    for (unsigned flip = 0; flip < 2; flip++) {
+        sprite_begin();
+        for (int i = 0; i < 15; i++) assert(sprite_queue(VDC1, i*16, 0, 0, 0) && sprite_queue(VDC0, i*16, 0, 0, 0));
+        place_object(200, 0, 70, flip ? 0x0900 : 0x0100, 0);
+        assert(sprite_count[VDC1] == 16 && sprite_count[VDC0] == 16);
+        assert(sprite_sat[VDC1][15][1] == 232 && sprite_sat[VDC1][15][2] == (70 + flip)*2);
+        assert(sprite_sat[VDC0][15][1] == 248 && !(sprite_sat[VDC0][15][3] & 0x100));
+        int held, slot = arena_take(71 - flip, 1, &held);
+        assert(held && sprite_sat[VDC0][15][2] == slot*2);
+    }
+}
+
 int main(void)
 {
     check_raise();
+    check_place();
+    arena_forget();
     check_occlusion();
     sprite_begin();
     for (int chip = 0; chip < 2; chip++) {
@@ -149,11 +203,11 @@ int main(void)
     spill_object(32, 0, 2, 0);
     assert(sprite_sat[0][0][2] == 2000 && sprite_sat[0][1][2] == 2018 && wr[VDC0] == before);
     // A cached VDC1 slot may hold something else next time.
-    spill_object(48, 0, VDC1_FIXED_OBJECTS, 0);
+    spill_object(48, 0, VDC1_OBJECT_BASE + VDC1_FIXED_OBJECTS, 0);
     sprite_begin();
     arena_begin(1000, 0);
     before = wr[VDC0];
-    spill_object(48, 0, VDC1_FIXED_OBJECTS, 0);
+    spill_object(48, 0, VDC1_OBJECT_BASE + VDC1_FIXED_OBJECTS, 0);
     assert(wr[VDC0] != before);
     // Any other screen can overwrite it all.
     arena_forget();

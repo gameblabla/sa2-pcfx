@@ -18,6 +18,10 @@ enum {
     PLAYER_FX_PALETTE = BOOST_PALETTE + 1
 };
 
+// VDC0 holds the shared 16x16 patterns, then the player's. The HUD's 8x8 font
+// follows its map on VDC1.
+enum { VDC0_PLAYER = sizeof actor_tiles / 128, HUD_FONT = 64 };
+
 // Sprite colors before any fade. Stage fades blend from these.
 static u16 sprite_pal[256];
 static unsigned stage_fade; // Weight 0 to 16, bit 5 for white
@@ -49,11 +53,15 @@ static COLD void init_actors(void)
 {
     vdc_init_5MHz(VDC0);
     vdc_init_5MHz(VDC1);
-    tetsu_set_vdc_palette(0,256);
+    tetsu_set_vdc_palette(256,256);
     for (unsigned i=0; i<sizeof actor_colors/2; i++) set_sprite_color(i,actor_colors[i]);
-    vdc_set_vram_write(VDC0,0);
-    for (unsigned i=0; i<sizeof actor_tiles/2; i++)
-        vdc_vram_write(VDC0,actor_tiles[i]);
+    vdc_set_vram_write(VDC0, 0);
+    vdc_vram_stream(VDC0);
+    for (unsigned i = 0; i < sizeof actor_tiles / 2; i++) vdc_vram_put(VDC0, actor_tiles[i]);
+    // The HUD's digits start four pixels off the cells.
+    vdc_setreg(VDC1, VDC_REG_MWR, 0);
+    vdc_setreg(VDC1, VDC_REG_BXR, 4);
+    vdc_setreg(VDC1, VDC_REG_BYR, 0);
     vdc_setreg(VDC0,VDC_REG_CR,VDC_CR_SB);
     vdc_setreg(VDC0,VDC_REG_DCR,VDC_DCR_SATB_AUTO);
 }
@@ -62,9 +70,9 @@ static COLD void init_actors(void)
 // absorb shared tiles when the preferred SAT or scanline is full.
 static int shared_sprite(int front, int x, int y, unsigned pattern, unsigned attr)
 {
-    if (front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr)) return 1;
+    if (front && sprite_queue(VDC1, x, y, VDC1_SHARED_BASE + pattern, attr)) return 1;
     if (sprite_queue(VDC0, x, y, pattern, attr)) return 1;
-    if (!front && sprite_queue(VDC1, x, y, VDC1_OBJECT_PATTERNS + pattern, attr)) return 1;
+    if (!front && sprite_queue(VDC1, x, y, VDC1_SHARED_BASE + pattern, attr)) return 1;
     DROP(DROP_SHARED);
     return 0;
 }
@@ -88,6 +96,46 @@ static void oam_scan(const StageView *view, int left, int top)
     }
 }
 
+// VDC1's background shows the time, rings and score, in front of its sprites
+// and VDC0's. As sprites the 8 pixel digits took a whole fetch each, and a boss at the top of the screen lost
+// parts to them. Only the cells that change are written, with the sprites.
+static u16 hud_cells[4*32], hud_shown[4*32];
+
+static void hud_clear(void) { memset(hud_cells, 0, sizeof hud_cells); }
+
+static int hud_digit(unsigned key, int x, int y, unsigned palette)
+{
+    unsigned glyph = key - (hud_font_key[0] | (unsigned)hud_font_key[1] << 16);
+    if (glyph > 20 || (glyph & 1) || (y && y != 14)) return 0;
+    if (glyph == 20) x++;
+    if ((x & 7) != 4 || (unsigned)x >= WIDTH - 8) return 0;
+    u16 *cell = hud_cells + (y ? 64 : 0) + (x + 4) / 8;
+    // Tile 0 of the font is empty. A glyph has two tiles for each height.
+    unsigned tile = 1 + glyph * 2 + (y ? 2 : 0);
+    cell[0] = (u16)(palette << 12 | tile);
+    cell[32] = (u16)(palette << 12 | (tile + 1));
+    return 1;
+}
+
+static void hud_commit(void)
+{
+    int open = 0;
+    for (unsigned i = 0; i < 4*32; i++) {
+        if (hud_cells[i] == hud_shown[i]) {
+            open = 0;
+            continue;
+        }
+        if (!open) {
+            vdc_set_vram_write(VDC1, i);
+            vdc_vram_stream(VDC1);
+            open = 1;
+        }
+        hud_shown[i] = hud_cells[i];
+        vdc_vram_put(VDC1, hud_cells[i] + HUD_FONT);
+    }
+    vdc_layers[VDC1] = VDC_CR_SB | VDC_CR_BB;
+}
+
 // The engine publishes extended OAM in display order. Each HUD entry
 // references a complete preconverted frame through its logical OBJ slot.
 static int draw_hud(void)
@@ -107,6 +155,7 @@ static int draw_hud(void)
             unsigned candidate = f[0] | ((unsigned)f[1] << 16);
             if (candidate > key) break;
             if (candidate != key) continue;
+            if (hud_digit(key, x, y, f[3])) break;
             for (int k = 0, column = 0, row = 0; k < f[5] && n < 48; k++) {
                 n += shared_sprite(1, x + 16*column, y + 16*row, f[2]+k, f[3]);
                 if (++column == f[4]) {
@@ -148,7 +197,7 @@ static void prepare_pose(unsigned frame)
         king_set_kram_read(0x80000000u + (pattern-fixed)*64, 1);
         king_kram_stream();
         unsigned slot = fixed + pose_slot*slots + (i-first)/2;
-        vdc_set_vram_write(VDC0, sizeof actor_tiles/2 + slot*64);
+        vdc_set_vram_write(VDC0, (VDC0_PLAYER + slot)*64);
         vdc_vram_stream(VDC0);
         for (int j=0; j<64; j++) vdc_vram_put(VDC0, king_kram_get());
     }
@@ -167,7 +216,7 @@ static void prepare_comp_pose(unsigned frame)
         king_set_kram_read(0x80000000u + (pattern-fixed)*64, 1);
         king_kram_stream();
         unsigned slot = fixed + 2*slots + comp_slot*4 + (i-first)/2;
-        vdc_set_vram_write(VDC0, sizeof actor_tiles/2 + slot*64);
+        vdc_set_vram_write(VDC0, (VDC0_PLAYER + slot)*64);
         vdc_vram_stream(VDC0);
         for (int j=0; j<64; j++) vdc_vram_put(VDC0, king_kram_get());
     }
@@ -289,7 +338,7 @@ static void draw_player_fx_oam(const StageView *view)
             unsigned pfy = (raw >> 14) & 1u;
             unsigned vdc_pat;
             if (pattern < fixed) {
-                vdc_pat = sizeof actor_tiles / 128 + pattern;
+                vdc_pat = VDC0_PLAYER + pattern;
             } else {
                 // Leave the objects some of the arena.
                 int held, slot = copies < 32 ? arena_take(ARENA_PLAYER | pattern, 1, &held) : -1;
@@ -349,7 +398,7 @@ static int draw_companion_oam(int n)
             unsigned pfy = (raw >> 14) & 1u;
             if (pattern >= fixed)
                 pattern = fixed + 2 * slots + comp_slot * 4 + (j - first) / 2;
-            sprite_queue(VDC0, x + 12 + dx, y + 24 + dy, sizeof actor_tiles / 128 + pattern,
+            sprite_queue(VDC0, x + 12 + dx, y + 24 + dy, VDC0_PLAYER + pattern,
                    pal | terrain_priority(entry) | (((flip & 1) ^ pfx) << 11) | ((((flip >> 1) & 1) ^ pfy) << 15));
             n++;
         }
@@ -357,8 +406,14 @@ static int draw_companion_oam(int n)
     return n;
 }
 
+// They come after the other objects. A dozen rings leave a hurt player at
+// one spot, and would push a boss off those lines.
+static int rings_due;
+
 static void draw_rings_oam(void)
 {
+    if (!rings_due) return;
+    rings_due = 0;
     // SA2_ANIM_RING tile keys: 4 consecutive 16x16 (4-tile) frames.
     enum { RING_KEY_BASE = 121277, RING_KEY_LAST = 121289 };
     for (unsigned i = 0; i < oam_count; i++) {
@@ -376,6 +431,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
     int n = 0;
 
     sprite_begin();
+    hud_clear();
     oam_scan(p, 0, 0);
     if (!camera) {
         // SA2 reserves the first OBJ slots for the single-player body.
@@ -404,7 +460,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
             if (pattern >= fixed)
                 pattern = fixed + pose_slot*slots + (i-player_frames[2*frame+1])/2;
             int px = p->anchor_x + dx, py = p->anchor_y + dy;
-            if (!sprite_queue(VDC0, px, py, sizeof actor_tiles/128+pattern,(p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15))
+            if (!sprite_queue(VDC0, px, py, VDC0_PLAYER+pattern,(p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15))
                 && px > -16 && px < WIDTH && py > -16 && py < HEIGHT)
                 DROP(DROP_PLAYER);
             n++;
@@ -413,8 +469,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
         n = draw_companion_oam(n);
         // Draw boost afterimages and double-jump / attack FX.
         draw_player_fx_oam(p);
-        // Draw static, scattered, and magnetic rings from live SA2 OAM (exact offsetX=8, offsetY=16).
-        draw_rings_oam();
+        rings_due = 1;
     } else {
         for (int i=0; i<ring_count; i++) {
             int x = rings[2*i]-c->x-8, y = rings[2*i+1]-c->y-16;

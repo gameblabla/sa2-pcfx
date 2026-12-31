@@ -235,6 +235,6 @@ static void scene_draw(StageView *view)
     }
     sprite_begin();
     oam_scan(view, object_left, object_top);
-    arena_begin(sizeof actor_tiles / 128, fields & 1);
+    arena_begin(VDC0_PLAYER, fields & 1);
     draw_objects(view, 0, 0, 0);
 }

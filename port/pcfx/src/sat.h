@@ -5,7 +5,7 @@ static LOW_RAM u16 sprite_sat[2][64][4];
 static unsigned sprite_count[2];
 // Entries past this one can still move in front of the player on VDC0.
 static unsigned sprite_front;
-static LOW_RAM u8 sprite_lines[2][HEIGHT];
+static LOW_RAM u8 sprite_lines[2][HEIGHT] __attribute__((aligned(4)));
 
 // Emulator checks can count what a field failed to show, by cause.
 enum { DROP_SAT, DROP_PATTERN, DROP_PALETTE, DROP_CLIP, DROP_PLAYER, DROP_SHARED, DROP_CAUSES };
@@ -29,16 +29,24 @@ static inline unsigned sat_height_cells(unsigned attr)
     return 1u;
 }
 
+// Only stages turn on a background, for the HUD on VDC1.
+static u16 vdc_layers[2] = { VDC_CR_SB, VDC_CR_SB };
+
+static unsigned sat_shown[2] = { 64, 64 }; // Entries in VRAM
+
 static void sprite_commit_sat(int chip)
 {
     vdc_set_vram_write(chip, 0xff00);
     vdc_vram_stream(chip);
     const u16 *entry = sprite_sat[chip][0], *end = entry + sprite_count[chip] * 4;
-    unsigned unused = (64 - sprite_count[chip]) * 4;
+    // Entries past the last table are empty already.
+    unsigned count = sprite_count[chip];
+    unsigned unused = count < sat_shown[chip] ? (sat_shown[chip] - count) * 4 : 0;
+    sat_shown[chip] = count;
     while (entry < end) vdc_vram_put(chip, *entry++);
     while (unused--) vdc_vram_put(chip, 0);
     vdc_set_satb_address(chip, 0xff00);
-    vdc_setreg(chip, VDC_REG_CR, VDC_CR_SB);
+    vdc_setreg(chip, VDC_REG_CR, vdc_layers[chip]);
     vdc_setreg(chip, VDC_REG_DCR, VDC_DCR_SATB_AUTO);
 }
 
@@ -51,21 +59,25 @@ static void sprite_begin(void)
 
 // Take width cells on every line, or none if one of them is full. Four lines
 // share a word: adding 111 to a count above 16 sets the top bit of its byte.
-static int lines_reserve(u8 *first, u8 *end, unsigned width)
+static int lines_reserve(unsigned chip, unsigned first, unsigned end, unsigned width)
 {
     typedef unsigned __attribute__((may_alias)) Lines;
-    u8 *p = first;
-    for (; p < end && ((unsigned long)p & 3); p++)
-        if (*p + width > 16) return 0;
-    unsigned step = width * 0x01010101u, test = step + 111u * 0x01010101u;
-    for (; p + 4 <= end; p += 4)
-        if ((*(Lines *)p + test) & 0x80808080u) return 0;
-    for (; p < end; p++)
-        if (*p + width > 16) return 0;
-    for (p = first; p < end && ((unsigned long)p & 3); p++) *p += width;
-    for (; p + 4 <= end; p += 4) *(Lines *)p += step;
-    for (; p < end; p++) *p += width;
-    return 1;
+    Lines *start = (Lines *)(sprite_lines[chip] + (first & ~3u)), *p = start;
+    Lines *last = (Lines *)(sprite_lines[chip] + ((end - 1) & ~3u));
+    unsigned all = width * 0x01010101u;
+    unsigned head = all << ((first & 3) * 8), tail = all >> ((3 - ((end - 1) & 3)) * 8);
+    unsigned step = head;
+    for (;; p++) {
+        if (p == last) step &= tail;
+        unsigned lines = *p + step;
+        if ((lines + 111u * 0x01010101u) & 0x80808080u) break;
+        *p = lines;
+        if (p == last) return 1;
+        step = all;
+    }
+    // Give back what the lines above took.
+    for (step = head; start < p; start++, step = all) *start -= step;
+    return 0;
 }
 
 // Supports all 6 valid HuC6270 sprite shapes: 16x16, 32x16, 16x32, 32x32, 16x64, 32x64.
@@ -78,13 +90,22 @@ static int sprite_queue(int chip, int x, int y, unsigned pattern, unsigned attr)
     if (sprite_count[chip] >= 64) return 0;
     int first = y < 0 ? 0 : y;
     int end = y + height > HEIGHT ? HEIGHT : y + height;
-    if (!lines_reserve(sprite_lines[chip] + first, sprite_lines[chip] + end, (unsigned)width)) return 0;
+    if (!lines_reserve((unsigned)chip, (unsigned)first, (unsigned)end, (unsigned)width)) return 0;
     u16 *out = sprite_sat[chip][sprite_count[chip]++];
     out[0] = y + 64;
     out[1] = x + 32;
     out[2] = pattern * 2;
     out[3] = attr;
     return 1;
+}
+
+// Take back the newest entry and its cells.
+static void sprite_unqueue(int chip)
+{
+    const u16 *entry = sprite_sat[chip][--sprite_count[chip]];
+    int y = (int)entry[0] - 64, end = y + (int)sat_height_cells(entry[3]) * 16;
+    unsigned width = sat_width_cells(entry[3]);
+    for (int i = y < 0 ? 0 : y; i < end && i < HEIGHT; i++) sprite_lines[chip][i] -= (u8)width;
 }
 
 // Move the newest VDC0 entry ahead of the player, behind the HUD.
@@ -107,6 +128,7 @@ enum { ARENA_MAX = 96, ARENA_NONE = 0xffff, ARENA_PLAYER = 0x8000 };
 enum { SLOT_IDLE, SLOT_USED, SLOT_RECENT };
 static LOW_RAM u16 arena_tags[2][ARENA_MAX];
 static LOW_RAM u8 arena_slots[2][ARENA_MAX];
+static u8 arena_where[2][1024]; // Where a tag was last put. Tags may share an entry.
 static unsigned arena_start = ~0u, arena_bank, arena_base, arena_room;
 
 // Something else wrote to VDC0, or the source patterns changed.
@@ -135,14 +157,14 @@ static int arena_take(unsigned tag, unsigned count, int *held)
     u8 *slots = arena_slots[arena_bank];
     unsigned first = -arena_base & (count - 1u);
     *held = 0;
+    u8 *where = arena_where[arena_bank] + (tag & 1023);
     if (tag != ARENA_NONE) {
-        for (unsigned i = first; i + count <= arena_room; i += count) {
-            if (tags[i] != tag) continue;
-            unsigned j = 1;
+        unsigned i = *where, j = 0;
+        if (i + count <= arena_room && !((arena_base + i) & (count - 1u)))
             while (j < count && tags[i + j] == tag + j) j++;
-            // The VDC1 cache slots change what they hold. Trust those copies
-            // for this field only.
-            if (j < count || (slots[i] != SLOT_USED && tag < ARENA_PLAYER && tag >= VDC1_FIXED_OBJECTS)) continue;
+        // The VDC1 cache slots change what they hold. Trust those copies
+        // for this field only.
+        if (j == count && (slots[i] == SLOT_USED || tag >= ARENA_PLAYER || tag < VDC1_OBJECT_BASE + VDC1_FIXED_OBJECTS)) {
             for (j = 0; j < count; j++) slots[i + j] = SLOT_USED;
             *held = 1;
             return (int)(arena_base + i);
@@ -159,6 +181,7 @@ static int arena_take(unsigned tag, unsigned count, int *held)
                 slots[i + j] = SLOT_USED;
                 tags[i + j] = (u16)(tag == ARENA_NONE ? tag : tag + j);
             }
+            if (tag != ARENA_NONE) *where = (u8)i;
             return (int)(arena_base + i);
         }
     }
@@ -167,17 +190,52 @@ static int arena_take(unsigned tag, unsigned count, int *held)
 
 // Copy native patterns only when VDC1 runs out of entries or line fetches.
 // Repeated pieces (e.g. boss chain links, projectiles, explosions) share one.
-static void spill_object(int x, int y, unsigned pattern, unsigned attr)
+static int spill_object(int x, int y, unsigned pattern, unsigned attr)
 {
     unsigned count = sat_width_cells(attr) * sat_height_cells(attr);
-    if (!sprite_queue(VDC0, x, y, 0, attr)) { DROP(DROP_SAT); return; }
+    if (!sprite_queue(VDC0, x, y, 0, attr)) return DROP_SAT;
     int held, slot = arena_take(pattern, count, &held);
-    if (slot < 0) { sprite_count[VDC0]--; DROP(DROP_PATTERN); return; }
+    if (slot < 0) {
+        sprite_unqueue(VDC0);
+        return DROP_PATTERN;
+    }
     sprite_sat[VDC0][sprite_count[VDC0] - 1][2] = (u16)(slot * 2);
-    if (held) return;
+    if (held) return -1;
     vdc_set_vram_read(VDC1, pattern * 64);
     vdc_vram_stream(VDC1);
     vdc_set_vram_write(VDC0, (unsigned)slot * 64);
     vdc_vram_stream(VDC0);
     for (unsigned i = 0; i < count * 64; i++) vdc_vram_put(VDC0, vdc_vram_get(VDC1));
+    return -1;
+}
+
+// Show a piece on whichever chip has room for it. When neither can take it
+// whole, halve it, since only some of its lines or patterns may be short.
+// raise puts what lands on VDC0 in front of the player.
+static void place_object(int x, int y, unsigned pattern, unsigned attr, int raise)
+{
+    int w = (int)sat_width_cells(attr) * 16, h = (int)sat_height_cells(attr) * 16;
+    if (x <= -w || x >= WIDTH || y <= -h || y >= HEIGHT) return;
+    if (sprite_queue(VDC1, x, y, pattern, attr)) return;
+    int failed = spill_object(x, y, pattern, attr);
+    if (failed < 0) {
+        if (raise) sprite_raise();
+        return;
+    }
+    if (w == 16 || (sprite_count[VDC0] >= 64 && sprite_count[VDC1] >= 64)) {
+        DROP(failed);
+        return;
+    }
+    unsigned half = (unsigned)(w * h) >> 9;
+    if (h == 16) {
+        unsigned swap = attr & 0x0800 ? half : 0;
+        attr &= ~0x0100u;
+        place_object(x, y, pattern + swap, attr, raise);
+        place_object(x + 16, y, pattern + (swap ^ half), attr, raise);
+        return;
+    }
+    unsigned swap = attr & 0x8000 ? half : 0;
+    attr = (attr & ~0x3000u) | (h == 64 ? 0x1000u : 0);
+    place_object(x, y, pattern + swap, attr, raise);
+    place_object(x, y + h / 2, pattern + (swap ^ half), attr, raise);
 }

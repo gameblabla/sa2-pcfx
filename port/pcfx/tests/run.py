@@ -3,6 +3,8 @@
 Without options this runs and jumps through Act 1 on the normal disc, then
 runs through the Leaf Forest boss and Hot Crater, whose title cards must show.
 It counts the pictures that reached the screen, not the game's ticks.
+With --drops it plays every boss on a PCFX_TEST_STATS disc and fails when a
+sprite, other than a ring, found no room on either chip.
 With --colors it follows an act clear on a PCFX_TEST_CAMPAIGN disc.
 """
 import argparse
@@ -16,6 +18,7 @@ from tempfile import TemporaryDirectory
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--bios', default=str(Path.home()/'.mednafen/pcfx.rom'))
 parser.add_argument('--colors', action='store_true')
+parser.add_argument('--drops', action='store_true')
 args = parser.parse_args()
 symbols = {}
 for line in Path('build/sa2fx.map').read_text().splitlines():
@@ -58,6 +61,37 @@ else:
         for i in range(act):
             steps += [f'{2880 + 240*i} DOWN', f'{2915 + 240*i} NONE']
         return '\n'.join(steps + [f'{2820 + 240*act} START', f'{2850 + 240*act} NONE']) + '\n'
+
+    def dropped(run):
+        name, act = run
+        # Bosses past the middle of the list are nearer going UP.
+        steps, way = (act, 'DOWN') if act <= 11 else (23 - act, 'UP')
+        start = 3610 + 240*steps
+        lines = menu(steps).replace('DOWN', way).splitlines()
+        moves = ('RIGHT', 50), ('RIGHT+A', 16), ('RIGHT', 14), ('RIGHT+A', 10), ('RIGHT', 30), ('LEFT+A', 12), ('LEFT', 22)
+        at = start
+        while at < start + 1000:
+            for buttons, length in moves:
+                lines.append(f'{at} {buttons}')
+                at += length
+        with TemporaryDirectory() as directory:
+            ram = Path(directory)/'ram'
+            emulate(start + 1000, '\n'.join(lines) + '\n', '--dump', 'ram', ram)
+            ram = ram.read_bytes()
+        level = unpack_from('<i', ram, symbols['_resident_act'])[0]
+        assert level == act, (name, level)
+        counts = unpack_from('<6I', ram, symbols['_sprite_drops'])
+        # Scattered rings are the last cause, and give way to everything else.
+        assert not any(counts[:5]), f'{name}: dropped {counts}'
+        return f'{name}: no sprites dropped, {counts[5]} rings'
+
+    if args.drops:
+        assert '_sprite_drops' in symbols, 'Build with PCFX_TEST_STATS'
+        bosses = [(f'Zone {zone + 1} boss', zone*3 + 2) for zone in range(7)] + [('XX', 21), ('True Area 53', 22)]
+        with ThreadPoolExecutor(9) as pool:
+            for line in pool.map(dropped, bosses):
+                print(line)
+        raise SystemExit
 
     def shown(name, commands, first, count, card, allowed):
         with TemporaryDirectory() as directory:

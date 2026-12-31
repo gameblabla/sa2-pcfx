@@ -78,6 +78,12 @@ static COLD int install_objects(const u8 *bank, unsigned bytes, int resident)
     vram_cache_reset();
     vdc_set_vram_write(VDC1, 0);
     vdc_vram_stream(VDC1);
+    _Static_assert(HUD_FONT * 16 + sizeof hud_font / 2 <= VDC1_OBJECT_BASE * 64, "HUD font overlaps the objects");
+    memset(hud_shown, 0, sizeof hud_shown);
+    for (unsigned i = 0; i < HUD_FONT * 16; i++) vdc_vram_put(VDC1, HUD_FONT);
+    for (unsigned i = 0; i < sizeof hud_font / 2; i++) vdc_vram_put(VDC1, hud_font[i]);
+    vdc_set_vram_write(VDC1, VDC1_OBJECT_BASE * 64);
+    vdc_vram_stream(VDC1);
     const u16 *tiles = (const u16 *)(bank+desc);
     fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
     if (resident) {
@@ -87,7 +93,7 @@ static COLD int install_objects(const u8 *bank, unsigned bytes, int resident)
     }
     for (unsigned i=0; i<fixed_count*64; i++) vdc_vram_put(VDC1,tiles[i]);
     _Static_assert(sizeof actor_tiles <= VDC1_SHARED_PATTERNS * 128, "shared pattern overflow");
-    vdc_set_vram_write(VDC1, VDC1_OBJECT_PATTERNS * 64);
+    vdc_set_vram_write(VDC1, VDC1_SHARED_BASE * 64);
     vdc_vram_stream(VDC1);
     for (unsigned i = 0; i < sizeof actor_tiles / 2; i++) vdc_vram_put(VDC1, actor_tiles[i]);
     boss_flash_pal_loaded = -1;
@@ -274,6 +280,8 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
             flip = pose >> 8;
             if (((pose + 64) & 255) >= 128) flip ^= 3;
         }
+        unsigned prio = terrain_priority(entry);
+        int in_front = player < oam_count && (prio < player_prio || (prio == player_prio && i < player));
         for (int j=0; j<f->count; j++) {
             const ObjectPiece *p = object_pieces+f->first+j;
             int pw, ph;
@@ -283,19 +291,13 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
             int sy = y + (flip&2 ? f->height-ph-p->y : p->y);
             if (sx<=-pw || sy<=-ph || sx>=WIDTH || sy>=HEIGHT) continue;
             unsigned pattern = visible_pattern(p->pattern & 0x7ff);
-            if (pattern >= VDC_PATTERNS) { DROP(DROP_PATTERN); continue; }
-            unsigned attr = (unsigned)hw_pal | terrain_priority(entry) | shape_attr
+            if (pattern == NO_PATTERN) { DROP(DROP_PATTERN); continue; }
+            unsigned attr = (unsigned)hw_pal | prio | shape_attr
                 | (((flip & 1) << 11) ^ (p->pattern & 0x800)) | ((flip & 2) << 14);
-            if (!sprite_queue(VDC1, sx, sy, pattern, attr))
-            {
-                unsigned before = sprite_count[VDC0], prio = terrain_priority(entry);
-                spill_object(sx, sy, pattern, attr);
-                if (sprite_count[VDC0] != before && player < oam_count
-                    && (prio < player_prio || (prio == player_prio && i < player)))
-                    sprite_raise();
-            }
+            place_object(sx, sy, pattern, attr, in_front);
         }
     }
+    draw_rings_oam();
     if (scene_active) {
         // No terrain to hide behind. Drop the priority notes.
         for (int chip = 0; chip < 2; chip++)
@@ -305,6 +307,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
         clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
     }
     raster_avoid_blank();
+    if (!scene_active) hud_commit();
     sprite_commit_sat(VDC0);
     sprite_commit_sat(VDC1);
 }

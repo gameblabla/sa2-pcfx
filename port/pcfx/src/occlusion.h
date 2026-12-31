@@ -109,7 +109,7 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
             continue;
         }
         for (unsigned j = 0; j < count; j++) {
-            u16 data[64], keep[16];
+            u16 keep[16];
             unsigned jx = (flip & 1) ? (w - 1 - (j % w)) : (j % w);
             unsigned jy = (flip & 2) ? (h - 1 - (j / w)) : (j / w);
             const u16 *mask = masks[jy * w + jx];
@@ -119,10 +119,17 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
             }
             vdc_set_vram_read(chip, (s[2]/2 + j)*64);
             vdc_vram_stream(chip);
-            for (int k = 0; k < 64; k++) data[k] = vdc_vram_get(chip) & keep[k & 15];
             vdc_set_vram_write(chip, ((unsigned)slot + j)*64);
             vdc_vram_stream(chip);
-            for (int k = 0; k < 64; k++) vdc_vram_put(chip, data[k]);
+            // The data port keeps separate read and write addresses.
+            for (int plane = 0; plane < 4; plane++) {
+                for (const u16 *k = keep; k < keep + 16; k += 4) {
+                    vdc_vram_put(chip, vdc_vram_get(chip) & k[0]);
+                    vdc_vram_put(chip, vdc_vram_get(chip) & k[1]);
+                    vdc_vram_put(chip, vdc_vram_get(chip) & k[2]);
+                    vdc_vram_put(chip, vdc_vram_get(chip) & k[3]);
+                }
+            }
         }
         s[2] = (unsigned)slot*2;
     }

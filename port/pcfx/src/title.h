@@ -139,7 +139,7 @@ static void draw_title_frame(unsigned anim, unsigned variant, int x, int y, unsi
             int sx = x + p->x, sy = y + p->y;
             if (sx <= -16 || sx >= WIDTH || sy <= -16 || sy >= HEIGHT) continue;
             if (!sprite_queue(VDC1, sx, sy, p->pat, pal))
-                sprite_queue(VDC0, sx, sy, p->pat + sizeof actor_tiles / 128, pal);
+                sprite_queue(VDC0, sx, sy, p->pat + VDC0_PLAYER, pal);
         }
         break;
     }
@@ -332,9 +332,9 @@ static int load_title_sprites(int intro)
     vdc_vram_stream(VDC1);
     const u16 *pats = (const u16 *)(level_start + TITLE_PAT_OFFSET);
     for (unsigned i = 0; i < TITLE_PAT_BYTES / 2; i++) vdc_vram_put(VDC1, pats[i]);
-    _Static_assert(sizeof actor_tiles + TITLE_PAT_BYTES <= 0xff00 * 2, "title patterns overlap SAT");
+    _Static_assert(VDC0_PLAYER * 128 + TITLE_PAT_BYTES <= 0xff00 * 2, "title patterns overlap SAT");
     loaded_character = -1;
-    vdc_set_vram_write(VDC0, sizeof actor_tiles / 2);
+    vdc_set_vram_write(VDC0, VDC0_PLAYER * 64);
     vdc_vram_stream(VDC0);
     for (unsigned i = 0; i < TITLE_PAT_BYTES / 2; i++) vdc_vram_put(VDC0, pats[i]);
     if (!intro) return preload_title();

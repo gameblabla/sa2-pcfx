@@ -3,6 +3,8 @@ from pathlib import Path
 from struct import iter_unpack, pack as encode
 import sys
 from PIL import Image
+from tiling import pixels, tile
+import numpy as np
 
 
 def words(path):
@@ -132,7 +134,7 @@ def rotate_nearest(buf, w, h, angle_deg):
     return bytes(out)
 
 
-def encode_vdc_pieces(buf, w, h):
+def encode_vdc_pieces(buf, w, h, empty=False):
     pw, ph = (w + 15) & ~15, (h + 15) & ~15
     result = []
     for by in range(0, ph, 16):
@@ -157,7 +159,7 @@ def encode_vdc_pieces(buf, w, h):
                 chunk[32 + row * 2] = p1 & 255; chunk[32 + row * 2 + 1] = p1 >> 8
                 chunk[64 + row * 2] = p2 & 255; chunk[64 + row * 2 + 1] = p2 >> 8
                 chunk[96 + row * 2] = p3 & 255; chunk[96 + row * 2 + 1] = p3 >> 8
-            if nonzero:
+            if nonzero or empty:
                 result.append((bx, by, bytes(chunk)))
     return result
 
@@ -182,13 +184,8 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
         rel_key = key - key_base
         assert 0 <= rel_key < 65534, (key, key_base)
         frames.extend((rel_key, len(pieces)))
-        for i in range(size // 128):
-            start = offset + 32 + i * 128
-            piece = archive[start:start + 128]
-            if not any(piece):
-                continue
-            row, col = divmod(i, (w + 15) // 16)
-            dx, dy = col * 16 - w // 2, row * 16 - h
+        for _, x, y, (piece,) in tile(archive[offset + 32:offset + 32 + size], w, h, False):
+            dx, dy = x - w // 2, y - h
             pieces.extend((dict_add_piece(dictionary, piece), (dx + 128) | ((dy + 128) << 8)))
         if anim in rot_anims:
             rot_sources.append((rel_key, offset, size, w, h))
@@ -203,7 +200,8 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
             row_entries.append(frame_idx)
             frames.extend((65534, len(pieces)))
             rotated = rotate_nearest(buf, w, h, step * deg_step)
-            for bx, by, chunk in encode_vdc_pieces(rotated, w, h):
+            cells = b''.join(chunk for _, _, chunk in encode_vdc_pieces(rotated, w, h, True))
+            for _, bx, by, (chunk,) in tile(cells, w, h, False):
                 dx, dy = bx - w // 2, by - h
                 pieces.extend((dict_add_piece(dictionary, chunk), (dx + 128) | ((dy + 128) << 8)))
         rot_dir.extend(row_entries)
@@ -219,13 +217,8 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
             assert 0 <= rel_key < 65534
             start_p = len(pieces)
             frames.extend((rel_key, start_p))
-            for i in range(size // 128):
-                start = offset + 32 + i * 128
-                piece = archive[start:start + 128]
-                if not any(piece):
-                    continue
-                row, col = divmod(i, (w + 15) // 16)
-                dx, dy = col * 16 - w // 2, row * 16 - h
+            for _, x, y, (piece,) in tile(archive[offset + 32:offset + 32 + size], w, h, False):
+                dx, dy = x - w // 2, y - h
                 pieces.extend((dict_add_piece(dictionary, piece), (dx + 128) | ((dy + 128) << 8)))
             comp_slots = max(comp_slots, (len(pieces) - start_p) // 2)
         comp_count = len(comp_recs)
@@ -254,6 +247,29 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
         comp_count,
     ]
     return directory + bank, meta, comp_slots
+
+
+def hud_font(archive, digits):
+    """The digits and the colon as VDC background tiles, after an empty one.
+
+    A digit is a column of two tiles, once for the top line of the HUD and once
+    for the score. The score starts 14 lines down, so its two are drawn 2 lines
+    higher in the cell below. Colons sit one pixel right of their cell.
+    """
+    tiles = [0] * 16
+    for i, (_, offset, size, _, w, h, _) in enumerate(digits):
+        assert (w, h, size) == (8, 16, 128)
+        glyph = pixels(archive[offset + 32:offset + 32 + size], w, h)[:, :8]
+        if i == 10:
+            assert not glyph[:, 0].any()
+            glyph = np.roll(glyph, -1, 1)
+        assert not glyph[:2].any()
+        for shift in 0, 2:
+            image = np.roll(glyph, -shift, 0)
+            rows = [[sum((int(v) >> p & 1) << (7 - x) for x, v in enumerate(row)) for p in range(4)] for row in image]
+            for tile in rows[:8], rows[8:]:
+                tiles += [a | b << 8 for a, b, _, _ in tile] + [c | d << 8 for _, _, c, d in tile]
+    return tiles
 
 
 def sprites(data):
@@ -292,6 +308,8 @@ def sprites(data):
     palettes.extend(v for v, in iter_unpack('<H', archive[cheese_rec[1]:cheese_rec[1]+32]))
     assert len(palettes) <= 256 and len(patterns)+0x2000 <= 0xff00
     data['hud_frames'] = hud
+    data['hud_font'] = hud_font(archive, digits)
+    data['hud_font_key'] = [digits[0][0] & 65535, digits[0][0] >> 16]
     data['actor_tiles'], data['actor_colors'] = patterns, palettes
     # Store each playable character's primary 16-color Tetsu palette.
     player_colors = []
@@ -317,7 +335,8 @@ def sprites(data):
     data['player_fx_colors'] = player_fx_colors
     # Pack all 5 playable characters sector-aligned into build/player.bin.
     # Each bank loads into VDC0 (fixed) + KRAM Page 1 (overflow) on character change.
-    fixed = 912
+    # The rest of VDC0 takes the object pieces that do not fit on VDC1.
+    fixed = 752
     assert (fixed * 128) % 2048 == 0
     hud_pats = len(patterns) // 64
     all_banks = bytearray()
