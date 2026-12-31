@@ -14,6 +14,10 @@
 #include "constants/sa2/animations.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 typedef struct {
     Background unk0;
     ScreenFade unk40;

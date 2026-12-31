@@ -15,6 +15,7 @@ static unsigned cloud_bytes, panel_bytes;
 static const u16 *panel;
 unsigned PcfxIntroFrame;
 static int stage_brightness, stage_blackout, fade_ready;
+static unsigned screen_fade_shown; // Last fade written to the palettes
 static StageView player;
 static int camera, paused, in_title;
 
@@ -144,6 +145,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end);
 
 #include "special.h"
 void PcfxCutsceneExit(void);
+void PcfxSceneExit(void);
 
 static int load_player(unsigned ch)
 {
@@ -223,6 +225,7 @@ int PcfxPrepareStage(unsigned level)
     PcfxCutsceneExit();
     PcfxSpecialStageExit();
     begin_screen_load();
+    PcfxSceneExit();
     PcfxIntroFrame = 200;
     stage_blackout = 0;
     stage_fade = 0;
@@ -336,12 +339,17 @@ unsigned pcfx_keys(void) { return translate_pad(contrlr_pad_read(0)); }
 #include "coursesel.h"
 #include "menus.h"
 #include "cutscene.h"
+#include "scene.h"
 
 static int stage_active(void);
 static void stage_screen_fade(void);
+static void screen_fade(const u16 *base, int locked);
 void wait_pcfx_field(void)
 {
-    if (stage_active())
+    if (scene_active) {
+        scene_prepare();
+        screen_fade(scene_pal, 0);
+    } else if (stage_active())
         stage_screen_fade();
     else if (cutscene_active)
         cutscene_fade();
@@ -353,7 +361,7 @@ void wait_pcfx_field(void)
 static int stage_active(void)
 {
     return !in_title && !title_request && !cutscene_active && !coursesel_active && !charsel_active
-        && !special_active;
+        && !special_active && !scene_active;
 }
 
 static void start_from_title(void)
@@ -395,30 +403,35 @@ static void stage_background(unsigned frame)
 // Game Over clears the background colors.
 void PcfxStageBlackout(void) { stage_blackout = 1; }
 
-// Whole-screen fades of a running stage: deaths, results and act changes.
-static void stage_screen_fade(void)
+// Whole-screen fades: deaths, results, act changes and endings.
+static void screen_fade(const u16 *base, int locked)
 {
-    static unsigned shown;
     unsigned control, alpha, y;
     PcfxReadBlend(&control, &alpha, &y);
     unsigned effect = (control >> 6) & 3;
     y &= 31;
     unsigned key = 0;
-    if (PcfxIntroFrame >= 200 && effect >= 2 && (control & 0x3f) == 0x3f && y)
+    if (!locked && effect >= 2 && (control & 0x3f) == 0x3f && y)
         key = (y > 16 ? 16 : y) | (effect == 2 ? 32 : 0);
-    key |= stage_blackout ? 64 : 0;
+    key |= base ? 0 : 64;
+    if (key == screen_fade_shown) return;
+    screen_fade_shown = key;
+    stage_fade = key & 63;
+    for (unsigned i = 0; i < 256; i++) fade_pal[i] = stage_faded(base ? base[i] : 0x0088);
+    for (unsigned i = 0; i < 256; i++) fade_pal[256 + i] = stage_faded(sprite_pal[i]);
+    if (scene_active) fade_pal[SCENE_BLACK] = 0x0088;
+    fade_ready = 512;
+}
+
+static void stage_screen_fade(void)
+{
     if (stage_brightness != 16) {
         // The intro owns the palette and restores it.
-        shown = 0;
+        screen_fade_shown = 0;
         stage_fade = 0;
         return;
     }
-    if (key == shown) return;
-    shown = key;
-    stage_fade = key & 63;
-    for (unsigned i = 0; i < 256; i++) fade_pal[i] = stage_faded(stage_blackout ? 0x0088 : colors[i]);
-    for (unsigned i = 0; i < 256; i++) fade_pal[256 + i] = stage_faded(sprite_pal[i]);
-    fade_ready = 512;
+    screen_fade(stage_blackout ? 0 : colors, PcfxIntroFrame < 200);
 }
 
 int main(void)
@@ -471,6 +484,7 @@ int main(void)
             PcfxCutsceneExit();
             PcfxSpecialStageExit();
             begin_screen_load();
+            PcfxSceneExit();
             resident_act = -1;
             if (!title_menu(&state, entry)) { errors |= 0x800; return 1; }
             start_from_title();
@@ -494,6 +508,11 @@ int main(void)
             run_game_frame(&state.held, &state.pressed, &state.released);
             continue;
         }
+        if (scene_active) {
+            run_game_frame(&state.held, &state.pressed, &state.released);
+            if (scene_active && !title_request) scene_draw(&player);
+            continue;
+        }
         if (charsel_active) {
             effects_timer_stop();
             unsigned generation = screen_generation;
@@ -508,7 +527,7 @@ int main(void)
             continue;
         }
         run_game_frame(&state.held, &state.pressed, &state.released);
-        if (coursesel_active || charsel_active || cutscene_active || title_request) continue;
+        if (coursesel_active || charsel_active || cutscene_active || scene_active || title_request) continue;
         state.paused = paused;
         int reset = take_reset_request();
         int swap = paused && (state.pressed & (KEY_UP | KEY_DOWN));

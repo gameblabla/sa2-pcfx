@@ -19,6 +19,10 @@
 #include "constants/sa2/text.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 struct FinalEndingLandCutScene {
     Background unk0;
     Background unk40;
@@ -132,6 +136,9 @@ void CreateFinalEndingLandingCutScene(void)
     u32 value = 0;
     Task *t = NULL;
 
+#if PLATFORM_PCFX
+    PcfxSceneEnter(PCFX_SCENE_FINAL_LAND + gSelectedCharacter);
+#endif
     gDispCnt = 0x1340;
     gBgCntRegs[0] = 0x9c03;
     gBgCntRegs[1] = 0x1806;
@@ -508,6 +515,9 @@ void CreateFinalEndingLandingCutScene(void)
     if (!(LOADED_SAVE->chaosEmeralds[gSelectedCharacter] & CHAOS_EMERALDS_COMPLETED)) {
         memcpy(unk1AF4, gUnknown_080E1AF4, sizeof(unk1AF4));
         DmaCopy32(3, unk1AF4, &GET_PALETTE_COLOR_BG(2, 0), sizeof(unk1AF4));
+#if PLATFORM_PCFX
+        PcfxSceneDusk();
+#endif
     }
 }
 

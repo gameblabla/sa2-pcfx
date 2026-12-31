@@ -1,5 +1,6 @@
 #pragma once
 #include "../build/actors.h"
+#include "../build/scenes.h"
 
 #ifndef BINARY_LBA_ACTORS_BIN
 #define BINARY_LBA_ACTORS_BIN 0
@@ -42,28 +43,16 @@ static inline void decode_object_shape(unsigned raw, int *w, int *h, unsigned *s
     }
 }
 
-// Borrow the act window only before switching levels. The first 8 KiB of
-// the screen buffer holds the cloud map, followed by 16 KiB for objects and 24 KiB for player poses.
-static int load_objects(unsigned index)
+// Unpack a sprite bank: directory to RAM, patterns to VDC1 and spare KRAM.
+static int install_objects(const u8 *bank, unsigned bytes)
 {
-    if (index >= PLAYABLE_ACTS) return 0;
-    // Act 1 and Act 2 share the exact same sector in actors.bin: skip CD read and
-    // VDC1/KRAM re-upload completely when transitioning between them.
-    if (resident_actors_sector == (int)actors[index].sector) {
-        boss_flash_pal_loaded = -1;
-        return 1;
-    }
-    resident_actors_sector = -1;
-    unsigned bytes = actors[index].bytes;
-    if (bytes < 2048 || bytes > 0x54000 || (bytes & 2047)) return 0;
-    if (!load_bank(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, level_start + bytes)) return 0;
-    unsigned frames = read32(level_start), pieces = read32(level_start+4);
-    unsigned palettes = read32(level_start+8), patterns = read32(level_start+12);
+    unsigned frames = read32(bank), pieces = read32(bank+4);
+    unsigned palettes = read32(bank+8), patterns = read32(bank+12);
     if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
     unsigned desc = 16 + frames*sizeof(ObjectFrame) + pieces*sizeof(ObjectPiece) + palettes*32;
     if (desc > 16384 || desc + patterns*128 > bytes) return 0;
     u8 *dir = screen_bank+8192;
-    memcpy(dir, level_start, desc);
+    memcpy(dir, bank, desc);
     frame_count = frames;
     object_frames = (const ObjectFrame *)(dir+16);
     object_pieces = (const ObjectPiece *)(object_frames+frames);
@@ -87,7 +76,7 @@ static int load_objects(unsigned index)
     vram_cache_reset();
     vdc_set_vram_write(VDC1, 0);
     vdc_vram_stream(VDC1);
-    const u16 *tiles = (const u16 *)(level_start+desc);
+    const u16 *tiles = (const u16 *)(bank+desc);
     fixed_count = patterns <= VDC_PATTERNS ? patterns : FIXED_OBJECTS;
     if (patterns > fixed_count) {
         upload(KRAM_VDC1_OVERFLOW_ADDR, tiles + fixed_count * 64, (patterns - fixed_count) * 128);
@@ -97,8 +86,27 @@ static int load_objects(unsigned index)
     vdc_set_vram_write(VDC1, VDC1_OBJECT_PATTERNS * 64);
     vdc_vram_stream(VDC1);
     for (unsigned i = 0; i < sizeof actor_tiles / 2; i++) vdc_vram_put(VDC1, actor_tiles[i]);
-    resident_actors_sector = (int)actors[index].sector;
     boss_flash_pal_loaded = -1;
+    return 1;
+}
+
+// Borrow the act window only before switching levels. The first 8 KiB of
+// the screen buffer holds the cloud map, followed by 16 KiB for objects and 24 KiB for player poses.
+static int load_objects(unsigned index)
+{
+    if (index >= PLAYABLE_ACTS) return 0;
+    // Act 1 and Act 2 share the exact same sector in actors.bin: skip CD read and
+    // VDC1/KRAM re-upload completely when transitioning between them.
+    if (resident_actors_sector == (int)actors[index].sector) {
+        boss_flash_pal_loaded = -1;
+        return 1;
+    }
+    resident_actors_sector = -1;
+    unsigned bytes = actors[index].bytes;
+    if (bytes < 2048 || bytes > 0x54000 || (bytes & 2047)) return 0;
+    if (!load_bank(BINARY_LBA_ACTORS_BIN + actors[index].sector, level_start, level_start + bytes)) return 0;
+    if (!install_objects(level_start, bytes)) return 0;
+    resident_actors_sector = (int)actors[index].sector;
     return 1;
 }
 
@@ -147,6 +155,9 @@ static int bind_object_palette(unsigned pal)
     return (int)(FIXED_PALETTES + victim);
 }
 
+// Scenes place the 240x160 picture inside the PC-FX one.
+static int scene_active, object_left, object_top;
+
 static int active_boss_index(int level)
 {
     unsigned zone = (unsigned)level / 4u;
@@ -171,9 +182,9 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
 #ifdef PCFX_TEST_STATS
     sprite_peak[0] = sprite_count[0]; sprite_peak[1] = sprite_count[1];
 #endif
-    int boss_idx = active_boss_index(view->level);
-    unsigned flash_mask = (boss_idx >= 0) ? view->boss_flash_mask : 0u;
-    if (flash_mask && boss_flash_pal_loaded != boss_idx) {
+    int boss_idx = scene_active ? -1 : active_boss_index(view->level);
+    unsigned flash_mask = (boss_idx >= 0 || scene_active) ? view->boss_flash_mask : 0u;
+    if (boss_idx >= 0 && flash_mask && boss_flash_pal_loaded != boss_idx) {
         boss_flash_pal_loaded = boss_idx;
         for (int j = 0; j < 16; j++)
             set_sprite_color(BOOST_PALETTE * 16 + j, boss_hit_palettes[boss_idx][j]);
@@ -187,10 +198,22 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
 
     // Phase 1: resolve all visible sprites, palettes, and pattern uploads.
     for (int i=0; !camera && i<128; i++, entry+=6) {
-        int x = (short)entry[0], y = (short)entry[1];
+        int x = (short)entry[0] + object_left, y = (short)entry[1] + object_top;
         if (x>=WIDTH || y>=HEIGHT || (entry[2]&3)==2) continue;
         unsigned key = view->keys[entry[4]&1023];
+        int jump = scene_active && key >= JUMP_FIRST && key <= JUMP_LAST && !((key - JUMP_FIRST) & 63);
+        if (jump) {
+            unsigned turn = view->matrices[(entry[2] >> 8) & 31] & 255;
+            unsigned n = 0;
+            while (n + 1 < sizeof scene_jump_turns && turn * 2 > scene_jump_turns[n] + scene_jump_turns[n+1])
+                n++;
+            key = SCENE_POSE_KEY + n;
+        }
         const ObjectFrame *f = object_frame(key);
+        if (jump && f) {
+            x += 32 - f->width / 2;
+            y += 32 - f->height / 2;
+        }
         if (!f || x+f->width<=0 || y+f->height<=0) continue;
         unsigned oam_pal = entry[4] >> 12;
         int hw_pal;
@@ -201,7 +224,8 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
             if (hw_pal < 0) { DROP(DROP_PALETTE); continue; }
         }
         unsigned flip = (entry[2]>>11)&3;
-        if (entry[2]&1) {
+        if (jump) flip = 0;
+        else if (entry[2]&1) {
             // Mirrors and half turns need no extra art. Other angles do.
             unsigned pose = view->matrices[(entry[2]>>8)&31];
             flip = pose >> 8;
@@ -231,8 +255,14 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy, unsi
     }
     unsigned clip_base = spill_base + spill_used;
     unsigned clip_room = (spill_used < avail) ? (avail - spill_used) : 0u;
-    clip_sat(VDC0, clip_base, clip_room, cx, cy);
-    clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
+    if (scene_active) {
+        // No terrain to hide behind. Drop the priority notes.
+        for (int chip = 0; chip < 2; chip++)
+            for (unsigned i = 0; i < sprite_count[chip]; i++) sprite_sat[chip][i][3] &= ~0x30;
+    } else {
+        clip_sat(VDC0, clip_base, clip_room, cx, cy);
+        clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
+    }
     raster_avoid_blank();
     sprite_commit_sat(VDC0);
     sprite_commit_sat(VDC1);

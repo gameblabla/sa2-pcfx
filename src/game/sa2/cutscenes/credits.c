@@ -13,6 +13,10 @@
 
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 struct CreditsCutScene {
     Background unk0;
     ScreenFade unk40;
@@ -59,6 +63,9 @@ void CreateCreditsCutScene(u8 creditsVariant, u8 b, u8 c)
     Background *background;
     ScreenFade *fade;
 
+#if PLATFORM_PCFX
+    PcfxSceneEnter(creditsVariant == CREDITS_VARIANT_EXTRA_ENDING ? PCFX_SCENE_CREDITS_EXTRA : PCFX_SCENE_CREDITS_FINAL);
+#endif
     gDispCnt = 0x1140;
     gBgCntRegs[0] = 0x5c00;
     gBgScrollRegs[0][0] = 0;

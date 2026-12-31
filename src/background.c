@@ -34,12 +34,21 @@ const AnimationCommandFunc animCmdTable_BG[12] = {
 
 #define CastPointer(ptr, index) (void *)&(((u8 *)(ptr))[(index)])
 
+#if PLATFORM_PCFX
+extern void PcfxSceneBackground(unsigned bg, unsigned tilemapId);
+#endif
+
 void DrawBackground(Background *background)
 {
     struct MapHeader *mapHeader = (struct MapHeader *)gTilemapsRef[background->tilemapId];
     const ColorRaw *pal;
     u32 palSize;
     u16 gfxSize;
+
+#if PLATFORM_PCFX
+    // Endings and the staff roll. Other screens load their own planes.
+    PcfxSceneBackground(background->flags & BACKGROUND_FLAGS_MASK_BG_ID, background->tilemapId);
+#endif
 
     // Set tilemap (or tileset, for map chunks) dimensions and graphics
     background->xTiles = mapHeader->tileset.xTiles;

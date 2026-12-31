@@ -57,10 +57,12 @@ def convert(data, address, symbols):
         # Its C header uses DISPLAY_WIDTH/HEIGHT, but the file is GBA-sized.
         w, h = 30, 20
     raw = data[tiles:tiles+size]
-    if length in (w*h, (w*h+3) & ~3):
+    # The credits logos use 256-color text mode with 16-bit map entries.
+    logo = name in ('_credits_sa2_logo_en', '_credits_sa2_logo_jp')
+    if logo or length in (w*h, (w*h+3) & ~3):
         assert size % 64 == 0 and not anim
         depth = 8
-        entries = data[grid:grid+w*h]
+        entries = unpack_from(f'<{w*h}H', data, grid) if logo else data[grid:grid+w*h]
         assert max(entries) < size//64
         patterns = bytearray(raw)
         patterns[::2], patterns[1::2] = raw[1::2], raw[::2]

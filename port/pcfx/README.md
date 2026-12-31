@@ -17,8 +17,8 @@ file. The converter needs Python 3 and Pillow. Run these targets here.
   pause and reversal. The play test checks a jump, landing and ring count.
 
 Move with Left and Right and jump with I. RUN opens the game's pause menu,
-whose QUIT returns to the title. SELECT opens the camera inspector, which Hold I for fast scrolling.
-freezes the stage. There, pan with the D-pad, restart the act with III, and
+whose QUIT returns to the title. SELECT opens the camera inspector, which
+freezes the stage. There, pan with the D-pad (hold I to go faster), restart the act with III, and
 press RUN and then Down or Up to inspect the next or previous act; RUN starts
 it. SELECT closes the inspector.
 This cycles through 23 resident maps, including boss arenas. Run
@@ -29,6 +29,14 @@ Test discs take `EXTRA_CFLAGS`. `-DPCFX_TEST_LEVEL=n` boots into level ID n,
 (see `PcfxStartScene`), `-DPCFX_TEST_CUTSCENE=n` plays rescue scene n, and `-DPCFX_TEST_STATS` counts
 dropped sprites by cause in `sprite_drops`. Remove build/main.o when the flags
 change.
+
+The original ending and credits tasks drive a centered 240×160 picture.
+`tools/scenes.py` packs 14 banks into `scenes.bin`, including the landing
+spin at four-field intervals. Each credits sequence keeps its slides in
+memory so a slide change needs no CD read. For emulator checks, combine
+`-DPCFX_TEST_LEVEL=0 -DPCFX_TEST_SCENE` and hold I for the fall, II for
+the landing, or both for the extra ending. SELECT with Right or Left
+chooses final or extra credits. Add I to go straight to the closing cards.
 
 A KING raster interrupt repeats the BG3 scroll bands on every field and applies
 new scrolls in vertical blank with the sprite tables. It stops before any CD

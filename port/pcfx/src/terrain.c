@@ -154,6 +154,20 @@ void PcfxReadBlend(unsigned *control, unsigned *alpha, unsigned *brightness)
     *brightness = gBldRegs.bldY;
 }
 
+typedef struct {
+    unsigned dispcnt;
+    int scroll[3][2];
+} SceneRegs;
+
+void PcfxReadScene(SceneRegs *regs)
+{
+    regs->dispcnt = gDispCnt;
+    for (int i = 0; i < 3; i++) {
+        regs->scroll[i][0] = gBgScrollRegs[i][0];
+        regs->scroll[i][1] = gBgScrollRegs[i][1];
+    }
+}
+
 unsigned PcfxSelectedCharacter(void)
 {
     return (unsigned)gSelectedCharacter < NUM_CHARACTERS ? (unsigned)gSelectedCharacter : 0u;

@@ -14,6 +14,10 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 void Task_8094360(void);
 void TaskDestructor_80945A0(Task *);
 
@@ -86,6 +90,9 @@ void CreateMissingChaosEmaraldsCutScene(void)
     struct MissingChaosEmaraldsCutScene *scene = NULL;
     ScreenFade *fade = NULL;
 
+#if PLATFORM_PCFX
+    PcfxSceneEnter(PCFX_SCENE_MESSAGES);
+#endif
     gDispCnt = 0x1040;
     gBgCntRegs[0] = 0x1e03;
     gBgCntRegs[1] = 0x1c05;

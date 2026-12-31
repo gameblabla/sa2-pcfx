@@ -5,7 +5,7 @@ DISC_TITLE := LEAF FOREST
 PCFX_TOOLKIT_ROOT ?= $(HOME)/Documents/DEV/pcfx_toolchain
 INCLUDES := -I$(PCFX_TOOLKIT_ROOT)/examples/game-demo-common
 CDDA_DIR := music
-APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin build/charsel.bin build/coursesel.bin build/menus.bin build/sfx.bin
+APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin build/charsel.bin build/coursesel.bin build/menus.bin build/scenes.bin build/sfx.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 LDFLAGS := -Tresident.ld $(LDFLAGS) --gc-sections --undefined=_AgbMain
@@ -26,11 +26,14 @@ build/coursesel.h build/coursesel.bin &: tools/coursesel.py build/objects.bin bu
 	python3 tools/coursesel.py
 build/menus.h build/menus.bin &: tools/menus.py build/objects.bin build/objects.idx
 	python3 tools/menus.py
+build/scenes.h build/scenes.bin &: tools/scenes.py tools/actors.py tools/pack.py build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
+	python3 tools/scenes.py
 build/audio_map.h build/sfx.bin &: tools/audio.py
 	python3 tools/audio.py
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h build/audio_map.h src/audio.h
 build/actors.h build/actors.bin &: tools/actors.py build/acts.h build/objects.bin build/objects.idx
 	python3 tools/actors.py
+build/main.o: build/scenes.h src/scene.h src/cutscene.h src/sat.h src/actors.h
 build/main.o: build/actors.h src/objects.h src/occlusion.h src/patterns.h src/kram_map.h src/effects.h src/special.h
 build/main.o: build/acts.h src/stage_bank.h src/entities.h build/screens.h
 build/main.o: CFLAGS += -I../../include/constants/sa2

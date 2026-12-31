@@ -22,9 +22,10 @@ for index, sector, length in records:
     x, y, anim, count, ticks, tiles, n, _, _, _, grid = unpack_from('<HHHBBIIIHHI', raw, headers[i])
     assert (w,h) == ((30,20) if i == 98 else (x,y))
     assert (frames,delay) == (count or 1,ticks)
-    assert depth == (8 if i in (94,109,153,155,157,159,161,163,165,262,264,265,375) else 4)
+    affine = i in (94,109,153,155,157,159,161,163,165,262,264,265,375)
+    assert depth == (8 if affine or i in (232,233) else 4)
     bat = unpack_from(f'<{w*h}H', data, 544)
-    original = unpack_from(f'<{w*h}' + ('B' if depth == 8 else 'H'), raw, grid)
+    original = unpack_from(f'<{w*h}' + ('B' if affine else 'H'), raw, grid)
     base = 544+2*w*h
     assert base+size <= len(data) and size % frames == 0
     for frame in range(frames):

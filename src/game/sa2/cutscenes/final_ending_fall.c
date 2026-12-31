@@ -18,6 +18,10 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 struct FinalEndingFallCutScene {
     Background unk0;
     Background unk40;
@@ -133,6 +137,9 @@ void CreateFinalEndingFallCutScene(void)
     u8 i, j;
 
     SeedRng(0, 0xffff);
+#if PLATFORM_PCFX
+    PcfxSceneEnter(PCFX_SCENE_FINAL_FALL + gSelectedCharacter);
+#endif
     gDispCnt = 0x1340;
     gBgCntRegs[0] = 0x9C03;
     gBgCntRegs[1] = 0x9805;

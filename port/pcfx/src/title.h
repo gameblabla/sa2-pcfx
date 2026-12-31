@@ -260,8 +260,10 @@ static void title_write_microprogram_key(int mode_key)
     king_enable_microprogram();
 }
 
+static void scene_commit(void);
 void PcfxVBlankCommit(void)
 {
+    if (scene_active) scene_commit();
     if (!in_title) fade_commit();
     if (!in_title || !pending_title_valid || charsel_active || coursesel_active || menu_active)
         return;

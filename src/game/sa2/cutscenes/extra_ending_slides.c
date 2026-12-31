@@ -14,6 +14,10 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 struct ExtraEndingCutSceneSlides {
     Background unk0;
     ScreenFade unk40;
@@ -30,6 +34,9 @@ void CreateExtraEndingSlidesCutScene(void)
     Background *background;
     ScreenFade *fade = NULL;
 
+#if PLATFORM_PCFX
+    PcfxSceneEnter(PCFX_SCENE_CREDITS_EXTRA);
+#endif
     gDispCnt = 0x1140;
     gBgCntRegs[0] = 0x5C00;
     gBgScrollRegs[0][0] = 0;

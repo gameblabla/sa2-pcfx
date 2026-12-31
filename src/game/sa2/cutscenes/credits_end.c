@@ -17,6 +17,10 @@
 #include "constants/sa2/text.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 struct CreditsEndCutScene {
     Background unk0;
     Background unk40;
@@ -82,6 +86,9 @@ void CreateCreditsEndCutScene(u8 creditsVariant)
     Task *t;
     struct CreditsEndCutScene *scene = NULL;
     ScreenFade *fade;
+#if PLATFORM_PCFX
+    PcfxSceneEnter(creditsVariant == CREDITS_VARIANT_EXTRA_ENDING ? PCFX_SCENE_CREDITS_EXTRA : PCFX_SCENE_CREDITS_FINAL);
+#endif
     gDispCnt = 0x1040;
 
     gBgCntRegs[0] = 0x160D;

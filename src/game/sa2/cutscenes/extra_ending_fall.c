@@ -17,6 +17,10 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/scenes.h"
+#endif
+
 struct ExtraEndingCutScene {
     Background unk0;
     Sprite unk40;
@@ -133,6 +137,9 @@ void CreateExtraEndingFallCutScene(void)
     ScreenFade *fade = NULL;
 
     SeedRng(0, 0xFFFF);
+#if PLATFORM_PCFX
+    PcfxSceneEnter(PCFX_SCENE_EXTRA_FALL);
+#endif
     gDispCnt = 0x1140;
     gBgCntRegs[0] = 0x9C03;
     gBgScrollRegs[0][0] = 0;
@@ -836,6 +843,9 @@ void sub_8090F6C(struct ExtraEndingCutScene *scene)
 
         if (scene->unk37F != 0) {
             scene->unk37F--;
+#if PLATFORM_PCFX
+            PcfxSceneGlow(scene->unk37E <= 3 ? scene->unk37E : 6 - scene->unk37E);
+#endif
             if (scene->unk37E <= 3) {
                 DmaCopy32(3, gUnknown_080E15C8[scene->unk37E], &GET_PALETTE_COLOR_OBJ(3, 0), sizeof(gUnknown_080E15C8[0]));
             } else {
