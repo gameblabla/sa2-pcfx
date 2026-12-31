@@ -113,6 +113,16 @@ def menu_images(anim, options):
         yield frame, off, w, h, archive[off + 32:off + 32 + size]
 
 
+def idle_row_palette(number):
+    lines = Path(f'../../graphics/sa2/obj_palettes/pal_{number}.pal').read_text().splitlines()
+    # Increase idle label contrast on the blue checks.
+    colors = lines[3:19]
+    colors[6] = '8 32 64'
+    colors[7] = '12 44 76'
+    colors[15] = '104 211 228' if number == 698 else '80 181 208'
+    return [color(line) for line in colors]
+
+
 def pack_menu(anims, options=False):
     palettes = {}
 
@@ -178,13 +188,7 @@ def pack_menu(anims, options=False):
         assert len(palettes) <= 14
         pal_block = pal_block.ljust(14 * 32, b'\0')
         for number in (698, 699):
-            lines = Path(f'../../graphics/sa2/obj_palettes/pal_{number}.pal').read_text().splitlines()
-            # Increase idle label contrast on the blue checks.
-            colors = lines[3:19]
-            colors[6] = '8 32 64'
-            colors[7] = '12 44 76'
-            colors[15] = '104 211 228' if number == 698 else '80 181 208'
-            pal_block += pack('<16H', *(color(line) for line in colors))
+            pal_block += pack('<16H', *idle_row_palette(number))
     pal_block = pal_block.ljust(512, b'\0')
     frame_data = b''.join(pack('<HHHHHHBB', a, v, w, h, f, c, p, menu_layers(a, v, w, options))
                           for a, v, w, h, f, c, p in frames_out)
@@ -213,38 +217,169 @@ def solid_color(name):
     return used.pop()
 
 
-def storage_screen(music=False):
-    """One KING plane. Swap two palette entries to move the highlight."""
-    from PIL import ImageDraw, ImageFont
-    screen = Image.new('P', (256, 240), 1)
-    draw = ImageDraw.Draw(screen)
-    for y in range(0, 240, 24):
-        for x in range(y % 48, 256, 48):
-            draw.rectangle((x, y, x+23, y+23), fill=2)
-    draw.rounded_rectangle((14, 38, 241, 201), 12, fill=3, outline=4, width=3)
+# Letters cut from the decomp's English Options art: anim, frame, left, right.
+TITLE_GLYPHS = {
+    'A': (995, 0, 111, 122), 'C': (995, 0, 51, 61), 'D': (985, 2, 121, 131), 'E': (995, 0, 17, 26),
+    'I': (1020, 2, 19, 23), 'M': (1020, 2, 24, 36), 'S': (995, 0, 5, 16), 'T': (995, 0, 62, 74),
+    'U': (987, 3, 84, 95), 'V': (987, 3, 60, 71),
+}
+ROW_GLYPHS = {
+    'A': (975, 0, 28, 38), 'B': (975, 4, 9, 18), 'C': (975, 4, 74, 84), 'D': (975, 0, 74, 84),
+    'E': (975, 0, 48, 58), 'F': (975, 4, 105, 113), 'H': (976, 5, 140, 150), 'I': (975, 4, 114, 117),
+    'L': (975, 0, 19, 28), 'M': (975, 2, 22, 32), 'N': (975, 4, 94, 104), 'O': (975, 4, 84, 94),
+    'P': (975, 0, 9, 18), 'R': (975, 0, 58, 68), 'T': (975, 6, 65, 75), 'U': (975, 4, 19, 29),
+    'Y': (975, 0, 38, 48),
+}
+# SA2 never writes these two in this lettering. Same strokes and shading.
+ROW_DRAWN = {
+    'X': ('977c..c779', 'c667bb766c', '.a667766a.', '..a6666a..', '...7667...',
+          '...7667...', '..a6666a..', '.a667766a.', 'c667bb766c', 'c99e..e99c'),
+    '-': ('', '', '', '', '777777', '666666'),
+}
 
-    def label(y, text, size, ink):
-        font = ImageFont.load_default(size=size)
-        draw.text((128, y), text, font=font, anchor='mm', fill=ink)
-        if size >= 15:
-            draw.text((129, y), text, font=font, anchor='mm', fill=ink)
 
-    label(64, 'MUSIC' if music else 'SAVE LOCATION', 20, 4)
-    for i, text in enumerate(('CD-DA', 'CHIPTUNE') if music else ('INTERNAL MEMORY', 'FX-BMP CARD')):
-        y = 103 + 40*i
-        draw.rounded_rectangle((30, y-16, 225, y+16), 6, fill=5+i)
-        label(y, text, 15, 3)
-    label(181, 'UP / DOWN    I OR RUN TO SELECT', 11, 7)
-    palette = [color(rgb) for rgb in ('0 0 0', '32 82 164', '38 101 184', '8 26 70',
-                                      '255 218 30', '255 218 30', '85 190 222', '255 255 255')]
+def art(anim, frame):
+    with Image.open(f'../../graphics/sa2/obj_tiles/4bpp/anim_{anim:04d}/f{frame:03d}.png') as source:
+        return source.copy()
+
+
+def options_backdrop():
+    """The Options screen as PcfxMenuEnter lays it out. Colors 8-15 of one bank."""
+    sector = int(re.search(r'\{ (\d+), \d+ \}, /\* _options_bg0 \*/', Path('build/screens.h').read_text())[1])
+    data = Path('build/screens.bin').read_bytes()[sector*2048:]
+    w, h = unpack_from('<2I', data)
+    entries = unpack_from(f'<{w*h}H', data, 544)
+    assert {entry >> 12 for entry in entries} == {14}
+    screen = Image.new('P', (256, 240))
+    for y in range(240):
+        row = y//8 - 5
+        row += 12 if row < 0 else -12 if row >= h else 0
+        for x in range(256):
+            entry = entries[row*w + min(max(x//8 - 1, 0), w - 1)]
+            word, = unpack_from('<H', data, 544 + w*h*2 + (entry & 4095)*32 + y%8*4 + x%8//4*2)
+            screen.putpixel((x, y), word >> 12 - x%4*4 & 15)
+    return screen, unpack_from('<16H', data, 32 + 14*32)
+
+
+# One BAT palette for each part. The two rows trade palettes for the highlight.
+TITLE_BANK, ROW_BANK, PROMPT_BANK, BOOT_BANKS = 0, 1, 3, 4
+ROW_TOP, PROMPT_TOP = 80, 136
+
+
+def draw_title(screen, text, x, y):
+    """Orange letters with the outline of the OPTIONS heading, on its white band."""
+    core = set()
+    for char in text:
+        if char == ' ':
+            x += 7
+            continue
+        anim, frame, left, right = TITLE_GLYPHS[char]
+        glyph = art(anim, frame)
+        for gy in range(16):
+            for gx in range(left, right):
+                pixel = glyph.getpixel((gx, gy))
+                if 6 <= pixel <= 10:
+                    screen.putpixel((x + gx - left, y + gy), pixel - 4)
+                    core.add((x + gx - left, y + gy))
+        x += right - left + 2
+    outline = {(px + dx, py + dy) for px, py in core for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - core
+    edge = {(px + dx, py + dy) for px, py in outline
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))} - core - outline
+    for points, pixel in (outline, 1), (edge, 7):
+        for point in points:
+            # Everything around the heading must be the band.
+            assert screen.getpixel(point) == 15, (text, point)
+            screen.putpixel(point, pixel)
+
+
+def draw_row(screen, text, top):
+    """A 200 pixel Options bar. Color 15 is the bar and 6-14 the lettering."""
+    for y in range(top + 2, top + 14):
+        for x in range(40, 240):
+            screen.putpixel((x, y), 15)
+    x = 49
+    for char in text:
+        if char == ' ':
+            x += 6
+            continue
+        if char in ROW_DRAWN:
+            rows = ROW_DRAWN[char]
+            width = max(map(len, rows))
+            pixels = {(gx, gy + 3): int(v, 16) for gy, row in enumerate(rows) for gx, v in enumerate(row) if v != '.'}
+        else:
+            anim, frame, left, right = ROW_GLYPHS[char]
+            glyph, width = art(anim, frame), right - left
+            pixels = {(gx, gy): glyph.getpixel((left + gx, gy)) for gy in range(3, 13) for gx in range(width)}
+        for (gx, gy), pixel in pixels.items():
+            screen.putpixel((x + gx, top + gy), pixel)
+        x += width + (char in 'IX-') # The narrow cuts carry no side bearing.
+
+
+def boot_screen(title, rows):
+    """A boot choice in the style of the Options menu, on one KING plane."""
+    screen, checks = options_backdrop()
+    banks = [0]*30
+    draw_title(screen, title, 20, 48)
+    # Four check colors make room for the lettering below the band.
+    for y in range(ROW_TOP - 8, 240):
+        for x in range(256):
+            pixel = screen.getpixel((x, y))
+            assert 8 <= pixel <= 11
+            screen.putpixel((x, y), pixel - 7)
+    for i, text in enumerate(rows):
+        top = ROW_TOP + 16*i
+        draw_row(screen, text, top)
+        banks[top//8:top//8 + 2] = [ROW_BANK + i]*2
+
+    # A:OK, with the PC-FX button's name in the circle.
+    prompt = art(1010, 0).crop((0, 0, 33, 17))
+    for y, row in enumerate(('1111', 'ffff', '1ff1', '1ff1', 'ffff', '1111'), 8):
+        for x, pixel in enumerate(row, 3):
+            prompt.putpixel((x, y), int(pixel, 16))
+    # The original strokes are teal with a yellow fringe, which fades into the
+    # checks. Fill them with its yellow and outline them like the headings.
+    for y in range(16):
+        for x in range(10, 33):
+            prompt.putpixel((x, y), {9: 12, 6: 12, 7: 8}.get(prompt.getpixel((x, y)), 0))
+    # Without the shading the small K looks like an H.
+    for y, row in enumerate(('cc..cc.', 'cc.cc..', 'cccc...', 'ccc....', 'ccc....', 'cccc...', 'cc.cc..', 'cc..cc.'), 8):
+        for x, pixel in enumerate(row, 25):
+            prompt.putpixel((x, y), 12 if pixel == 'c' else 0)
+    lit = {(x, y) for y in range(16) for x in range(10, 33) if prompt.getpixel((x, y))}
+    for x, y in {(x + dx, y + dy) for x, y in lit for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - lit:
+        if 10 <= x < 33 and y < 17:
+            prompt.putpixel((x, y), 1)
+    colors = prompt.getpalette()
+    used = sorted(set(prompt.tobytes()) - {0})
+    assert len(used) <= 11
+    for y in range(17):
+        for x in range(33):
+            if pixel := prompt.getpixel((x, y)):
+                screen.putpixel((112 + x, PROMPT_TOP + y), 5 + used.index(pixel))
+    banks[PROMPT_TOP//8:PROMPT_TOP//8 + 3] = [PROMPT_BANK]*3
+    for y in range(ROW_TOP//8 - 1, 30):
+        banks[y] = banks[y] or PROMPT_BANK
+
+    def ramp(image, first, last):
+        rgb = image.getpalette()
+        return [color(' '.join(map(str, rgb[i*3:i*3 + 3]))) for i in range(first, last + 1)]
+
+    heading, bar = art(995, 0), art(975, 0)
+    palettes = [[0, ramp(heading, 1, 1)[0], *ramp(heading, 6, 10), ramp(heading, 4, 4)[0], *checks[8:]]]
+    palettes.append([0, *checks[8:12], 0, *ramp(bar, 6, 15)])
+    palettes.append([0, *checks[8:12], 0, *idle_row_palette(698)[6:]])
+    palettes.append([0, *checks[8:12], *(color(' '.join(map(str, colors[i*3:i*3 + 3]))) for i in used)])
+    assert len(palettes) == BOOT_BANKS
+    palette = [entry for bank in palettes for entry in bank + [0]*(16 - len(bank))]
+    assert len(palette) == BOOT_BANKS*16
     tiles, bat = {}, []
     for y in range(0, 240, 8):
         for x in range(0, 256, 8):
             pixels = screen.crop((x, y, x+8, y+8)).tobytes()
             tile = pack(
                 '<16H', *(sum(pixels[i+j] << (12-4*j) for j in range(4)) for i in range(0, 64, 4)))
-            bat.append(tiles.setdefault(tile, len(tiles)))
-    return pack('<8H960H', *palette, *bat) + b''.join(tiles)
+            bat.append(banks[y//8] << 12 | tiles.setdefault(tile, len(tiles)))
+    return pack(f'<{len(palette)}H960H', *palette, *bat) + b''.join(tiles)
 
 
 def build():
@@ -262,15 +397,16 @@ def build():
         all_blob.extend(blob)
         table.append(f'    {{ {sec}, {len(blob)}, {desc_bytes}, {pat_bytes}, {wedge}, {wedge_bytes} }}, /* {name}: {nframes}f {npats}p */')
         print(f'menu {name}: {nframes} frames, {npieces} pieces, {npats} VDC1 patterns, {len(blob)} bytes')
-    storage = storage_screen()
+    storage = boot_screen('SAVE DATA', ('INTERNAL MEMORY', 'FX-BMP CARD'))
     storage_sector = len(all_blob) // 2048
     all_blob += storage + bytes(-len(storage) % 2048)
-    music = storage_screen(True)
+    music = boot_screen('MUSIC', ('CD-DA', 'CHIPTUNE'))
     music_sector = len(all_blob) // 2048
     all_blob += music + bytes(-len(music) % 2048)
     Path('build/menus.bin').write_bytes(all_blob)
     Path('build/menus.h').write_text(
         f'enum {{ MUSIC_SECTOR = {music_sector}, MUSIC_BYTES = {len(music)} }};\n'
+        f'enum {{ BOOT_ROW_BANK = {ROW_BANK}, BOOT_COLORS = {BOOT_BANKS*16} }};\n'
         f'enum {{ STORAGE_SECTOR = {storage_sector}, STORAGE_BYTES = {len(storage)} }};\n'
         'static const struct { unsigned sector, bytes, desc_bytes, pat_bytes, wedge, wedge_bytes; } menu_banks[] = {\n'
         + '\n'.join(table) + '\n};\n'

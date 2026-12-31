@@ -387,7 +387,8 @@ additional game samples or pitched variants for non-GM triggers. Run
 allocation before rendering.
 
 With a mounted FX-BMP, the first screen selects internal memory or card.
-Use Up or Down and confirm with I or RUN. Without a usable card the game
+Use Up or Down and confirm with I or RUN. `tools/menus.py` composes this
+screen and the music choice from the Options backdrop, bars and lettering. Without a usable card the game
 goes straight to internal memory. Use `--no-fxbmp` for scripted boots.
 The choice lasts until reboot. The BIOS manages `SAVE0.DAT` and `SAVE1.DAT`
 under `/SRAM/SA2` or `/CARD/SA2`, keeping the previous verified generation.

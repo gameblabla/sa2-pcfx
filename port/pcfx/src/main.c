@@ -538,10 +538,10 @@ static COLD int select_boot_option(int music)
     unsigned bytes = (size + 2047) & ~2047;
     if (!load_bank(BINARY_LBA_MENUS_BIN + (music ? MUSIC_SECTOR : STORAGE_SECTOR), level_start, level_start + bytes)) return 0;
     const u16 *pal = (const u16 *)level_start;
-    const u16 *map = pal + 8;
-    for (unsigned i = 0; i < 8; i++) tetsu_set_palette(i, pal[i]);
+    const u16 *map = pal + BOOT_COLORS;
+    for (unsigned i = 0; i < BOOT_COLORS; i++) tetsu_set_palette(i, pal[i]);
     for (unsigned y = 0; y < 30; y++) upload(layer_bat[0] + y*64, map + y*32, 64);
-    upload(layer_cg[0], map + 960, size - (8 + 960)*2);
+    upload(layer_cg[0], map + 960, size - (BOOT_COLORS + 960)*2);
     king_set_bg_mode(KING_BGMODE_BAT | KING_BGMODE_16_PAL, 0, 0, 0);
     king_enable_microprogram();
 
@@ -553,8 +553,9 @@ static COLD int select_boot_option(int music)
         last = keys;
         if (hit & (KEY_UP | KEY_DOWN)) {
             card ^= 1;
-            tetsu_set_palette(5, pal[5 + card]);
-            tetsu_set_palette(6, pal[6 - card]);
+            // The two bars trade their yellow and blue palettes.
+            for (unsigned i = 0; i < 32; i++)
+                tetsu_set_palette(BOOT_ROW_BANK*16 + i, pal[BOOT_ROW_BANK*16 + (i ^ card*16)]);
         }
         if (hit & (KEY_A | KEY_START)) break;
     }
