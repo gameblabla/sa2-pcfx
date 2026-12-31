@@ -7,7 +7,7 @@ import tempfile
 import mido
 
 sys.path.insert(0, 'tools')
-from remaster import D, DRUMS, MIDI, PARTS, ROOT, SA2, arrange
+from remaster import D, DRUMS, MIDI, PARTS, ROOT, SA2, arrange, recordings
 from soundfont import SA2_BANK, VOICES
 
 songs = re.findall(r'song C_DECL\((\w+)\)', (ROOT / 'sound/sa2/song_table.inc').read_text())
@@ -60,3 +60,18 @@ with tempfile.TemporaryDirectory() as tmp:
             assert notes == list(events(after)), src
         assert len(channels) == len(patches), src
 print(f'{len(PARTS)} sequences preserve note timing and independent channels')
+
+# These names contain literal brackets and one source has a trailing space.
+
+with tempfile.TemporaryDirectory() as tmp:
+    directory = Path(tmp)
+    assert recordings(directory) == {}
+    normal = directory / 'Character Select.mp3'
+    normal.touch()
+    assert recordings(directory) == {3: normal}
+    loop = directory / 'Character Select [Loopable].mp3'
+    boss = directory / 'Sonic Advance 2 - Boss Theme [Silent Dreams Remix] .mp3'
+    sky = directory / 'Sonic Advance 2 - Sky Canyon [Boss] [Silent Dreams Remix].mp3'
+    for path in (loop, boss, sky):
+        path.touch()
+    assert recordings(directory) == {3: loop, 32: boss, 34: sky}

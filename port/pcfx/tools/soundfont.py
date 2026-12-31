@@ -57,6 +57,47 @@ def wind():
     return np.round(noise * (30000 / np.max(abs(noise)))).astype('<i2'), rate
 
 
+def rhythm_layers(pcm, inst, bags, gens, samples, mod):
+    """Add a centered sub oscillator and electronic transients under the kit."""
+    def instrument(name):
+        index = len(inst) // 22
+        inst.extend(pack('<20sH', name.encode(), len(bags) // 4))
+        return index
+
+    def sample(name, data, root, rate, keys, loop=False):
+        start = len(pcm) // 2
+        pcm.extend(np.round(30000 * data / max(abs(data))).astype('<i2').tobytes())
+        end = len(pcm) // 2
+        pcm.extend(bytes(92))
+        for lo, hi in keys:
+            bags.extend(pack('<HH', len(gens) // 4, mod))
+            gens.extend(pack('<HH', 43, lo + 256 * hi))
+            if loop:
+                gens.extend(pack('<HhHhHH', 34, -9600, 38, -5800, 54, 1))
+            else:
+                gens.extend(pack('<HhHh', 38, -1800, 56, 0))
+            gens.extend(pack('<HH', 53, len(samples) // 46))
+        samples.extend(pack('<20sIIIIIBbHH', name.encode(), start, end, start + 8,
+                            end - 8, rate, root, 0, 0, 1))
+
+    sub = instrument('SA2 Sub')
+    # One period at A1, with eight guard samples either side of the loop.
+    phase = 2 * np.pi * (np.arange(818) - 8) / 802
+    sample('Sub', np.sin(phase) + .13 * np.sin(3 * phase), 45, 44110, [(39, 62)], True)
+
+    drums = instrument('SA2 Impact')
+    t = np.arange(15435) / 44100
+    noise = np.random.default_rng(7).standard_normal(len(t))
+    air = np.diff(noise, prepend=0)
+    kick = np.sin(2 * np.pi * (54 * t + 2.4 * (1 - np.exp(-75 * t))))
+    sample('Kick', kick * np.exp(-17 * t) + .22 * air * np.exp(-450 * t), 35, 44100, [(35, 36)])
+    snap = .6 * np.sin(2 * np.pi * 195 * t) * np.exp(-30 * t) + .4 * noise * np.exp(-21 * t)
+    sample('Snap', snap, 38, 44100, [(38, 38), (40, 40)])
+    sample('Tick', air * np.exp(-65 * t), 42, 44100, [(42, 42), (44, 44)])
+    sample('Open', air * np.exp(-19 * t), 46, 44100, [(46, 46)])
+    return sub, drums
+
+
 def add_slices(lists, tables):
     """Voicegroup 014 uses note numbers as sample addresses, even across groups."""
     root = Path('../../sound/sa2')
@@ -150,18 +191,19 @@ def add_slices(lists, tables):
         gens.extend(pack('<HHHhHH', 43, key * 257, 38, -3600, 53, len(samples) // 46))
         samples.extend(pack('<20sIIIIIBbHH', path.stem.encode(), start, end, start + 8,
                             end - 8, round(rate * 2 ** ((pitch - 60) / 12)), key, 0, 0, 1))
+    sub, drums = rhythm_layers(pcm, inst, bags, gens, samples, mod)
     lists[b'sdta'] = chunk(b'smpl', pcm)
     tables[b'inst'] = inst + pack('<20sH', b'EOI', len(bags) // 4)
     tables[b'ibag'] = bags + pack('<HH', len(gens) // 4, mod)
     tables[b'igen'] = gens + bytes(4)
     tables[b'shdr'] = samples + pack('<20s26x', b'EOS')
-    return instruments
+    return instruments, sub, drums
 
 
 def build(source, dest):
     lists = {data[:4]: data[4:] for tag, data in chunks(Path(source).read_bytes()[12:]) if tag == b'LIST'}
     tables = dict(chunks(lists[b'pdta']))
-    slices = add_slices(lists, tables)
+    slices, sub, drums = add_slices(lists, tables)
     headers = list(iter_unpack('<20sHHHIII', tables[b'phdr']))
     bags = list(iter_unpack('<HH', tables[b'pbag']))
     gens = list(iter_unpack('<Hh', tables[b'pgen']))
@@ -194,9 +236,17 @@ def build(source, dest):
         elif bank == 0 and program in slices:
             zone([(41, slices[program])], [])
             continue
+        # FluidSynth applies 0.4 times the SF2 attenuation in centibels.
+        if (bank, program) == (128, 0):
+            zone([(48, 225), (41, drums)], [])
+        if bank == 0 and program in (33, 34, 38, 39):
+            zone([(48, 300), (41, sub)], [])
         layers = [(program, 0, 0, 0)]
         if bank == 0 and program in LAYERS:
             layers.append(LAYERS[program])
+        if bank == 0 and program in (30, 61, 62, 80, 81, 87):
+            # Opposing detune and pan keep the dry attack centered.
+            layers.extend([(81, 14, -8, -325), (81, 14, 8, 325)])
         for voice, db, cents, pan in layers:
             # Flatten global zones so they don't leak into the other layer.
             base, common = {}, {}

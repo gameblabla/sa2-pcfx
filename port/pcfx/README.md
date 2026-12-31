@@ -263,13 +263,36 @@ touch src/main.c
 make cd
 ```
 
-`tools/remaster.py` selects 19 supplied arrangements from the repository’s
-top-level music directory and maps the remaining 52 cues by part from the
-decomp sequences. It keeps the supplied performance lengths, adds a brief
-release, targets −16 LUFS and aligns the stereo 44.1 kHz PCM to CD sectors.
+`tools/remaster.py` checks the repository's `Extra_Music/` directory
+before rendering each cue. The eight optional recordings replace these
+disc tracks. The source MP3s stay local, like the supplied MIDI files.
+
+| Track | Recording | Game cue |
+|---|---|---|
+| 05 | Character Select [Loopable] | Character selection |
+| 08 | SA Player Data | Options, including Player Data |
+| 16 | Techno Base | Act 1 |
+| 17 | Egg Utopia | Act 1 |
+| 18 | Boss Theme | Regular boss |
+| 31 | Sky Canyon [Boss] | Knuckles fight |
+| 39 | Staff Roll | Staff credits |
+| 50 | SA1-2-3 Act Clear Jingle | Normal act clear |
+
+The plain Character Select recording is the fallback for the loopable
+take. Each missing recording falls back to the previous MIDI source
+(19 local arrangements and 52 decomp sequences in total). Act 2 and
+accelerated boss cues retain their own sequences. The build trims outer
+silence from recordings, adds release time to synthesized cues, targets
+−16 LUFS and aligns stereo 44.1 kHz PCM to CD sectors. `tests/cdda.py`
+also matches a stereo excerpt of each replacement against its source.
+
 `tools/soundfont.py` builds `build/sa2.sf2` offline using layered presets
 and fixed-pitch slices from the game’s AIFF files. The bank is specific to
-these MIDI assignments. Programs 108–114 hold the pitched character
+these MIDI assignments. Bass patches add a centered octave below the
+main voice over keys 39–62. The standard and auxiliary kits add synthesized
+kick, snare and hat transients. Panned, detuned saws support the leads,
+brass and distortion guitar. The boss, Techno Base and Egg Utopia mixes
+have separate EQ and stereo settings. Programs 108–114 hold the pitched character
 selection and XX samples. Programs 123, 125 and 126 carry sample triggers.
 Bank 120 holds the sampled voices for 1-Up, Final Ending, Boss Pinch and
 both Techno Base acts. The ending uses filtered noise for the opening swells.

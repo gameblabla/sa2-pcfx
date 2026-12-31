@@ -5,6 +5,8 @@ import os
 import re
 import subprocess
 import mido
+import numpy as np
+import soundfile as sf
 import soundfont
 
 ROOT = Path('../..')
@@ -32,6 +34,26 @@ ARRANGEMENTS = {
     37: 'SAdv2_Final_Boss', 45: 'SA2demo', 55: 'sa2sp',
     61: 'sa2-pleaswait', 66: 'CreamLock',
 }
+
+# Match literal names (square brackets are part of the filenames).
+RECORDINGS = {
+    3: 'Character Select [Loopable]',
+    9: 'SA Player Data',
+    23: 'Sonic Advance 2 - Techno Base [Silent Dreams Remix]',
+    25: 'Sonic Advance 2 - Egg Utopia (Silent Dreams Remix)',
+    32: 'Sonic Advance 2 - Boss Theme [Silent Dreams Remix]',
+    34: 'Sonic Advance 2 - Sky Canyon [Boss] [Silent Dreams Remix]',
+    44: 'Sonic Advance 2 - Staff Roll [Silent Dreams Remix]',
+    401: 'SA1-2-3 Act Clear Jingle',
+}
+
+
+def recordings(directory):
+    files = {f.stem.strip(): f for f in directory.glob('*.mp3')}
+    if 'Character Select' in files:
+        files.setdefault(RECORDINGS[3], files['Character Select'])
+    return {song: files[name] for song, name in RECORDINGS.items() if name in files}
+
 
 # GM voicings by source part, in SA2 MIDI track order. D is the rhythm kit.
 D = -1
@@ -97,10 +119,11 @@ PARTS = {
 # leads above the louder GM rhythm section. Keep source fades and pan moves.
 TECHNO = {3: (0, -6), 4: (0, 0), 5: (0, -30), 6: (-3, 10), 7: (-6, 8),
           8: (0, 8), 9: (-3, -9), 10: (-2, -17), 12: (3, -14), 14: (1, 16)}
+BOSS_MUSIC = {32, 33, 35, 36, 37, 38}
 MIX = {
     23: {**TECHNO, 13: (3, -16)},
     24: {**TECHNO, 2: (-4, 0), 13: (-4, -10), 15: (2, -16)},
-    33: {3: (-7, 0), 6: (-6, 0), 7: (5, -24), 8: (-2, 8), 9: (3, 24)},
+    33: {3: (-6, 0), 6: (-2, 0), 7: (3, -27), 8: (-2, 8), 9: (1, 27)},
     42: {1: (-3, 0), 2: (-6, 0), 3: (-8, 0), 4: (0, -16), 5: (2, 18),
          7: (-3, -8), 8: (0, 12)},
     407: {1: (-6, 0), 2: (5, -14), 3: (2, 17), 4: (-6, 0)},
@@ -200,9 +223,21 @@ def loops(sequence):
     return {'[', ']'} <= markers
 
 
-def render(job):
-    song, src, name, tmp = job
-    mid, raw = tmp / (name + '.mid'), tmp / (name + '.wav')
+def midi_mix(song):
+    # Bass, low mids, presence, air and side gain relative to the mid signal.
+    bass, body, bite, air, width = 2, -2, 1, 3, 1.25
+    if song in BOSS_MUSIC:
+        bass, body, bite, air, width = 5, -5, 0, 9, 2.0
+    elif song in (23, 24):
+        bass, body, bite, air, width = 5, -2, 1, 6, 1.9
+    elif song in (25, 26):
+        bass, body, bite, air, width = 5, -4, 1, 8, 1.35
+    return (f'highpass=f=28,bass=g={bass}:f=85,equalizer=f=210:t=q:w=0.85:g={body},'
+            f'equalizer=f=3300:t=q:w=1:g={bite},treble=g={air}:f=6500,'
+            f'extrastereo=m={width}:c=0')
+
+
+def synthesize(song, src, mid, raw):
     arrange(song, src, mid)
     synth = subprocess.run([
         'fluidsynth', '-ni', '-q', '-g', '0.25', '-r', '44100', '-O', 'float',
@@ -212,23 +247,56 @@ def render(job):
     ], capture_output=True, text=True)
     if synth.returncode or 'fluidsynth: error:' in synth.stderr:
         raise RuntimeError(synth.stderr)
-    eq = 'highpass=f=32,bass=g=1.6:f=95,equalizer=f=360:t=q:w=1:g=-1.3,treble=g=1.2:f=7400'
+    return mido.MidiFile(mid).length
+
+
+def decode_recording(src, raw):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-ar', '44100',
+                    '-ac', '2', '-c:a', 'pcm_f32le', raw], check=True)
+    # Trim only the outer padding. Preserve internal rests and quiet tails.
+    with sf.SoundFile(raw) as stream:
+        active = []
+        for i, block in enumerate(stream.blocks(44100, dtype='float32')):
+            hits = np.where(np.max(abs(block), axis=1) > .0005)[0]
+            if hits.size:
+                active.extend([i * 44100 + hits[0], i * 44100 + hits[-1]])
+        if not active:
+            raise ValueError(f'{src}: silent recording')
+        return max(0, active[0] - 220), min(len(stream), active[-1] + 441)
+
+
+def render(job):
+    song, src, name, tmp = job
+    mid, raw = tmp / (name + '.mid'), tmp / (name + '.wav')
+    recording = src.suffix == '.mp3'
+    if recording:
+        skip, stop = decode_recording(src, raw)
+        eq = 'anull'
+    else:
+        length = synthesize(song, src, mid, raw)
+        eq = midi_mix(song)
     meter = subprocess.run(['ffmpeg', '-nostats', '-i', raw, '-af', eq + ',silencedetect=n=-80dB:d=0.01,ebur128=framelog=verbose',
                             '-f', 'null', '-'], capture_output=True, text=True, check=True)
     loudness = float(re.findall(r'I:\s+(-?[\d.]+) LUFS', meter.stderr)[-1])
     if loudness < -60:
         raise ValueError(f'{src}: silent render')
-    # Only cut silence starting at frame zero. Keep 5 ms before the attack.
-    start = re.search(r'silence_start: ([\d.]+)', meter.stderr)
-    end = re.search(r'silence_end: ([\d.]+)', meter.stderr)
-    skip = 0
-    if start and end and float(start[1]) == 0:
-        skip = max(0, round((float(end[1]) - .005) * 44100))
-    filters = f'{eq},atrim=start_sample={skip},asetpts=PTS-STARTPTS,volume={-16-loudness}dB,alimiter=limit=0.84:attack=5:release=100:level=0:latency=1'
-    # Leave room for release, fade only after the last event and end
-    # on a whole CD sector. Some synth voices otherwise linger for 30s.
-    frames = round((mido.MidiFile(mid).length + 1.25 - skip / 44100) * 75) * 588
-    filters += f',apad=whole_len={frames},atrim=end_sample={frames},afade=t=out:ss={frames-44100}:ns=44100'
+    if recording:
+        fade = 220 if song == 3 else 441
+    else:
+        start = re.search(r'silence_start: ([\d.]+)', meter.stderr)
+        end = re.search(r'silence_end: ([\d.]+)', meter.stderr)
+        skip = 0
+        if start and end and float(start[1]) == 0:
+            skip = max(0, round((float(end[1]) - .005) * 44100))
+        stop = round((length + 1.25) * 44100)
+        fade = 44100
+    frames = (stop - skip + 587) // 588 * 588
+    # The supplied boss mix has short, dense hits. Tame the higher crest
+    # factor of the MIDI kit after level matching, without limiting the MP3.
+    ceiling = .84 if recording else .44 if song in BOSS_MUSIC else .65
+    filters = (f'{eq},atrim=start_sample={skip}:end_sample={stop},asetpts=PTS-STARTPTS,'
+               f'volume={-16-loudness}dB,alimiter=limit={ceiling}:attack=5:release=55:level=0:latency=1,'
+               f'afade=t=out:ss={stop-skip-fade}:ns={fade},apad=whole_len={frames},atrim=end_sample={frames}')
     dest = OUTPUT / (name + '.wav')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af', filters, '-ar', '44100',
                     '-ac', '2', '-c:a', 'pcm_s16le', dest], check=True)
@@ -240,12 +308,13 @@ def build_music(tmp):
     OUTPUT.mkdir(exist_ok=True)
     soundfont.build(SOURCE, BANK)
     songs = re.findall(r'song C_DECL\((\w+)\)', (ROOT / 'sound/sa2/song_table.inc').read_text())
+    replacements = recordings(ROOT / "Extra_Music")
     jobs, mapping = [], []
     for index, song in enumerate(ORDER, 1):
         stem = songs[song]
         name = f'{index:02}_{stem.removeprefix("mus_").replace("__act_", "_")}'
         src = ROOT / 'music' / (ARRANGEMENTS[song] + '.mid') if song in ARRANGEMENTS else MIDI / (stem + '.mid')
-        jobs.append((song, src, name, tmp))
+        jobs.append((song, replacements.get(song, src), name, tmp))
         mapping.append(f'    {{ {song}, {index + 2}, {int(loops(MIDI / (stem + ".mid")))} }}, /* {name} */')
     expected = {name + '.wav' for _, _, name, _ in jobs}
     extra = {path.name for path in OUTPUT.glob('*.wav')} - expected

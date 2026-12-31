@@ -1,8 +1,30 @@
 """Verify game routing, Red Book PCM and the actual audio in the linked CUE."""
 from pathlib import Path
 import re
+import subprocess
+import sys
 import wave
 import numpy as np
+from scipy.signal import correlate
+
+sys.path.insert(0, 'tools')
+from remaster import ROOT, recordings
+
+replacements = recordings(ROOT / 'Extra_Music')
+
+
+def check_source(path, samples):
+    # Allow for encoder delay and trimmed silence. Compare a full second
+    # of the decoded performance after gain matching, independently per ear.
+    raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', path, '-t', '6',
+                                   '-ar', '44100', '-ac', '2', '-f', 'f32le', '-'])
+    source = np.frombuffer(raw, '<f4').reshape(-1, 2)
+    excerpt = samples[44100:88200].astype(float)
+    start = correlate(source[:, 0], excerpt[:, 0], 'valid').argmax()
+    for channel in range(2):
+        score = np.corrcoef(source[start:start + len(excerpt), channel], excerpt[:, channel])[0, 1]
+        assert score > .99, (path, score)
+
 
 cue = Path('build/sa2fx.cue').read_text()
 files = re.findall(r'FILE "([^"]+)" BINARY\s+TRACK (\d+) AUDIO', cue)
@@ -22,6 +44,8 @@ for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
         total += wav.getnframes()
         pcm = wav.readframes(wav.getnframes())
     samples = np.frombuffer(pcm, '<i2').reshape(-1, 2)
+    if int(song) in replacements:
+        check_source(replacements[int(song)], samples)
     assert np.abs(samples[:882]).max() > 3, stem  # audible onset within 20 ms
     assert samples.min() > -32768 and samples.max() < 32767, stem
     assert (samples.max(axis=0) > 1024).all(), stem
