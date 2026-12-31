@@ -8,11 +8,12 @@
  * FLOOR_Z is low RAM below 0x7C00, where nothing is linked. It is reached from
  * r0 and shares a DRAM page with the interrupt vectors.
  *   +0x00 saved r10 r11 r12
- *   +0x0C rows, biased so that raster counter * 8 indexes them
- *   +0x10 raster line that ends the floor
+ *   +0x0C rows of the shown frame, 8 bytes each
+ *   +0x10 offset of the floor's last row, which ends it
  *   +0x14 register list that brings the sky back: value << 16 | register, 0 ends
  */
 FLOOR_Z = 0x7BC0
+FLOOR_FIRST = 121	/* FIRST_ROW in special.h */
 
 	.section .text.floor_irq,"ax"
 	.global	_floor_line_irq
@@ -31,6 +32,7 @@ _floor_line_irq:
 	bne	1b
 	ld.w	FLOOR_Z+0x10[r0], r10
 	shr	2, r12			/* counter * 8 */
+	addi	-8*FLOOR_FIRST, r12, r12	/* a line of the next field counts as past the end */
 	cmp	r10, r12
 	bnl	3f
 	ld.w	FLOOR_Z+0x0C[r0], r10

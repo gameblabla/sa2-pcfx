@@ -248,7 +248,8 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
             if (matrix == 30) {
                 key += (view->matrices[30] & 15) << 20;
             } else {
-                unsigned pose = inverse > 682 ? 3 : inverse > 410 ? 2 : inverse > 293;
+                unsigned pose = inverse > 682 ? 3 : inverse > 410 ? 2 : inverse > 293 ? 1
+                    : inverse < 209 && matrix != 31 ? 4 : 0;
                 key += pose << 20;
             }
         }

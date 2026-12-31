@@ -124,7 +124,7 @@ static void draw_title_frame(unsigned anim, unsigned variant, int x, int y, unsi
         if (f->anim != anim || f->variant != variant) continue;
         if (anim == 830) {
             x = (WIDTH - f->w) / 2;
-            y = HEIGHT - f->h - 4;
+            y = HEIGHT - f->h - 18; // CRTs hide the lines below 224.
         } else if (anim == 831 || anim == 832) {
             x -= f->w / 2;
             y -= f->h / 2;

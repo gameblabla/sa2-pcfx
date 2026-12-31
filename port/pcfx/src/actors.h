@@ -21,6 +21,8 @@ enum {
 // VDC0 holds the shared 16x16 patterns, then the player's. The HUD's 8x8 font
 // follows its map on VDC1.
 enum { VDC0_PLAYER = sizeof actor_tiles / 128, HUD_FONT = 64 };
+// Kept clear above the HUD for CRTs. UI_TOP in stage_ui.c.
+enum { HUD_TOP = 16 };
 
 // Sprite colors before any fade. Stage fades blend from these.
 static u16 sprite_pal[256];
@@ -61,7 +63,7 @@ static COLD void init_actors(void)
     // The HUD's digits start four pixels off the cells.
     vdc_setreg(VDC1, VDC_REG_MWR, 0);
     vdc_setreg(VDC1, VDC_REG_BXR, 4);
-    vdc_setreg(VDC1, VDC_REG_BYR, 0);
+    vdc_setreg(VDC1, VDC_REG_BYR, (256 - HUD_TOP) & 255);
     vdc_setreg(VDC0,VDC_REG_CR,VDC_CR_SB);
     vdc_setreg(VDC0,VDC_REG_DCR,VDC_DCR_SATB_AUTO);
 }
@@ -106,6 +108,7 @@ static void hud_clear(void) { memset(hud_cells, 0, sizeof hud_cells); }
 static int hud_digit(unsigned key, int x, int y, unsigned palette)
 {
     unsigned glyph = key - (hud_font_key[0] | (unsigned)hud_font_key[1] << 16);
+    y -= HUD_TOP;
     if (glyph > 20 || (glyph & 1) || (y && y != 14)) return 0;
     if (glyph == 20) x++;
     if ((x & 7) != 4 || (unsigned)x >= WIDTH - 8) return 0;

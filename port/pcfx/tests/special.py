@@ -61,11 +61,15 @@ def check(zone, buttons):
     assert states == [(0, 0), (1, 0), (1, 1)], states
     assert read('_gCurrentLevel') & 255 == zone*4
     screen = Image.open(picture).convert('RGB')
-    for top, bottom in ((40, 100), (100, 200)):
+    for top, bottom in ((0, 100), (100, 200)):
         band = screen.crop((0, top, 256, bottom))
         assert len(band.getcolors(65536)) >= 8
-    assert not screen.crop((0, 0, 256, 32)).getbbox()
-    assert not screen.crop((0, 200, 256, 201)).getbbox()
+    # Sky and floor reach every edge, and meet without a gap at the horizon.
+    for edge in ((0, 0, 256, 1), (0, 239, 256, 240), (0, 0, 1, 240), (255, 0, 256, 240),
+                 (0, 99, 24, 101)):
+        # The outline of a ring may cross it.
+        dark = sum(n for n, color in screen.crop(edge).getcolors() if max(color) <= 40)
+        assert dark <= 6, (zone, edge, dark)
     return f'Zone {zone+1}: {result}'
 
 

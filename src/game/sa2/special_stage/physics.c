@@ -85,7 +85,7 @@ static void Task_PhysicsMain(void)
         screenY = cos * 20;
 
         screenX = Q_16_16_TO_INT(screenX) + DISPLAY_CENTER_X - 8;
-        screenY = -(Q_16_16_TO_INT(screenY) >> 1) + 120; // Same Y as player
+        screenY = -(Q_16_16_TO_INT(screenY) >> 1) + stage->cameraHeight - 20; // Same Y as player
 
         player->roboArrow.x = screenX;
         player->roboArrow.y = screenY;

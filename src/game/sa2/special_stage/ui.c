@@ -127,17 +127,19 @@ static void CreateStageTime(struct SpecialStageUI *ui)
     s16 timeTens = stage->timeTens;
     s16 timeUnits = stage->timeUnits;
 
-    sub_806CA88(&ui->timeSymbol, RENDER_TARGET_SCREEN, 1, 0x377, 0x1000, DISPLAY_WIDTH - 48, 14, 1, 0, 0);
+    sub_806CA88(&ui->timeSymbol, RENDER_TARGET_SCREEN, 1, 0x377, 0x1000, DISPLAY_WIDTH - 48, SPECIAL_STAGE_HUD_TOP + 14, 1, 0, 0);
 
     unkF7E8 = &sValueSprites[timeHundreds];
-    sub_806CA88(&ui->timeHundreds, RENDER_TARGET_SCREEN, unkF7E8->size, unkF7E8->anim, 0x1000, DISPLAY_WIDTH - 36, 18, 1, unkF7E8->variant,
-                0);
+    sub_806CA88(&ui->timeHundreds, RENDER_TARGET_SCREEN, unkF7E8->size, unkF7E8->anim, 0x1000, DISPLAY_WIDTH - 36,
+                SPECIAL_STAGE_HUD_TOP + 18, 1, unkF7E8->variant, 0);
 
     unkF7E8 = &sValueSprites[timeTens];
-    sub_806CA88(&ui->timeTens, RENDER_TARGET_SCREEN, unkF7E8->size, unkF7E8->anim, 0x1000, DISPLAY_WIDTH - 28, 18, 1, unkF7E8->variant, 0);
+    sub_806CA88(&ui->timeTens, RENDER_TARGET_SCREEN, unkF7E8->size, unkF7E8->anim, 0x1000, DISPLAY_WIDTH - 28, SPECIAL_STAGE_HUD_TOP + 18,
+                1, unkF7E8->variant, 0);
 
     unkF7E8 = &sValueSprites[timeUnits];
-    sub_806CA88(&ui->timeUnits, RENDER_TARGET_SCREEN, unkF7E8->size, unkF7E8->anim, 0x1000, DISPLAY_WIDTH - 20, 18, 1, unkF7E8->variant, 0);
+    sub_806CA88(&ui->timeUnits, RENDER_TARGET_SCREEN, unkF7E8->size, unkF7E8->anim, 0x1000, DISPLAY_WIDTH - 20, SPECIAL_STAGE_HUD_TOP + 18,
+                1, unkF7E8->variant, 0);
 
     sub_806CA88(&unused, RENDER_TARGET_SCREEN, 0, 0x379, 0, 0, 0, 0, 0, 0);
 }
@@ -211,30 +213,30 @@ static void CreateRingCounter(struct SpecialStageUI *ui)
     const struct UNK_80DF670 *sprite;
 
     sprite = &sValueSprites[stage->ringsHundreds];
-    sub_806CA88(&ui->ringsHundredsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X - 20, 16, 1,
-                sprite->variant, 0);
+    sub_806CA88(&ui->ringsHundredsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X - 20,
+                SPECIAL_STAGE_HUD_TOP + 16, 1, sprite->variant, 0);
 
     sprite = &sValueSprites[stage->ringsTens];
-    sub_806CA88(&ui->ringsTensDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X - 12, 16, 1,
-                sprite->variant, 0);
+    sub_806CA88(&ui->ringsTensDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X - 12,
+                SPECIAL_STAGE_HUD_TOP + 16, 1, sprite->variant, 0);
 
     sprite = &sValueSprites[stage->ringsUnits];
-    sub_806CA88(&ui->ringsUnitsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X - 4, 16, 1,
-                sprite->variant, 0);
+    sub_806CA88(&ui->ringsUnitsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X - 4,
+                SPECIAL_STAGE_HUD_TOP + 16, 1, sprite->variant, 0);
 
-    sub_806CA88(&ui->unk154, RENDER_TARGET_SCREEN, 8, 0x378, 0x1000, DISPLAY_CENTER_X, 14, 2, 0, 0);
+    sub_806CA88(&ui->unk154, RENDER_TARGET_SCREEN, 8, 0x378, 0x1000, DISPLAY_CENTER_X, SPECIAL_STAGE_HUD_TOP + 14, 2, 0, 0);
 
     sprite = &sValueSprites[stage->ringsTargetHundreds];
-    sub_806CA88(&ui->ringsTargetHundredsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X + 4, 24, 1,
-                sprite->variant, 0);
+    sub_806CA88(&ui->ringsTargetHundredsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X + 4,
+                SPECIAL_STAGE_HUD_TOP + 24, 1, sprite->variant, 0);
 
     sprite = &sValueSprites[stage->ringsTargetTens];
-    sub_806CA88(&ui->ringsTargetTensDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X + 12, 24, 1,
-                sprite->variant, 0);
+    sub_806CA88(&ui->ringsTargetTensDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X + 12,
+                SPECIAL_STAGE_HUD_TOP + 24, 1, sprite->variant, 0);
 
     sprite = &sValueSprites[stage->ringsTargetUnits];
-    sub_806CA88(&ui->ringsTargetUnitsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X + 20, 24, 1,
-                sprite->variant, 0);
+    sub_806CA88(&ui->ringsTargetUnitsDigit, RENDER_TARGET_SCREEN, sprite->size, sprite->anim, 0x1000, DISPLAY_CENTER_X + 20,
+                SPECIAL_STAGE_HUD_TOP + 24, 1, sprite->variant, 0);
 }
 
 void RenderRingCounters(void)
@@ -721,8 +723,8 @@ void RenderTime(void)
 static void CreateMultiplierValue(struct SpecialStageUI *ui)
 {
     const struct UNK_80DF670 *unkF840 = &sValueSprites[11];
-    sub_806CA88(&ui->multiplier, 0, unkF840->size, unkF840->anim, 0x1000, DISPLAY_CENTER_X - 8, DISPLAY_CENTER_Y + 20, 2, unkF840->variant,
-                0);
+    sub_806CA88(&ui->multiplier, 0, unkF840->size, unkF840->anim, 0x1000, DISPLAY_CENTER_X - 8, ui->stage->cameraHeight - 40, 2,
+                unkF840->variant, 0);
 }
 
 void RenderMultiplier(void)

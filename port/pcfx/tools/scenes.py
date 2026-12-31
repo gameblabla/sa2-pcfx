@@ -116,7 +116,8 @@ def jump_poses(frames, objects):
 
 def special_poses(records, objects):
     """Split both ring strips at their four-tile animation offsets.
-    The robot, rings and shadows share inverse scale matrices in OAM."""
+    The robot, rings and shadows share inverse scale matrices in OAM.
+    Rings also come 1.5 times as large for the floor below the GBA's picture."""
     art = bytearray(objects)
     poses = []
     for record in records:
@@ -136,7 +137,7 @@ def special_poses(records, objects):
         height = 16 if anim == 882 else h
         for top in range(0, h, height):
             frame = sheet.crop((0, top, w, top+height))
-            for n, quarter in enumerate((4, 3, 2, 1)):
+            for n, quarter in enumerate((4, 3, 2, 1) if anim == 891 else (4, 3, 2, 1, 6)):
                 scaled = frame.resize((w*quarter//4, height*quarter//4), Image.Resampling.NEAREST)
                 data = cells(scaled)
                 poses.append((key + top//4 + (n << 20), len(art), len(data), -1, *scaled.size, 0))

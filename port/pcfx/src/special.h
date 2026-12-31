@@ -50,12 +50,13 @@ void PcfxSpecialStageEnter(unsigned character, unsigned zone)
 }
 
 // Both halves of KING's program are occupied by the rotated BG0 fetches.
-// Switch from the sky to the floor at the horizon, then back to the sky's
-// blank rows below the picture. Scroll and matrix writes latch at HSYNC.
-enum { FIRST_ROW = RASTER_TOP + SCENE_TOP + FLOOR_TOP - 1,
-       LAST_ROW = RASTER_TOP + SCENE_TOP + FLOOR_END - 1 };
+// Switch from the sky to the floor at the horizon, then back to the sky
+// on the last line. Scroll and matrix writes latch at HSYNC.
+enum { FIRST_ROW = RASTER_TOP + FLOOR_TOP - 1,
+       LAST_ROW = RASTER_TOP + FLOOR_END - 1 };
+_Static_assert(FIRST_ROW == 121, "FLOOR_FIRST in floor.S");
 enum { LINE_TICKS = 91 }; // 1365 clocks, one scanline
-enum { HBLANK_WAIT = 190 }; // Four clocks each
+enum { HBLANK_WAIT = 150 }; // Four clocks each
 
 // Vertical blank: aim the line interrupt at the shown frame.
 static void special_show(void)
@@ -63,7 +64,7 @@ static void special_show(void)
     const FloorFrame *frame = floor_frames + floor_shown;
     const unsigned list[] = {
         0x38 | 256 << 16, 0x3b | 256 << 16,
-        0x30 | ((frame->sky - SCENE_LEFT) & 255) << 16, 0x31,
+        0x30 | ((frame->sky + (240 - WIDTH) / 2) & 255) << 16, 0x31,
         // floor.S starts in the middle of the floor's last line. The writes
         // above wait for HSYNC by themselves. Those below act at once, and
         // the repeats hold them back until the line has been drawn.
@@ -75,8 +76,8 @@ static void special_show(void)
         floor_sky[i] = list[i];
         gfx_king_reg_(list[i] & 0xffff, list[i] >> 16);
     }
-    floor_line.rows = (unsigned)frame->row - FIRST_ROW * sizeof *frame->row;
-    floor_line.end = LAST_ROW * sizeof *frame->row;
+    floor_line.rows = (unsigned)frame->row;
+    floor_line.end = (LAST_ROW - FIRST_ROW) * sizeof *frame->row;
     floor_line.sky = floor_sky;
 }
 

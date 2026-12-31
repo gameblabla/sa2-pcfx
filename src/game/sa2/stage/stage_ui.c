@@ -20,14 +20,23 @@
 #define UI_ASCII_SP_RING 11
 
 #define UI_POS_RING_COUNT_X 32
-#define UI_POS_RING_COUNT_Y 16
+// CRTs hide the edges of the PC-FX picture. port/pcfx/src/actors.h knows UI_TOP too.
+#if PLATFORM_PCFX
+#define UI_TOP    16
+#define UI_BOTTOM (DISPLAY_HEIGHT - 16)
+#else
+#define UI_TOP    0
+#define UI_BOTTOM DISPLAY_HEIGHT
+#endif
+
+#define UI_POS_RING_COUNT_Y (UI_TOP + 16)
 
 #if !EXTENDED_OAM
 #define RINGS_CONTAINER_X ((u32)-3) & 0x1FF
 #else
 #define RINGS_CONTAINER_X -3
 #endif
-#define RINGS_CONTAINER_Y 0
+#define RINGS_CONTAINER_Y UI_TOP
 
 Task *gStageUITask = NULL;
 
@@ -149,7 +158,7 @@ Task *CreateStageUI(void)
     if (IS_SINGLE_PLAYER) {
         s = &ui->playerIcon;
         s->x = 6;
-        s->y = DISPLAY_HEIGHT - 18;
+        s->y = UI_BOTTOM - 18;
 
         s->graphics.dest = VramMalloc(sAnims1UpIcons[gSelectedCharacter][0]);
 
@@ -177,7 +186,7 @@ Task *CreateStageUI(void)
 
     s = &ui->ringContainer;
     s->x = 0;
-    s->y = 1;
+    s->y = UI_TOP + 1;
     s->graphics.dest = VramMalloc(32);
     ui->ringContainerTileData = (GET_TILE_NUM(s->graphics.dest) & 0x3FF);
     ui->ringContainerTileData |= 0x6000;
@@ -196,7 +205,7 @@ Task *CreateStageUI(void)
 
     s = &ui->ring;
     s->x = 7;
-    s->y = 9;
+    s->y = UI_TOP + 9;
     s->graphics.dest = VramMalloc(4);
     ui->ringTileData = ((GET_TILE_NUM(s->graphics.dest) & 0x3FF));
     ui->ringTileData |= 0x6000;
@@ -273,7 +282,7 @@ void Task_StageUIMain(void)
                     if (oam != (OamData *)iwram_end)
 #endif
                     {
-                        UI_OAM_SET(oam, i * 8 + 4, 31, SPRITE_SHAPE(8x8), SPRITE_SIZE(8x8), ui->digitsTileData[UI_ASCII_SP_RING]);
+                        UI_OAM_SET(oam, i * 8 + 6, UI_TOP + 31, SPRITE_SHAPE(8x8), SPRITE_SIZE(8x8), ui->digitsTileData[UI_ASCII_SP_RING]);
                     }
                 }
             }
@@ -298,7 +307,7 @@ void Task_StageUIMain(void)
                 if (oam != (OamData *)iwram_end)
 #endif
                 {
-                    UI_OAM_SET(oam, i * 8 + 28, 14, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), ui->digitsTileData[digit]);
+                    UI_OAM_SET(oam, i * 8 + 28, UI_TOP + 14, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), ui->digitsTileData[digit]);
                 }
 
                 score -= digit * m;
@@ -311,7 +320,7 @@ void Task_StageUIMain(void)
             if (oam != (OamData *)iwram_end)
 #endif
             {
-                UI_OAM_SET(oam, 6, DISPLAY_HEIGHT - 18, SPRITE_SHAPE(16x16), SPRITE_SIZE(16x16), ui->playerIconTileData);
+                UI_OAM_SET(oam, 6, UI_BOTTOM - 18, SPRITE_SHAPE(16x16), SPRITE_SIZE(16x16), ui->playerIconTileData);
             }
 
             if (gNumLives > 0)
@@ -329,7 +338,7 @@ void Task_StageUIMain(void)
             if (oam != (OamData *)iwram_end)
 #endif
             {
-                UI_OAM_SET(oam, 30, (DISPLAY_HEIGHT - 20), SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), ui->digitsTileData[i]);
+                UI_OAM_SET(oam, 30, UI_BOTTOM - 20, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), ui->digitsTileData[i]);
             }
         }
 
@@ -356,7 +365,7 @@ void Task_StageUIMain(void)
         if (oam != (OamData *)iwram_end)
 #endif
         {
-            UI_OAM_SET(oam, 7, 8, SPRITE_SHAPE(16x16), SPRITE_SIZE(16x16), ui->ringTileData);
+            UI_OAM_SET(oam, 7, UI_TOP + 8, SPRITE_SHAPE(16x16), SPRITE_SIZE(16x16), ui->ringTileData);
         }
 
         if (gRingCount > 999) {
@@ -386,7 +395,7 @@ void Task_StageUIMain(void)
                 if (oam != (OamData *)iwram_end)
 #endif
                 {
-                    UI_OAM_SET(oam, 28 + 0 * 8, 0, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), (ui->digitsTileData[hundreds] | palId));
+                    UI_OAM_SET(oam, 28 + 0 * 8, UI_TOP, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), (ui->digitsTileData[hundreds] | palId));
                 }
                 processed = hundreds * 100;
             }
@@ -400,7 +409,7 @@ void Task_StageUIMain(void)
                 if (oam != (OamData *)iwram_end)
 #endif
                 {
-                    UI_OAM_SET(oam, (28 + 1 * 8), 0, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), (ui->digitsTileData[tens] | palId));
+                    UI_OAM_SET(oam, (28 + 1 * 8), UI_TOP, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), (ui->digitsTileData[tens] | palId));
                 }
 
                 processed2 = processed + tens * 10;
@@ -415,7 +424,7 @@ void Task_StageUIMain(void)
                 if (oam != (OamData *)iwram_end)
 #endif
                 {
-                    UI_OAM_SET(oam, (28 + 2 * 8), 0, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), (ui->digitsTileData[ones] | palId));
+                    UI_OAM_SET(oam, (28 + 2 * 8), UI_TOP, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16), (ui->digitsTileData[ones] | palId));
                 }
             }
         }
@@ -436,7 +445,7 @@ void Task_StageUIMain(void)
             if (oam != (OamData *)iwram_end)
 #endif
             {
-                UI_OAM_SET(oam, DISPLAY_CENTER_X - 21, 0, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16),
+                UI_OAM_SET(oam, DISPLAY_CENTER_X - 21, UI_TOP, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16),
                            (ui->digitsTileData[UI_ASCII_COLON] | palId));
             }
 
@@ -446,7 +455,7 @@ void Task_StageUIMain(void)
             if (oam != (OamData *)iwram_end)
 #endif
             {
-                UI_OAM_SET(oam, DISPLAY_CENTER_X + 3, 0, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16),
+                UI_OAM_SET(oam, DISPLAY_CENTER_X + 3, UI_TOP, SPRITE_SHAPE(8x16), SPRITE_SIZE(8x16),
                            (ui->digitsTileData[UI_ASCII_COLON] | palId));
             }
 
@@ -467,35 +476,35 @@ void Task_StageUIMain(void)
             // Milliseconds-L
             sd = &digits[gMillisRenderLUT[r5][0]];
             sd->x = (DISPLAY_CENTER_X + 16) + 0 * 8;
-            sd->y = 16;
+            sd->y = UI_TOP + 16;
             sd->palId = palId;
             DisplaySprite(sd);
 
             // Milliseconds-R
             sd = &digits[gMillisRenderLUT[r5][1]];
             sd->x = (DISPLAY_CENTER_X + 16) + 1 * 8;
-            sd->y = 16;
+            sd->y = UI_TOP + 16;
             sd->palId = palId;
             DisplaySprite(sd);
 
             // Seconds-L
             sd = &digits[gSecondsRenderLUT[seconds][0]];
             sd->x = (DISPLAY_CENTER_X - 8) + 0 * 8;
-            sd->y = 16;
+            sd->y = UI_TOP + 16;
             sd->palId = palId;
             DisplaySprite(sd);
 
             // Seconds-R
             sd = &digits[gSecondsRenderLUT[seconds][1]];
             sd->x = (DISPLAY_CENTER_X - 8) + 1 * 8;
-            sd->y = 16;
+            sd->y = UI_TOP + 16;
             sd->palId = palId;
             DisplaySprite(sd);
 
             // Minutes
             sd = &digits[minutes];
             sd->x = DISPLAY_CENTER_X - 24;
-            sd->y = 16;
+            sd->y = UI_TOP + 16;
             sd->palId = palId;
             DisplaySprite(sd);
         }

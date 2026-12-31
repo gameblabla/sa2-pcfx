@@ -253,8 +253,8 @@ void sub_806EA04(void)
             s32 y = I(depth->ahead * cos - depth->side * sin + cameraY);
             row->a = pa;
             row->c = pc;
-            row->x = ((x - SPECIAL_FLOOR_LEFT * pa + 128) >> 8) & 1023;
-            row->y = ((y - SPECIAL_FLOOR_LEFT * pc + 128) >> 8) & 1023;
+            row->x = ((x + 128) >> 8) & 1023;
+            row->y = ((y + 128) >> 8) & 1023;
         }
     }
 

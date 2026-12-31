@@ -130,12 +130,12 @@ void CreateSpecialStage(s16 selectedCharacter, s16 level)
     stage->unk5C8 = 0;
 
     stage->cameraOriginX = DISPLAY_CENTER_X;
-    stage->cameraHeight = 140;
+    stage->cameraHeight = SPECIAL_STAGE_VIEW_TOP + 140;
     stage->worldScale = 64; // scale
 
-    stage->cameraPitch = 40; // lower = towards the ground, higher = towards the horizon
+    stage->cameraPitch = SPECIAL_STAGE_VIEW_TOP + 40; // lower = towards the ground, higher = towards the horizon
 
-    stage->horizonHeight = 60; // horizon (pixels)
+    stage->horizonHeight = SPECIAL_STAGE_VIEW_TOP + 60; // horizon (pixels)
 
     // This value is 49 on the GBA
     // - (horizonHeight / 2) - 1 is just a guess

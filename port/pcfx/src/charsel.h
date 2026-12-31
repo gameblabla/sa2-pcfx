@@ -159,7 +159,7 @@ void PcfxCharSelectSprite(unsigned anim, unsigned key, int x, int y,
          * inside 256x240 and in the upper band so it never shares scanlines with Sonic's
          * head and the up arrow (avoids HuC6270 16-sprite-unit/line limit). */
         if (anim == 740 || (anim >= 743 && anim <= 746) || anim == 748) {
-            int max_x = WIDTH - (int)f->w - 2;
+            int max_x = WIDTH - (int)f->w;
             if (base_x > max_x) base_x = max_x;
             base_y = 14;
         }

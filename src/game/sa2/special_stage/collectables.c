@@ -406,7 +406,7 @@ void sub_806E1AC(s16 index, struct UNK_806DEA4 *unkDEA4)
             memcpy(element2, &collectables->unk64, sizeof(Sprite));
             element2->frameFlags = index | 0x1060 | 0xC0000;
             element2->x = unkDEA4->unk2;
-            element2->y = ((13 - ((120 - unkDEA4->unk4) >> 5)) >> 1) + unkDEA4->unk4;
+            element2->y = ((13 - ((stage->cameraHeight - 20 - unkDEA4->unk4) >> 5)) >> 1) + unkDEA4->unk4;
             element2->oamFlags = (unkDEA4->unk4 < (stage->cameraHeight - 15)) ? SPRITE_OAM_ORDER(14) : SPRITE_OAM_ORDER(7);
             sub_806CD68(element2);
 

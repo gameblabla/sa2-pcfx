@@ -19,6 +19,15 @@
 #define MIN_SPECIAL_STAGE_GUARD_ROBO_Y 42
 #define MAX_SPECIAL_STAGE_GUARD_ROBO_Y 982
 
+// Lines above the GBA's 160 line picture, and the HUD's distance from its place there.
+#if PLATFORM_PCFX
+#define SPECIAL_STAGE_VIEW_TOP 40
+#define SPECIAL_STAGE_HUD_TOP  12
+#else
+#define SPECIAL_STAGE_VIEW_TOP 0
+#define SPECIAL_STAGE_HUD_TOP  0
+#endif
+
 struct SpecialStage {
     Task *physicsTask;
     Task *worldTask;

@@ -37,8 +37,11 @@ static int menu_load_bg(unsigned id, unsigned bat_addr, unsigned cg_addr, int co
     upload(cg_addr, cg, size);
     int ox = (w == 30) ? 1 : 0;
     int oy = (h == 20) ? 5 : 0;
+    // The options' checks repeat every 6 rows. Their header must not.
+    int checks = id == TM_OPTIONS_BG0 ? 12 : 0;
     for (int y = 0; y < 64; y++) {
         int sy = y - oy;
+        if (checks && (sy < 0 || sy >= (int)h)) sy += sy < 0 ? checks : -checks;
         if (sy < 0) sy = 0;
         else if (sy >= (int)h) sy = (int)h - 1;
         for (int x = 0; x < 64; x++) {

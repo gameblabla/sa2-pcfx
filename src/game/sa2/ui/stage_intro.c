@@ -281,11 +281,17 @@ const u16 sZoneLoadingCharacterColors[NUM_CHARACTERS] = {
     [CHARACTER_KNUCKLES] = RGB16(31, 3, 0), [CHARACTER_AMY] = RGB16(31, 17, 21),
 };
 
+#if PLATFORM_PCFX
+#define ACT_LETTERS_BOTTOM (DISPLAY_HEIGHT - 12) // CRTs hide the last lines
+#else
+#define ACT_LETTERS_BOTTOM DISPLAY_HEIGHT
+#endif
+
 const u16 sScreenPositions_ZoneLoadingActLetters[4][2] = {
-    { DISPLAY_WIDTH - 108, DISPLAY_HEIGHT - 63 }, // A
-    { DISPLAY_WIDTH - 87, DISPLAY_HEIGHT - 59 }, // C
-    { DISPLAY_WIDTH - 66, DISPLAY_HEIGHT - 55 }, // T
-    { DISPLAY_WIDTH - 44, DISPLAY_HEIGHT - 51 }, // 1|2
+    { DISPLAY_WIDTH - 108, ACT_LETTERS_BOTTOM - 63 }, // A
+    { DISPLAY_WIDTH - 87, ACT_LETTERS_BOTTOM - 59 }, // C
+    { DISPLAY_WIDTH - 66, ACT_LETTERS_BOTTOM - 55 }, // T
+    { DISPLAY_WIDTH - 44, ACT_LETTERS_BOTTOM - 51 }, // 1|2
 };
 
 const s16 gUnknown_080D7130[6] = { 10, -8, 6, -4, 2, 0 };

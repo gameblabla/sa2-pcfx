@@ -40,10 +40,7 @@
 #define OAM_ENTRY_COUNT 128
 #if PORTABLE
 // NOTE: Used in gba/types.h, so they have to be defined before the #include
-#if defined(PCFX_SPECIAL_VIEW)
-#define DISPLAY_WIDTH 240
-#define DISPLAY_HEIGHT 160
-#elif defined(PLATFORM_PCFX)
+#if defined(PLATFORM_PCFX)
 #define DISPLAY_WIDTH 256
 #define DISPLAY_HEIGHT 240
 #elif defined(__PSP__)

@@ -225,10 +225,20 @@ with a window that the GBA moves on every line. `tools/menus.py` draws the 17 st
 of that sweep as KING maps with the GBA's own slopes, and the menu only selects one
 (`PcfxMenuWedge()`). Menus center the original 240×160 layout.
 
+## Safe area
+
+CRTs hide the edges of the picture. Nothing the player has to read belongs in lines
+0-13 and 224-239 or columns 0-3 and 252-255. `UI_TOP` and `UI_BOTTOM` in
+`stage_ui.c` place the stage HUD, `HUD_TOP` in `actors.h` its digits on VDC1, and
+`CS_UI_TOP` in `course_select.c` the zone names. The SELECT A CHARACTER banner is the
+exception and touches the right edge.
+
 ## Special stages and campaign checks
 
-The special-stage C tasks keep the original 240×160 projection and share
-the port's extended OAM layout. KING BG0 uses a 1024×1024 affine BAT during
+Special stages fill the 256×240 picture. The perspective is the GBA's, moved down
+40 lines (`SPECIAL_STAGE_VIEW_TOP`), with more sky above and more floor below. Rings
+have a 1.5 times larger size for that nearer floor. The C tasks share the port's
+extended OAM layout. KING BG0 uses a 1024×1024 affine BAT during
 play. The two halves of its microprogram fetch characters and BAT entries
 from opposite KRAM banks. At the horizon a raster interrupt changes the
 16-color sky to the 256-color floor and starts the timer at one interrupt per
@@ -240,7 +250,7 @@ VBlank swaps the buffers, and a table repeats if a tick ever misses a field.
 A rotated BG0 takes every KRAM slot during the picture, which makes one KRAM
 read cost some 160 clocks. Sprite patterns outside VDC1 therefore come from the
 scene bank in RAM. Special stages run one game tick per field.
-The intro and results use the framed scene renderer.
+The intro and results use the scene renderer without its black frame.
 
 The special-stage scene banks contain character poses, four sizes of rings,
 shadows, sparkles and the guard robot, and sixteen arrow directions.

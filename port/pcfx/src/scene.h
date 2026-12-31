@@ -6,7 +6,8 @@
  * tools/scenes.py packs each scene's sprites and backgrounds into one bank.
  * GBA BG0 is the rear plane (KING BG3); BG1 and BG2 never show together and
  * share the front one (KING BG1). The art is drawn for 240x160, so an opaque
- * black frame on KING BG0 covers the rest, sprites included.
+ * black frame on KING BG0 covers the rest, sprites included. Special stages fill
+ * the whole picture and have no frame.
  */
 
 #ifndef BINARY_LBA_SCENES_BIN
@@ -63,7 +64,7 @@ static void scene_write_mode(int mode)
     king_enable_microprogram();
 }
 
-static void scene_frame(void)
+static void scene_frame(int framed)
 {
     u16 tiles[32];
     unsigned row = SCENE_BLACK_INDEX * 0x1111u;
@@ -73,8 +74,8 @@ static void scene_frame(void)
     king_kram_stream();
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++)
-            king_kram_put(x < SCENE_LEFT/8 || x >= SCENE_LEFT/8 + 30
-                          || y < SCENE_TOP/8 || y >= SCENE_TOP/8 + 20);
+            king_kram_put(framed && (x < SCENE_LEFT/8 || x >= SCENE_LEFT/8 + 30
+                                     || y < SCENE_TOP/8 || y >= SCENE_TOP/8 + 20));
 }
 
 void PcfxSceneEnter(unsigned scene)
@@ -99,7 +100,8 @@ void PcfxSceneEnter(unsigned scene)
     memset(scene_depth, 0, sizeof scene_depth);
     scene_mode = -1;
     scene_glow_line = -1;
-    scene_frame();
+    int framed = scene < SCENE_SPECIAL;
+    scene_frame(framed);
     king_set_bg_prio(4, 3, 2, 1, 0);
     // Frame, sprites, front plane, rear plane.
     tetsu_set_priorities(5, 4, 6, 3, 2, 1, 7);
@@ -107,8 +109,8 @@ void PcfxSceneEnter(unsigned scene)
     tetsu_set_palette(SCENE_BLACK, 0x0088);
     scene_loaded = (int)scene;
     scene_active = 1;
-    object_left = SCENE_LEFT;
-    object_top = SCENE_TOP;
+    object_left = framed ? SCENE_LEFT : 0;
+    object_top = framed ? SCENE_TOP : 0;
     screen_fade_shown = ~0u;
     menu_pending = 0;
 }
@@ -160,7 +162,7 @@ void PcfxSceneBackground(unsigned bg, unsigned id)
     const u16 *map = source, *cg = map + ((w * h + 1) & ~1u);
     if (special_active && !plane) {
         scene_pal[0] = 0x0088;
-        // A 256px sky repeated across the affine plane, with clear borders.
+        // A 256px sky repeated across the affine plane, down to the horizon.
         static const u16 clear[16];
         upload(0x6000, cg, size);
         upload(0x6000 + size/2, clear, sizeof clear);
@@ -168,7 +170,7 @@ void PcfxSceneBackground(unsigned bg, unsigned id)
         king_kram_stream();
         for (unsigned y = 0; y < 128; y++)
             for (unsigned x = 0; x < 128; x++)
-                king_kram_put(y >= 5 && y <= 12 ? map[(y+1)*32 + (x&31)] : size/32);
+                king_kram_put(y <= 12 ? map[(y+1)*32 + (x&31)] : size/32);
         return;
     }
     if (special_active) special_stop();
@@ -186,6 +188,8 @@ void PcfxSceneBackground(unsigned bg, unsigned id)
         unsigned sy = (unsigned)(y - SCENE_TOP/8) & (h > 32 ? 63 : 31);
         for (int x = 0; x < 64; x++) {
             unsigned sx = (unsigned)(x - SCENE_LEFT/8) & 31;
+            // The results' white card has one tile and fills the picture.
+            if (special_active) sx = sy = 0;
             king_kram_put(sx < w && sy < h ? map[sy * w + sx] + first : empty);
         }
     }

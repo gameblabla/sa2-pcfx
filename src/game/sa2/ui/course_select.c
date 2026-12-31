@@ -249,6 +249,17 @@ static const u8 sCourseIndexToLevelIndex[] = {
     })
 
 // Text scrolls in from the right, so take that as base for pixel value
+// CRTs hide the edges of the PC-FX picture.
+#if PLATFORM_PCFX
+#define CS_UI_LEFT   6
+#define CS_UI_TOP    14
+#define CS_UI_BOTTOM (DISPLAY_HEIGHT - 10)
+#else
+#define CS_UI_LEFT   0
+#define CS_UI_TOP    0
+#define CS_UI_BOTTOM DISPLAY_HEIGHT
+#endif
+
 #define CS_LOCAL_ZONE_TEXT_X (DISPLAY_WIDTH - 160)
 #define ScrollInZoneName(s, speed)                                                                                                         \
     ({                                                                                                                                     \
@@ -448,7 +459,7 @@ void CreateCourseSelectionScreen(u8 currentLevel, u8 maxLevel, u8 cutScenes)
     for (i = 0; i < ARRAY_COUNT(coursesScreen->zoneActUnits); i++) {
         s = &coursesScreen->zoneActUnits[i];
         s->x = i * 32 + (DISPLAY_WIDTH - 56);
-        s->y = 0;
+        s->y = CS_UI_TOP;
         s->graphics.dest = VramMalloc(4);
         s->graphics.anim = SA2_ANIM_758;
         s->variant = 0;
@@ -466,7 +477,7 @@ void CreateCourseSelectionScreen(u8 currentLevel, u8 maxLevel, u8 cutScenes)
 
     s = &coursesScreen->zoneType;
     s->x = DISPLAY_WIDTH - 112;
-    s->y = 0;
+    s->y = CS_UI_TOP;
     s->graphics.dest = VramMalloc(0x1A);
     s->graphics.anim = 0x2F5;
     s->variant = 0;
@@ -483,7 +494,7 @@ void CreateCourseSelectionScreen(u8 currentLevel, u8 maxLevel, u8 cutScenes)
 
     s = &coursesScreen->zoneName;
     s->x = DISPLAY_WIDTH;
-    s->y = 24;
+    s->y = CS_UI_TOP + 24;
     s->graphics.dest = VramMalloc(0x26);
     s->graphics.anim = 0x2F9;
     s->variant = 0;
@@ -499,8 +510,8 @@ void CreateCourseSelectionScreen(u8 currentLevel, u8 maxLevel, u8 cutScenes)
     UpdateSpriteAnimation(s);
 
     s = &coursesScreen->screenTitle;
-    s->x = 0;
-    s->y = 0;
+    s->x = CS_UI_LEFT;
+    s->y = CS_UI_TOP;
     if (LOADED_SAVE->language == LANG_JAPANESE) {
         s->graphics.dest = VramMalloc(24);
         s->graphics.anim = 763;
@@ -540,7 +551,7 @@ void CreateCourseSelectionScreen(u8 currentLevel, u8 maxLevel, u8 cutScenes)
     for (i = 0; i < ARRAY_COUNT(coursesScreen->chaosEmeralds); i++) {
         s = &coursesScreen->chaosEmeralds[i];
         s->x = 0;
-        s->y = DISPLAY_HEIGHT - 24;
+        s->y = CS_UI_BOTTOM - 24;
         s->graphics.dest = (void *)OBJ_VRAM0 + (i * (9 * TILE_SIZE_4BPP));
         s->graphics.anim = sChaoEmeraldAssets[i][0];
         s->variant = sChaoEmeraldAssets[i][1];
