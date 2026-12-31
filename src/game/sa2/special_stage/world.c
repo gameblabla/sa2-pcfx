@@ -263,8 +263,8 @@ void sub_806EA04(void)
 
     sub_806EB74();
 #if PLATFORM_PCFX
-    extern void PcfxSpecialProject(const void *, unsigned, int, int, unsigned);
-    PcfxSpecialProject(world->bgTransforms, stage->horizonHeight, stage->q16CameraX, stage->q16CameraY, stage->cameraRotX);
+    extern void PcfxSpecialProject(const void *, unsigned, unsigned);
+    PcfxSpecialProject(world->bgTransforms, stage->horizonHeight, stage->cameraRotX);
 #endif
 }
 

@@ -30,6 +30,9 @@ static const u16 scene_bat[2][2] = { { 0x21000 >> 10, 0x24000 >> 10 }, { 0x00000
 static const u16 scene_cg[2] = { 0x2a000 >> 10, 0x02000 >> 10 };
 enum { SCENE_CG_WORDS = 0x4000 };
 
+static int special_pending, special_running;
+static void special_commit(void);
+static void special_stop(void);
 static int scene_loaded = -1;
 static u8 scene_buffer[2], scene_flip[2], scene_depth[2];
 static int scene_mode = -1, scene_mode_next;
@@ -155,6 +158,20 @@ void PcfxSceneBackground(unsigned bg, unsigned id)
         source += 16;
     }
     const u16 *map = source, *cg = map + ((w * h + 1) & ~1u);
+    if (special_active && !plane) {
+        scene_pal[0] = 0x0088;
+        // A 256px sky repeated across the affine plane, with clear borders.
+        static const u16 clear[16];
+        upload(0x6000, cg, size);
+        upload(0x6000 + size/2, clear, sizeof clear);
+        king_set_kram_write(0x24000, 1);
+        king_kram_stream();
+        for (unsigned y = 0; y < 128; y++)
+            for (unsigned x = 0; x < 128; x++)
+                king_kram_put(y >= 5 && y <= 12 ? map[(y+1)*32 + (x&31)] : size/32);
+        return;
+    }
+    if (special_active) special_stop();
     // Back buffer. 256-color characters count in units of their own size.
     unsigned next = scene_buffer[plane] ^ 1, unit = depth * 4;
     unsigned first = next * SCENE_CG_WORDS / unit, empty = first + size / (unit * 2);
@@ -182,12 +199,7 @@ static void scene_prepare(void)
 {
     PcfxReadScene(&scene_regs);
     if (special_active) {
-        // BG1 scrolls the sky. The projected floor already includes camera translation.
-        scene_mode_next = scene_depth[1] == 8 ? 7 : scene_depth[1] ? 2 : 0;
-        for (int i = 0; i < 2; i++) {
-            scene_regs.scroll[0][i] = scene_regs.scroll[1][i];
-            scene_regs.scroll[1][i] = scene_regs.scroll[2][i] = 0;
-        }
+        scene_mode_next = scene_depth[1] ? 2 : 0;
         return;
     }
     int rear = !!(scene_regs.dispcnt & 0x100), front = !!(scene_regs.dispcnt & 0x600);
@@ -196,6 +208,7 @@ static void scene_prepare(void)
 
 static void scene_commit(void)
 {
+    if (special_pending || special_running) { special_commit(); return; }
     static const king_bg planes[2] = { KING_BG3, KING_BG1 };
     for (int i = 0; i < 2; i++) {
         if (scene_flip[i])

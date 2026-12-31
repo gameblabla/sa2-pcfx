@@ -208,3 +208,49 @@ game's original version and checksum. It never formats storage. Host
 tests simulate short reads, a damaged record and a failed write. The
 boot loop initializes the game state and reads any existing profile.
 Profile screens and gameplay save writes remain untested.
+
+## Special stages and campaign checks
+
+The special-stage C tasks keep the original 240×160 projection and share
+the port's extended OAM layout. KING BG0 uses a 1024×1024 affine BAT during
+play. The two halves of its microprogram fetch characters and BAT entries
+from opposite KRAM banks. A raster interrupt changes the 16-color sky to
+the 256-color floor and applies the world task's A, C and origin for each
+floor line. The inactive player directory holds two tables. VBlank swaps
+them, and the previous table repeats when a game tick spans multiple fields.
+The intro and results use the framed scene renderer.
+
+The special-stage scene banks contain character poses, four sizes of rings,
+shadows, sparkles and the guard robot, and sixteen arrow directions.
+The sky and floor share Tetsu's background palette. The final 48 KiB of
+the act window stages the floor read from screens.bin.
+
+Run these from port/pcfx with pcfx-headless on PATH. The emulator tests
+use temporary save directories. Pass --bios to override ~/.mednafen/pcfx.rom.
+Touching main.c forces the changed test flags into the next disc.
+
+```sh
+touch src/main.c
+make cd EXTRA_CFLAGS='-DPCFX_TEST_SCENE -DPCFX_TEST_LEVEL=0'
+python3 tests/special.py
+
+touch src/main.c
+make cd EXTRA_CFLAGS=-DPCFX_TEST_CAMPAIGN
+python3 tests/campaign.py
+
+touch src/main.c
+make cd EXTRA_CFLAGS='-DPCFX_TEST_CAMPAIGN -DPCFX_TEST_LEVEL=29 -DPCFX_TEST_UNLOCK'
+python3 tests/campaign.py --extra
+
+touch src/main.c
+make check cd
+make disc-check
+```
+
+The campaign check injects results after 230 ticks in each act and pulses
+confirm through transitions. It checks all 22 main-route stage IDs, seven
+course screens, three rescues, the ending, credits, message and return to
+title. The extra check starts at True Area 53 with a completed profile.
+These tests do not establish controller-only clearability or emerald collection.
+The separate special-stage check drives and turns in every zone, measures
+game ticks over 900 video fields, and checks the capture and return path.
