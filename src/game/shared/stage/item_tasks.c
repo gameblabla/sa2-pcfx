@@ -24,6 +24,7 @@
 #include "constants/sa1/songs.h"
 #elif (GAME == GAME_SA2)
 #include "constants/sa2/animations.h"
+#include "constants/sa2/char_states.h"
 #include "constants/sa2/songs.h"
 #endif
 
@@ -32,6 +33,29 @@ typedef struct {
     u8 unk30;
     u8 filler31[7];
 } ItemTask; /* size: 0x38 */
+
+#if PLATFORM_PCFX && (GAME == GAME_SA2)
+// The goal and act clear animations walk the art away from the player's
+// position, so shields would trail behind. Follow the middle of the frame there.
+// Other poses keep the position: their frames are wider on one side for tails
+// or attacks.
+static s32 ItemCenterX(const Player *p)
+{
+    const Sprite *body = &p->spriteInfoBody->s;
+    const SpriteOffset *dims = body->dimensions;
+    s32 shift;
+
+    if (p->charState < CHARSTATE_GOAL_BRAKE_A || p->charState > CHARSTATE_ACT_CLEAR_TIME_ATTACK_OR_BOSS || dims == NULL
+        || dims == (void *)-1) {
+        return 0;
+    }
+
+    shift = dims->width / 2 - dims->offsetX;
+    return (body->frameFlags & SPRITE_FLAG_MASK_X_FLIP) ? -shift : shift;
+}
+#else
+#define ItemCenterX(p) 0
+#endif
 
 void Task_Item_Shield_Normal(void);
 void Task_Item_Invincibility(void);
@@ -224,7 +248,7 @@ void Task_Item_Shield_Normal(void)
             u32 r0;
 #endif
 
-            item->s.x = (I(p->qWorldX) - cam->x) + p->SA2_LABEL(unk7C);
+            item->s.x = (I(p->qWorldX) - cam->x) + p->SA2_LABEL(unk7C) + ItemCenterX(p);
             item->s.y = (I(p->qWorldY) - cam->y);
 
             item->s.frameFlags &= ~SPRITE_FLAG_MASK_PRIORITY;
@@ -351,7 +375,7 @@ void Task_Item_Shield_Magnetic(void)
         }
 
         if (!(p->itemEffect & PLAYER_ITEM_EFFECT__INVINCIBILITY)) {
-            item->s.x = (I(p->qWorldX) - cam->x) + p->SA2_LABEL(unk7C);
+            item->s.x = (I(p->qWorldX) - cam->x) + p->SA2_LABEL(unk7C) + ItemCenterX(p);
             item->s.y = (I(p->qWorldY) - cam->y);
 
             item->s.frameFlags &= ~SPRITE_FLAG_MASK_PRIORITY;
@@ -419,7 +443,7 @@ UNUSED void Task_802ABC8(void)
 #else
         Player *p = &gPlayer;
 #endif
-        screenX = I(p->qWorldX) + p->SA2_LABEL(unk7C);
+        screenX = I(p->qWorldX) + p->SA2_LABEL(unk7C) + ItemCenterX(p);
         screenY = I(p->qWorldY);
 
         r2 |= p->spriteInfoBody->s.frameFlags & SPRITE_FLAG_MASK_PRIORITY;
@@ -469,7 +493,7 @@ void Task_Item_Invincibility(void)
             return;
         }
 
-        screenX = I(p->qWorldX) + p->SA2_LABEL(unk7C);
+        screenX = I(p->qWorldX) + p->SA2_LABEL(unk7C) + ItemCenterX(p);
         screenY = I(p->qWorldY);
         priority = p->spriteInfoBody->s.frameFlags & SPRITE_FLAG_MASK_PRIORITY;
     }
