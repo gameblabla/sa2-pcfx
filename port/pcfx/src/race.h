@@ -437,15 +437,17 @@ static u8 veil_shown[2];
 
 // A piece of a runner's art, resolved to a frame of their bank.
 typedef struct {
-    int x, y; // Its bottom center, in the world
+    int x, y; // Its bottom center, in the world, or from the runner if attached
     u16 frame, attr;
-    u8 racer, fx, fy, h;
+    u8 racer, fx, fy, h, attached;
 } RacePose;
 
-// What a runner leaves behind: afterimages and attack effects. SA2 creates
-// them on their own console only. The other view shows them as well.
+// What a runner's own console alone draws: tails and ears, attack effects and
+// afterimages. The other view shows them as well. All but the afterimages stay
+// on the runner, whom the other view may have at another moment's place.
 static RacePose race_fx[2][8];
 static unsigned race_fx_count[2];
+static u8 race_shown[2]; // Runners whose body is in this view. They blink after a hit.
 // After a late picture, ticks for which a view leaves out the rival's afterimages
 static unsigned race_busy;
 
@@ -558,6 +560,7 @@ static void race_art(const StageView *view, unsigned id, const u16 *entry, unsig
     unsigned tile = entry[4] & 1023, racer = id;
     int body = !tile || tile == other_tile;
     if (tile && tile == other_tile) racer ^= 1;
+    if (body) race_shown[racer] = 1;
     int cheese = 0, found = -1;
     unsigned rel = 0;
     bind_racer(racer);
@@ -586,7 +589,7 @@ static void race_art(const StageView *view, unsigned id, const u16 *entry, unsig
     }
     if (found < 0) return;
     unsigned frame = (unsigned)found;
-    int w = 24, h = 24;
+    int w = 24, h = 24, cx = (short)entry[0], cy = (short)entry[1];
     unsigned fx = (entry[2] >> 11) & 1u, fy = (entry[2] >> 12) & 1u;
     if (!cheese) {
         const PcfxPlayerFrame *dims = NULL;
@@ -595,26 +598,39 @@ static void race_art(const StageView *view, unsigned id, const u16 *entry, unsig
         if (!dims) return;
         w = dims->w;
         h = dims->h;
+        cx += w/2;
+        cy += h/2;
         if (entry[2] & 1u) {
-            unsigned pose = view->matrices[(entry[2] >> 8) & 31u];
+            unsigned matrix = (entry[2] >> 8) & 31u, pose = view->matrices[matrix], drawn;
             fx = ((pose >> 8) ^ dims->flip) & 1u;
             fy = ((pose >> 9) ^ (dims->flip >> 1)) & 1u;
-            frame = pose_frame(frame, pose & 255u, &fx, &fy);
+            frame = pose_frame(frame, pose & 255u, &fx, &fy, &drawn);
+            pose_center(view, matrix, drawn, &cx, &cy);
         }
-    } else if (entry[2] & 1u) fx = fy = 0;
+    } else {
+        cx += w/2;
+        cy += h/2;
+        if (entry[2] & 1u) fx = fy = 0;
+    }
     unsigned oam_pal = entry[4] >> 12;
     unsigned pal = cheese ? cheese_palette[0]
-        : !body && oam_pal == 1u ? RACE_TRAIL_PALETTE + racer
+        : !body && oam_pal == PCFX_TRAIL_PALETTE ? RACE_TRAIL_PALETTE + racer
         : !body && (oam_pal == 4u || oam_pal == 5u) ? (racer ? RACE_P2_FX : PLAYER_FX_PALETTE)
         : racer ? BOOST_PALETTE : 0;
     unsigned attr = pal | terrain_priority(entry);
-    int ax = (short)entry[0] + w/2, ay = (short)entry[1] + object_top + h;
+    int ax = cx, ay = cy + object_top + h - h/2;
     RacePose pose = { ax + left_x, ay - view_first + top_y, (u16)frame, (u16)attr,
-                      (u8)racer, (u8)fx, (u8)fy, (u8)(cheese ? 0 : h) };
-    race_draw(&pose, ax, ay);
-    if (!body && !cheese && racer == id && (oam_pal == 1u || oam_pal == 4u || oam_pal == 5u)
-        && race_fx_count[id] < sizeof race_fx[0] / sizeof race_fx[0][0])
+                      (u8)racer, (u8)fx, (u8)fy, (u8)(cheese ? 0 : h), oam_pal != PCFX_TRAIL_PALETTE };
+    // No tails or ears without their owner. SA2 blinks the two apart.
+    if (body || cheese || oam_pal == PCFX_TRAIL_PALETTE || oam_pal == 4u || oam_pal == 5u || race_shown[racer])
+        race_draw(&pose, ax, ay);
+    if (!body && !cheese && racer == id && race_fx_count[id] < sizeof race_fx[0] / sizeof race_fx[0][0]) {
+        if (pose.attached) {
+            pose.x -= race_views[id].body_x;
+            pose.y -= race_views[id].body_y;
+        }
         race_fx[id][race_fx_count[id]++] = pose;
+    }
 }
 
 static void race_plate(int origin, unsigned plate, int y)
@@ -748,7 +764,7 @@ static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
 
     oam_scan(&player, 0, object_top);
     sprite_front = sprite_count[VDC0];
-    race_fx_count[id] = 0;
+    race_fx_count[id] = race_shown[0] = race_shown[1] = 0;
     // The local runner first, so that it wins overlaps.
     for (unsigned pass = 0; pass < 2; pass++)
         for (unsigned i = 0; i < oam_count; i++)
@@ -756,8 +772,10 @@ static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
                 race_art(&player, id, oam_list[i].entry, oam_list[i].key, v->other_tile, x, y);
     for (unsigned i = 0; i < race_fx_count[id ^ 1]; i++) {
         const RacePose *p = &race_fx[id ^ 1][i];
-        if (race_busy && (p->attr & 15) >= RACE_TRAIL_PALETTE && (p->attr & 15) < RACE_TRAIL_PALETTE + 2) continue;
-        race_draw(p, v->x + race_distance(p->x, v->x, ARENA_W) - x, origin + v->y + race_distance(p->y, v->y, ARENA_H) - y);
+        if (p->attached ? !race_shown[id ^ 1] : race_busy) continue;
+        int px = p->x, py = p->y;
+        if (p->attached) px += v->other_x, py += v->other_y;
+        race_draw(p, v->x + race_distance(px, v->x, ARENA_W) - x, origin + v->y + race_distance(py, v->y, ARENA_H) - y);
     }
     rings_due = 1;
     draw_object_list(&player);

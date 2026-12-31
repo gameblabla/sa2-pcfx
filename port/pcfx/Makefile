@@ -99,6 +99,7 @@ check: build/sfx.h build/sfx.bin build/title.bin build/charsel.bin build/actors.
 	python3 tests/screens.py
 	python3 tests/objects.py
 	python3 tests/actors.py
+	python3 tests/race_memory.py
 	cc -std=c11 -Wall -Werror -Isrc tests/patterns.c -o build/check-patterns
 	build/check-patterns
 	cc -std=c11 -Wall -Werror -Isrc -Ibuild -ffunction-sections -Wl,--gc-sections tests/sat.c -o build/check-sat

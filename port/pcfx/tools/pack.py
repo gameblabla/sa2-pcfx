@@ -178,14 +178,21 @@ CHARACTERS = [
 # from behind. Those of Music Plant's springs, notes and flutes only show there.
 STORY_ANIMS = {34, 35, *range(36, 48), *range(85, 91)}
 MUSIC_ANIMS = {65, 66, 67}
+# The spin animation holds the ball, then Tails' tails or Cream's ears. SA2 turns
+# those about the ball to trail behind it.
+LIMB_ANIM, LIMB_FIRST = 4, 4
+LIMB_OWNERS = {'cream', 'tails'}
 
 
-def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats):
+def pack_character(name, records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats):
     dictionary = {}
     pieces, frames = [], []
     rot_sources = []
     char_recs = [r for r in records if anim_lo <= r[3] < anim_hi]
     key_base = char_recs[0][0]
+    spin = [r[0] for r in char_recs if r[3] == anim_lo + LIMB_ANIM]
+    limbs = {key - key_base for key in spin[LIMB_FIRST:]} if name in LIMB_OWNERS else set()
+    assert not limbs or len(limbs) == 8, (name, limbs)
     for key, offset, size, anim, w, h, _ in char_recs:
         rel_key = key - key_base
         assert 0 <= rel_key < 65534, (key, key_base)
@@ -193,7 +200,7 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
         for _, x, y, (piece,) in tile(archive[offset + 32:offset + 32 + size], w, h, False):
             dx, dy = x - w // 2, y - h
             pieces.extend((dict_add_piece(dictionary, piece), (dx + 128) | ((dy + 128) << 8)))
-        if anim in rot_anims:
+        if anim in rot_anims or rel_key in limbs:
             rot_sources.append((rel_key, offset, size, w, h))
     base_count = len(frames) // 2
     rot_dir = []
@@ -241,7 +248,8 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
     for i, f in enumerate(rot_dir):
         step = i % half
         if step:
-            ranks[f] = 1 if step*2 == half else 3 if step*4 % half == 0 else 4
+            limb = rot_dir[i - step] in limbs
+            ranks[f] = 1 if limb or step*2 == half else 3 if step*4 % half == 0 else 4
     for f in range(comp_first, comp_first + comp_count):
         ranks[f] = 1
     rank = [5] * len(dictionary)
@@ -390,7 +398,7 @@ def sprites(data):
     sonic_sectors = None
     for name, anim_lo, anim_hi, rot_anims, rot_steps, comp_range in CHARACTERS:
         blob, meta, comp_slots, race_ends = pack_character(
-            records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats
+            name, records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats
         )
         race_poses.extend(race_ends)
         assert meta[0] <= 16 and 32+880+2*meta[3] <= 936

@@ -16,7 +16,7 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     if fields and fields[-1].startswith('_'):
         addresses[fields[-1]] = int(fields[0], 16)
 
-VIEW = 14  # Words in LinkView
+VIEW = 16  # Words in LinkView
 SPAWN = 96
 
 

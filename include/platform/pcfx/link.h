@@ -12,6 +12,7 @@ typedef struct {
     int veil; // Strength of an attack that hides the view, 0 to 3
     int bg3_x, bg3_y;
     int zone7_bg;
+    int body_x, body_y; // Where this console draws its own player
 } LinkView;
 
 enum { LINK_ZONE_RACE, LINK_RING_HUNT };

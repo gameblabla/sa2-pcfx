@@ -190,6 +190,7 @@ static void read_pose(StageView *view, const Player *p, unsigned tile)
     view->obj_prio = (int)((flags & SPRITE_FLAG_MASK_PRIORITY) >> SPRITE_FLAG_SHIFT_PRIORITY);
     view->rot_scale = !!(flags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE);
     view->rotation = (view->rot_scale && body) ? ((body->transform.rotation >> 2) & 255) : 0;
+    view->matrix = flags & SPRITE_FLAG_MASK_ROT_SCALE;
     if (view->rot_scale) {
         if (body) {
             view->flip_x = body->transform.qScaleX < 0;
@@ -247,6 +248,7 @@ void PcfxReadStage(StageView *view)
     view->rings = pcfx_ring_data;
     view->oam = OAM;
     view->matrices = PcfxMatrixPose;
+    view->pivots = PcfxMatrixPivot;
     view->player_frames = PcfxPlayerFrames;
 }
 #endif

@@ -559,6 +559,10 @@ int main(void)
     contrlr_pad_init(0);
     contrlr_pad_init(1);
 #ifdef PCFX_TEST_LEVEL
+#ifdef PCFX_TEST_CHARACTER
+    extern signed char gSelectedCharacter[];
+    gSelectedCharacter[0] = PCFX_TEST_CHARACTER;
+#endif
     // Emulator checks boot straight into one level ID.
     PcfxStartAct(PCFX_TEST_LEVEL);
 #elif defined PCFX_TEST_RACE

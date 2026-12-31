@@ -191,6 +191,13 @@ void PcfxLinkPresent(unsigned id, LinkView *view)
     view->zone7_bg = gPlayer.unk99[15];
     view->other_x = view->x;
     view->other_y = view->y;
+    view->body_x = view->x;
+    view->body_y = view->y;
+    if (gMultiplayerPlayerTasks[id]) {
+        const MultiplayerPlayer *own = TASK_DATA(gMultiplayerPlayerTasks[id]);
+        view->body_x = own->pos.x;
+        view->body_y = own->pos.y;
+    }
     if (gMultiplayerPlayerTasks[id ^ 1]) {
         const MultiplayerPlayer *other = TASK_DATA(gMultiplayerPlayerTasks[id ^ 1]);
         view->other_x = other->pos.x;

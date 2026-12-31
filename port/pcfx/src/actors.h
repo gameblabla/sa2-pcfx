@@ -261,8 +261,10 @@ static int pose_resident(unsigned frame)
 // Exact N-angle x 4-flip symmetry matching GBA TransformSprite.
 // N = 2 * (rot_steps + 1): 16 angles (rot_steps=7) or 8 angles (rot_steps=3).
 // Returns the offline frame nearest to the rotation and adjusts the mirror bits.
-static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsigned *fy)
+// *drawn is the rotation that this frame shows.
+static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsigned *fy, unsigned *drawn)
 {
+    *drawn = 0;
     unsigned half = active_layout[8] + 1u;
     if (half == 1u) return frame;
     unsigned turn = 0;
@@ -271,12 +273,16 @@ static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsi
     for (unsigned step = 1; step < half; step *= 2) {
         unsigned angles = 2u * half / step;
         unsigned a = ((rotation * angles + 128u) >> 8) & (angles - 1u);
+        *drawn = a * 256u / angles;
         if (*fx ^ *fy) a = (angles - a) & (angles - 1u);
         turn = a >= angles / 2;
         if (turn) a -= angles / 2;
         if (!a) break;
         unsigned rotated = resolve_rotated_frame(player_frames[2*frame], a * step, frame);
-        if (rotated == frame) return frame;
+        if (rotated == frame) {
+            *drawn = 0;
+            return frame;
+        }
         if (step * 2 >= half || pose_resident(rotated)) {
             frame = rotated;
             break;
@@ -285,6 +291,19 @@ static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsi
     *fx ^= turn;
     *fy ^= turn;
     return frame;
+}
+
+// SA2 places a turned frame for its exact rotation. Move the center (x, y) to
+// where the rotation that is drawn puts it, or the frame comes off its pivot.
+static void pose_center(const StageView *view, unsigned matrix, unsigned drawn, int *x, int *y)
+{
+    extern const short gSineTable[1280];
+    unsigned turn = (drawn - view->matrices[matrix]) & 255u;
+    if (!turn) return;
+    int s = gSineTable[turn * 4], c = gSineTable[turn * 4 + 256];
+    int px = view->pivots[matrix].x, py = view->pivots[matrix].y, dx = *x - px, dy = *y - py;
+    *x = px + ((dx * c - dy * s + 8192) >> 14);
+    *y = py + ((dx * s + dy * c + 8192) >> 14);
 }
 
 static int find_player_frame(unsigned rel_key)
@@ -301,7 +320,7 @@ static int find_player_frame(unsigned rel_key)
     return -1;
 }
 
-// Render secondary player-animation OAM entries: boost afterimages (palId == 1,
+// Render secondary player-animation OAM entries: boost afterimages (PCFX_TRAIL_PALETTE,
 // using the offline-baked boost palette), Sonic's double-jump blue Insta-Shield
 // (anim 17), boost attack (anim 15), trick FX (anim 51), and Knuckles attack FX.
 // Copies only overflow patterns (>= fixed) into the VDC0 arena.
@@ -336,18 +355,20 @@ static void draw_player_fx_oam(const StageView *view)
         if (!dims) continue;
         int ow = dims->w, oh = dims->h;
         unsigned hw_fx = (entry[2] >> 11) & 1u, hw_fy = (entry[2] >> 12) & 1u;
+        int ax = x + ow / 2, ay = y + oh / 2;
         if (entry[2] & 1u) {
-            unsigned pose = view->matrices[(entry[2] >> 8) & 31u];
+            unsigned matrix = (entry[2] >> 8) & 31u, pose = view->matrices[matrix], drawn;
             hw_fx = ((pose >> 8) ^ dims->flip) & 1u;
             hw_fy = ((pose >> 9) ^ (dims->flip >> 1)) & 1u;
-            frame = pose_frame(frame, pose & 255u, &hw_fx, &hw_fy);
+            frame = pose_frame(frame, pose & 255u, &hw_fx, &hw_fy, &drawn);
+            pose_center(view, matrix, drawn, &ax, &ay);
         }
-        int ax = x + ow / 2, ay = y + oh;
+        ay += oh - oh / 2;
 
-        // GBA palId == 1 marks boost afterimages; 4/5 mark character attack FX
+        // 4/5 mark character attack FX
         // (Sonic Insta-Shield pal_002, Tails Super Tail Swipe pal_014, Knuckles pal_023, Amy pal_014).
         unsigned oam_pal = entry[4] >> 12;
-        unsigned pal = (oam_pal == 1u) ? BOOST_PALETTE
+        unsigned pal = (oam_pal == PCFX_TRAIL_PALETTE) ? BOOST_PALETTE
                      : (oam_pal == 4u || oam_pal == 5u) ? PLAYER_FX_PALETTE
                      : 0u;
         unsigned prio = terrain_priority(entry);
@@ -464,8 +485,14 @@ static void draw_body(const StageView *p)
     unsigned frame = found >= 0 ? (unsigned)found : 0;
     unsigned hw_fx = p->flip_x ? 1u : 0u;
     unsigned hw_fy = p->flip_y ? 1u : 0u;
-    if (p->rot_scale) frame = pose_frame(frame, p->rotation, &hw_fx, &hw_fy);
+    int anchor_x = p->anchor_x, anchor_y = p->anchor_y - p->frame_h + p->frame_h / 2;
+    if (p->rot_scale) {
+        unsigned drawn;
+        frame = pose_frame(frame, p->rotation, &hw_fx, &hw_fy, &drawn);
+        if (p->frame_h) pose_center(p, p->matrix, drawn, &anchor_x, &anchor_y);
+    }
     if (!p->frame_h) return;
+    anchor_y += p->frame_h - p->frame_h / 2;
     prepare_pose(frame);
     sprite_front = sprite_count[VDC0];
     int n = sprite_count[VDC0];
@@ -480,7 +507,7 @@ static void draw_body(const StageView *p)
         unsigned pfy = (raw >> 14) & 1u;
         if (pattern >= fixed)
             pattern = fixed + pose_slot*slots + (i-player_frames[2*frame+1])/2;
-        int px = p->anchor_x + dx, py = p->anchor_y + dy;
+        int px = anchor_x + dx, py = anchor_y + dy;
         unsigned attr = (p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15);
         if (!sprite_queue(VDC0, px, py, VDC0_PLAYER + pattern, attr)
             && px > -16 && px < WIDTH && py > -16 && py < HEIGHT)

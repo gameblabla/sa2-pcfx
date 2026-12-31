@@ -48,12 +48,17 @@ starts the stage music again after a fanfare such as the ring bonus. SA2 shows
 trails and attack effects in single-player only; the PC-FX shows them in both
 views, but a view drops the rival's trail for half a second after a late picture.
 
+Turned sprites use offline frames at the nearest of 8 or 16 angles.
+`pose_center()` places them for the angle that is drawn, about the pivot that
+`TransformSprite` stored, so that tails and ears stay on the ball.
+
 Two runners share the pose memory of one. `tools/pack.py` sorts each bank by
 need, and `share_poses()` in `src/race.h` loads as much of both as fits: always
 every pose at 45 degree steps, and as many of the story's 22.5 degree ones as
 the act and the pair leave room for.
 
 Test discs take `EXTRA_CFLAGS`. `-DPCFX_TEST_LEVEL=n` boots into level ID n,
+with character m if `-DPCFX_TEST_CHARACTER=m` is given,
 `-DPCFX_TEST_RACE=n -DPCFX_TEST_RACERS=m` into a match there (-1: ring hunt)
 between characters m/5 and m%5, `-DPCFX_TEST_WARP=x,y` moves player 1 there,
 `-DPCFX_TEST_EFFECTS` gives both trails and plays a lap bonus at field 900,

@@ -5,6 +5,7 @@
 #include "platform/pcfx/tiles.h"
 #include "constants/sa2/animations.h"
 unsigned short PcfxMatrixPose[32];
+PcfxPivot PcfxMatrixPivot[32];
 PcfxPlayerFrame PcfxPlayerFrames[PCFX_PLAYER_FRAMES];
 static u8 sPcfxPlayerFrame;
 #endif
@@ -420,6 +421,8 @@ NONMATCH("asm/non_matching/engine/TransformSprite.inc", void TransformSprite(Spr
 #if PLATFORM_PCFX
         PcfxMatrixPose[big.affineIndex & 31] = ((transform->rotation >> 2) & 255) | ((transform->qScaleX < 0) << 8)
             | ((transform->qScaleY < 0) << 9);
+        PcfxMatrixPivot[big.affineIndex & 31].x = transform->x;
+        PcfxMatrixPivot[big.affineIndex & 31].y = transform->y;
 #endif
 #if 0
         sub_80047A0(transform->rotation & ONE_CYCLE, transform->qScaleX, transform->qScaleY, big.affineIndex);

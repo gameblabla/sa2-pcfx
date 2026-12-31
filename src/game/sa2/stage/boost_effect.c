@@ -14,6 +14,9 @@
 #include "constants/sa2/animations.h"
 #include "constants/anim_commands.h"
 #include "constants/zones.h"
+#if PLATFORM_PCFX
+#include "platform/pcfx/frames.h"
+#endif
 
 // TODO: Rename struct!
 typedef struct {
@@ -204,7 +207,11 @@ void CreateBoostEffectTasks(void)
             s->animSpeed = SPRITE_ANIM_SPEED(1.0);
             s->hitboxes[0].index = -1;
             s->frameFlags = SPRITE_FLAG(PRIORITY, 2);
+#if PLATFORM_PCFX
+            s->palId = PCFX_TRAIL_PALETTE;
+#else
             s->palId = 1;
+#endif
             s->graphics.anim = 0;
             s->variant = 0;
             s->x = 0;
@@ -213,9 +220,11 @@ void CreateBoostEffectTasks(void)
             actions->transform.qScaleY = +Q(1);
         }
 
+#if !PLATFORM_PCFX // The disc has these colors.
         if (s->palId != 0) {
             sub_8015B64_inline(sCharacterPalettesBoostEffect[gPlayer.character], s->palId);
         }
+#endif
     }
 }
 
