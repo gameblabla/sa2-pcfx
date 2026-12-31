@@ -66,15 +66,31 @@ for index, (sector, sectors, first, end, code) in enumerate(banks):
         assert snr > (10 if code == 2 else 12), (song, snr)
 assert offset * 2048 == len(bank)
 
-writes = rows('psg_writes')
+def words(name):
+    return list(map(int, header.split(name + '[] = {')[1].split('};')[0].split(',')))
+
+
+writes = words('psg_writes')
+dividers = words('psg_dividers')
 channels = {}
 for song, first, count, ch in rows('psg_table'):
-    track = writes[first:first + count]
-    assert len(track) == count and track[0][0] == 0 and track[-1][2] == 0
+    track = []
+    frame = 0
+    assert first + count <= len(writes)
+    for word in writes[first:first + count]:
+        if word & 0x8000:
+            assert word > 0x8000
+            frame += word & 0x7fff
+        else:
+            track.append((frame, dividers[word & 1023], word >> 10))
+            frame += 1
+    assert track[0][0] == 0 and track[-1][2] == 0
     assert all(a[0] < b[0] for a, b in zip(track, track[1:]))
     assert any(v for _, _, v in track)
     assert all(0 <= v <= 31 and 0 <= f <= (31 if ch >= 4 else 4095) for _, f, v in track)
     channels.setdefault(song, set()).add(ch)
+    if song in (144, 153):
+        assert len({freq for _, freq, level in track if level}) >= 6, song
     if song == 116:
         assert len({freq for _, freq, _ in track}) > 15
 assert channels[138] == {2, 4} and channels[116] == {2}

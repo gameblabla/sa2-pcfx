@@ -236,6 +236,7 @@ static void blank_sprites(void)
 
 static void begin_screen_load(void)
 {
+    audio_stop_psg(0);
     pending_title_valid = 0;
     // The new screen's colors start unfaded, whatever the last one ended on.
     stage_fade = 0;
@@ -321,6 +322,7 @@ static int load_bank(unsigned lba, u8 *start, u8 *end)
     unsigned bytes = (unsigned)end - (unsigned)start;
     int ok;
     effects_timer_stop(); // The BIOS polls KING's SCSI side.
+    audio_stop_psg(0);
     if (audio_cdda_ok) eris_cdda_before_read();
     ok = eris_cd_read(lba, start, bytes) == bytes;
     if (audio_cdda_ok) eris_cdda_notify_cd_read();

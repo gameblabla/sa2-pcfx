@@ -222,9 +222,15 @@ and shorter fades on its instruments to fit all 30 extra effects within
 separate decoders.
 
 Four SoundBox pulse duties and two noise channels play the other tracks.
-Pitch, gain and envelope writes are computed offline at 60 Hz. Noise
-pitch and envelopes are approximate. The sequencer omits modulation and
-release tails. Effects sharing a channel interrupt one another.
+Pitch bends, triangle vibrato, gain and envelopes are computed offline at
+60 Hz. Noise pitch and envelopes are approximate and release tails are
+omitted. Effects sharing a channel interrupt one another. Blocking loads
+stop pulse and noise playback before suspending the sequencer.
+
+Character unlock scenes preload four slides and five localized captions
+into two 64 KiB regions of the act arena before starting their music.
+The CD driver waits two ticks after reads and issues playback as soon as
+the drive acknowledges a successful seek.
 
 Run `make disc-check` here to build the disc, then `python3 tests/cdda.py`
 to compare each linked track with its WAV in `music/`. Rendering requires
@@ -257,7 +263,9 @@ decomp sequences. It keeps the supplied performance lengths, adds a brief
 release, targets −16 LUFS and aligns the stereo 44.1 kHz PCM to CD sectors.
 `tools/soundfont.py` builds `build/sa2.sf2` offline using layered presets
 and fixed-pitch slices from the game’s AIFF files. The bank is specific to
-these MIDI assignments. Programs 123, 125 and 126 carry sample triggers.
+these MIDI assignments. Programs 108–114 hold the pitched character
+selection and XX samples. Programs 123, 125 and 126 carry sample triggers.
+The converter translates MP2K bend ranges to MIDI RPN 0.
 
 PC-FX save code uses two BIOS-managed files in /SRAM/SA2 with the
 game's original version and checksum. It never formats storage. Host

@@ -11,7 +11,7 @@
 
 static unsigned audio_bank, audio_rate;
 static struct {
-    unsigned next, end, frame, song;
+    unsigned next, end, wait, song;
 } audio_psg[6];
 static unsigned audio_pcm[2];
 
@@ -57,14 +57,21 @@ static void audio_psg_tick(unsigned ch)
 {
     unsigned i = audio_psg[ch].next;
     if (i == audio_psg[ch].end) return;
-    if (psg_writes[i].frame == audio_psg[ch].frame) {
-        psg_set_channel(ch);
-        if (ch >= 4) psg_set_noise(psg_writes[i].freq, 1);
-        else psg_set_freq(psg_writes[i].freq);
-        psg_set_volume(psg_writes[i].volume, !!psg_writes[i].volume, 0);
-        audio_psg[ch].next++;
+    if (audio_psg[ch].wait) {
+        audio_psg[ch].wait--;
+        return;
     }
-    audio_psg[ch].frame++;
+    unsigned command = psg_writes[i];
+    audio_psg[ch].next++;
+    if (command & 0x8000) {
+        audio_psg[ch].wait = (command & 0x7fff) - 1;
+        return;
+    }
+    unsigned freq = psg_dividers[command & 1023], volume = command >> 10;
+    psg_set_channel(ch);
+    if (ch >= 4) psg_set_noise(freq, 1);
+    else psg_set_freq(freq);
+    psg_set_volume(volume, !!volume, 0);
 }
 
 /* Only switch while level_start is free for staging a CD read. */
@@ -126,7 +133,7 @@ static void audio_play_sample(unsigned i)
 }
 
 /* Zero is the dummy song, reserved here for m4aMPlayAllStop. */
-void PcfxAudioStop(unsigned song)
+static void audio_stop_psg(unsigned song)
 {
     for (unsigned ch = 0; ch < 6; ch++) {
         if ((!song || audio_psg[ch].song == song) && audio_psg[ch].next < audio_psg[ch].end) {
@@ -135,6 +142,11 @@ void PcfxAudioStop(unsigned song)
             psg_set_volume(0, 0, 0);
         }
     }
+}
+
+void PcfxAudioStop(unsigned song)
+{
+    audio_stop_psg(song);
     if (!audio_sfx_ok) return;
     for (unsigned ch = 0; ch < 2; ch++) {
         if (!song || audio_pcm[ch] == song) {
@@ -180,7 +192,7 @@ void PcfxAudioTrigger(unsigned song_id)
         audio_psg[ch].song = song_id;
         audio_psg[ch].next = psg_table[i].first;
         audio_psg[ch].end = psg_table[i].first + psg_table[i].count;
-        audio_psg[ch].frame = 0;
+        audio_psg[ch].wait = 0;
         audio_psg_tick(ch);
     }
     if (!audio_sfx_ok) return;

@@ -32,7 +32,7 @@ build/scenes.h build/scenes.bin &: ../../src/game/sa2/special_stage/data.c tools
 SA2_SF2 ?= /usr/share/soundfonts/General_User.sf2
 export SA2_SF2
 AUDIO_SOURCES := $(wildcard ../../music/*.mid ../../sound/sa2/songs/midi/*.mid ../../sound/sa2/voicegroups/*.inc \
-    ../../sound/sa2/direct_sound_samples/*/*.aif ../../sound/shared/direct_sound_samples/*.aif)
+    ../../sound/sa2/direct_sound_samples/*.aif ../../sound/sa2/direct_sound_samples/*/*.aif ../../sound/shared/direct_sound_samples/*.aif)
 build/audio_map.h: tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
     ../../sound/sa2/song_table.inc ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) | build
 	python3 tools/audio.py

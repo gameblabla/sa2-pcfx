@@ -32,7 +32,7 @@ ARRANGEMENTS = {
 D = -1
 PARTS = {
     2: [D, 61, 81, 18, 62, 39, 80],
-    3: [D, 38, 18],
+    3: [D, 38, 108],
     4: [11, 38, 80, 4, 80, 26, 5, D],
     5: [D, 11, 38, 4, 81, 5, 26, 18, 80, 26],
     6: [D, 11, 38, 4, 80, 5, 26, 18, 61, 62],
@@ -41,7 +41,7 @@ PARTS = {
     23: [D, 126, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 62, 89],
     24: [123, D, 125, 125, 125, 80, 39, 82, 50, 87, 11, 81, 55, 89, 62, D],
     26: [D, 61, 34, 48, 30, 62, 81, 38, 80, 55, 18],
-    27: [D, 81, 39, 30, 62, 80, 50],
+    27: [D, 80, 38, 112, 113, 81, 114],
     33: [126, 80, 39, 50, 55, D, 30, 62, 48],
     34: [123, D, 34, 61, 62, 18, 80, 81, 48, 29, 11, 50, 87],
     35: [38, D, D, 30, 80, 81, 61, 18, 18, 11, 62, 48, 29, 50, 55, 34],
@@ -82,13 +82,22 @@ def arrange(song, src, dest):
             if x.is_meta and x.type != 'set_tempo' or x.type == 'sysex':
                 continue
             if x.type == 'control_change':
+                if native and x.control == 20:
+                    # MP2K BENDR is a semitone range. Select MIDI RPN 0,
+                    # set the range, then deselect it before later CCs.
+                    for cc, value in ((101, 0), (100, 0), (6, x.value), (101, 127), (100, 127)):
+                        dst.append(x.copy(channel=channel, control=cc, value=value, time=delay))
+                        delay = 0
+                    continue
                 if x.control in (0, 32) or (native and x.control not in (1, 7, 10, 11, 64)):
                     continue
                 if x.control == 10:
                     x.value = round(64 + .76 * (x.value - 64))
             if native and not x.is_meta:
                 if x.type == 'program_change':
-                    continue
+                    if song != 3 or patch != 108:
+                        continue
+                    x.program = {70: 108, 71: 109, 72: 110, 73: 111}[x.program]
                 x.channel = channel
             dst.append(x.copy(time=delay))
             delay = 0

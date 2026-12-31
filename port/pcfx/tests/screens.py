@@ -13,6 +13,18 @@ for line in Path('build/screens.map').read_text().splitlines():
 headers = unpack_from('<381I', raw, symbols['_gDiscTilemaps'])
 records = re.findall(r'\[(\d+)\] = { (\d+), (\d+) }', Path('build/screens.h').read_text())
 assert [int(i) for i, _, _ in records] == list(range(94,381))
+# Each unlock scene reads exactly two contiguous blocks before music starts.
+banks = {int(i): (int(sector) * 2048, int(length)) for i, sector, length in records}
+for first in (266, 300, 334):
+    for base, count in [(first, 4)] + [(first + 4 + lang * 5, 5) for lang in range(6)]:
+        offset = 0
+        for i in range(base, base + count):
+            start, size = banks[i]
+            assert start == banks[base][0] + offset and 544 <= size <= 0x4000
+            assert unpack_from('<I', archive, start)[0] == 30
+            offset += size
+        assert offset <= 0x10000
+
 for index, sector, length in records:
     i = int(index)
     start = int(sector)*2048

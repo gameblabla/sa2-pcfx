@@ -51,6 +51,28 @@ def add_slices(lists, tables):
     samples = bytearray(tables[b'shdr'][:-46])
     mod = len(tables[b'imod']) // 10 - 1
     instruments = {}
+    # Pitched Direct Sound voices use middle C as their root. Preserve
+    # the loop markers of sustained organ and string samples.
+    for patch, wave in enumerate((1, 2, 3, 4, 116, 26, 25), 108):
+        path = (Path('../..') / paths[f'DirectSoundWaveData_{wave}']).with_suffix('.aif')
+        data, rate = sf.read(path, dtype='int16')
+        start = len(pcm) // 2
+        pcm.extend(data.astype('<i2').tobytes())
+        end = len(pcm) // 2
+        pcm.extend(bytes(92))
+        instruments[patch] = len(inst) // 22
+        inst.extend(pack('<20sH', f'SA2 {wave}'.encode(), len(bags) // 4))
+        bags.extend(pack('<HH', len(gens) // 4, mod))
+        raw = path.read_bytes()
+        marker = raw.find(b'MARK')
+        lo, hi = start + 8, end - 8
+        if marker >= 0:
+            lo = start + unpack_from('>I', raw, marker + 12)[0]
+            hi = start + unpack_from('>I', raw, marker + 24)[0]
+            assert start <= lo < hi <= end, path
+            gens.extend(pack('<HH', 54, 1))
+        gens.extend(pack('<HhHH', 38, -4800, 53, len(samples) // 46))
+        samples.extend(pack('<20sIIIIIBbHH', path.stem.encode(), start, end, lo, hi, rate, 60, 0, 0, 1))
     for patch, group in [(123, 19), (125, 17), (126, 16)]:
         instruments[patch] = len(inst) // 22
         inst.extend(pack('<20sH', f'Slices {patch}'.encode(), len(bags) // 4))

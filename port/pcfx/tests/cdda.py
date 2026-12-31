@@ -25,6 +25,10 @@ for (binary, number), (song, track, stem) in zip(files[1:], routes):
             disc.seek(150 * 2352)  # two-second pregap after the data track
         # cdlink rounds through normalized floating-point samples.
         linked = np.frombuffer(disc.read(), "<i2").reshape(-1, 2)
+        # CD tracks shorter than four seconds receive zero padding from cdlink.
+        if len(samples) < 300 * 588:
+            assert len(linked) == 300 * 588 and not linked[len(samples):].any(), stem
+            linked = linked[:len(samples)]
         assert linked.shape == samples.shape, stem
         assert np.abs(linked.astype(np.int32) - samples).max() <= 1, stem
 print(f'{len(routes)} music tracks match the disc, {total / 44100 / 60:.2f} minutes')

@@ -417,7 +417,7 @@ static void sub_808E114(void)
 void sub_808E35C(struct CharacterUnlockCutScene *scene);
 
 #if PLATFORM_PCFX
-extern void PcfxCutsceneEnter(void);
+extern void PcfxCutsceneEnter(unsigned slide, unsigned dialogue);
 extern void PcfxCutsceneBg(unsigned bg_id, unsigned tilemap_id);
 extern void PcfxCutsceneExit(void);
 #endif
@@ -426,7 +426,10 @@ void sub_808E274(struct CharacterUnlockCutScene *scene)
 {
     ScreenFade *fade;
 #if PLATFORM_PCFX
-    PcfxCutsceneEnter();
+    unsigned language = LOADED_SAVE->language;
+    unsigned lang = language >= 1 && language <= 6 ? language - 1 : 0;
+    PcfxCutsceneEnter(sTilemapsCharacterSlides[scene->unk10C],
+                      sTilemapsCharacterDialogue[scene->unk10E + lang * 15]);
 #endif
     gDispCnt = 0x1600;
     gDispCnt |= 0x40;

@@ -17,16 +17,37 @@ static const struct { u16 bat, cg, row; } cutscene_planes[3] = {
     { 0x21000 >> 10, 0x2a000 >> 10, 5 },
 };
 
-static u8 *cutscene_bank(unsigned bg) { return level_start + bg * 0x4000; }
+// Four consecutive slides and five localized captions share the act arena.
+static unsigned cutscene_first[2];
 
-static int cutscene_load_bg(unsigned bg, unsigned id)
+static const u8 *cutscene_bank(unsigned bg)
 {
-    if (id >= sizeof screens / sizeof screens[0]) return 0;
+    unsigned group = bg != 2;
+    unsigned id = cutscene_bg_ids[bg];
+    return level_start + group * 0x10000 + (screens[id].sector - screens[cutscene_first[group]].sector) * 2048;
+}
+
+static int cutscene_preload(unsigned group, unsigned first, unsigned count)
+{
+    if (first > sizeof screens / sizeof screens[0] - count) return 0;
+    unsigned sector = screens[first].sector, bytes = 0;
+    for (unsigned i = first; i < first + count; i++) {
+        if (screens[i].sector != sector + bytes / 2048 || screens[i].bytes < 544 || screens[i].bytes > 0x4000)
+            return 0;
+        bytes += screens[i].bytes;
+    }
+    u8 *bank = level_start + group * 0x10000;
+    cutscene_first[group] = first;
+    return bytes <= 0x10000 && load_bank(BINARY_LBA_SCREENS_BIN + sector, bank, bank + bytes);
+}
+
+static int cutscene_select_bg(unsigned bg, unsigned id)
+{
+    unsigned first = cutscene_first[bg != 2];
+    if (id - first >= (bg == 2 ? 4u : 5u)) return 0;
+    cutscene_bg_ids[bg] = id;
     unsigned bytes = screens[id].bytes;
-    u8 *bank = cutscene_bank(bg);
-    if (bytes < 544 || bytes > 0x4000 ||
-        !load_bank(BINARY_LBA_SCREENS_BIN + screens[id].sector, bank, bank + bytes))
-        return 0;
+    const u8 *bank = cutscene_bank(bg);
     unsigned w = read32(bank), h = read32(bank + 4), size = read32(bank + 12);
     return w == 30 && h && h <= 20 && w * h * 2 <= bytes - 544 && size <= bytes - 544 - w * h * 2;
 }
@@ -67,12 +88,13 @@ static void cutscene_fade(void)
     fade_prepare(control, alpha, brightness);
 }
 
-void PcfxCutsceneEnter(void)
+void PcfxCutsceneEnter(unsigned slide, unsigned dialogue)
 {
     begin_screen_load();
     resident_act = -1;
     resident_actors_sector = -1;
-    cutscene_active = 1;
+    cutscene_active = cutscene_preload(0, slide, 4) && cutscene_preload(1, dialogue, 5);
+    if (!cutscene_active) { errors |= 0x4000; return; }
     cutscene_bg_ids[0] = cutscene_bg_ids[1] = cutscene_bg_ids[2] = -1;
 
     static u16 cs_code[] = {
@@ -98,10 +120,9 @@ void PcfxCutsceneEnter(void)
 
 void PcfxCutsceneBg(unsigned bg_id, unsigned tilemap_id)
 {
-    if (!cutscene_active) PcfxCutsceneEnter();
+    if (!cutscene_active) return;
     if (bg_id > 2 || cutscene_bg_ids[bg_id] == (int)tilemap_id) return;
-    cutscene_bg_ids[bg_id] = (int)tilemap_id;
-    if (!cutscene_load_bg(bg_id, tilemap_id)) { errors |= 0x4000; return; }
+    if (!cutscene_select_bg(bg_id, tilemap_id)) { errors |= 0x4000; return; }
     // The engine draws the caption before its slide. Show both at once.
     if (bg_id == 1) return;
     game_screen_wait_frame();

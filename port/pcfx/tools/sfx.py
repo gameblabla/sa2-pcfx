@@ -81,25 +81,43 @@ def psg_events(events, voice, gain):
     key = None
     velocity = bend = 0
     volume, span = 127, 2
+    depth = phase = delay = wait = 0
+    speed = 22
     previous = None
     changes = []
     last = max(events)
     for frame in range(last + 2):
         for msg in events.get(frame, []):
             if msg.type == 'control_change':
-                if msg.control == 7:
+                if msg.control == 1:
+                    depth = msg.value
+                elif msg.control == 21:
+                    speed = msg.value
+                elif msg.control == 22:
+                    delay = msg.value
+                elif msg.control == 7:
                     volume = msg.value
                 elif msg.control == 20:
                     span = msg.value
             elif msg.type == 'pitchwheel':
                 bend = msg.pitch / 8192
             elif msg.type == 'note_on' and msg.velocity:
+                if delay:
+                    phase, wait = 0, delay
                 start, key, velocity = frame, msg.note, msg.velocity
             elif msg.type in ('note_off', 'note_on') and msg.note == key:
                 velocity = 0
         freq = level = 0
         if velocity and frame <= last:
-            note = key + bend * span
+            # MP2K triangle LFO, in sixteenths of a semitone.
+            modulation = 0
+            if wait:
+                wait -= 1
+            elif speed and depth:
+                phase = (phase + speed) & 255
+                triangle = 64 - abs(((phase + 64) & 255) - 128)
+                modulation = (triangle * depth // 64) / 16
+            note = key + bend * span + modulation
             if noise:
                 # Approximate the GB noise clock with the 5-bit PSG divider.
                 freq = max(0, min(31, 32 - round(16 * 2 ** ((60 - note) / 12))))
@@ -160,7 +178,7 @@ def build():
     rules = (ROOT / 'sa2_songs.mk').read_text()
     paths = dict(re.findall(r'(DirectSoundWaveData_\w+):.*\s*\.incbin "([^"]+)"',
                             (SOUND / 'direct_sound_data.inc').read_text()))
-    psg, writes, instruments = [], [], {}
+    psg, writes, instruments, dividers = [], [], {}, {}
     for song in range(102, 334):
         name = songs[song]
         if 'dummy' in name:
@@ -174,8 +192,18 @@ def build():
                 instruments[song] = path, notes, gain
             else:
                 channel, changes = psg_events(events, voice, gain)
-                psg.append(f'    {{ {song}, {len(writes)}, {len(changes)}, {channel} }}, /* {name} */')
-                writes.extend(f'    {{ {frame}, {freq}, {level} }},' for frame, freq, level in changes)
+                # One word per field. Bit 15 marks a run of unchanged fields.
+                first = len(writes)
+                cursor = 0
+                for frame, freq, level in changes:
+                    if frame > cursor:
+                        writes.append(0x8000 | (frame - cursor))
+                    index = dividers.setdefault(freq, len(dividers))
+                    assert index < 1024 and 0 <= level < 32 and cursor <= frame < 32768
+                    writes.append(index | (level << 10))
+                    cursor = frame + 1
+                psg.append(f'    {{ {song}, {first}, {len(writes)-first}, {channel} }}, /* {name} */')
+    assert len(writes) < 65536
 
     archive, banks, pcm = bytearray(), [], []
     for index, label in enumerate(('MENU', 'STAGE', 'PLANT')):
@@ -217,8 +245,9 @@ def build():
              *banks, '};',
              'static const struct { u16 song, start, words; u8 channel, volume; } pcm_table[] = {',
              *pcm, '};', 'static const struct { u16 song, first, count; u8 channel; } psg_table[] = {',
-             *psg, '};', 'static const struct { u16 frame, freq; u8 volume; } psg_writes[] = {',
-             *writes, '};']
+             *psg, '};', 'static const u16 psg_dividers[] = {',
+             ', '.join(map(str, dividers)), '};', 'static const u16 psg_writes[] = {',
+             ', '.join(map(str, writes)), '};']
     Path('build/sfx.h').write_text('\n'.join(lines) + '\n')
 
 

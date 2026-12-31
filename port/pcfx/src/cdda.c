@@ -31,7 +31,7 @@
 #include <eris/cdda.h>
 
 /* times in fields */
-#define QUIET         8         /* from the end of a data read to the D8 */
+#define QUIET         2         /* from the end of a data read to the D8 */
 #define SPACING       8         /* between two tries of a D9, and before a DD */
 #define D9_TRIES     16         /* refusals of a D9 before the D8 counts as lost */
 #define STARTS        4         /* failed starts before the drive gets a rest */
@@ -425,8 +425,11 @@ static void step(void)                              /* takes an answer, or sends
 
     if (m.busy) {
         const int st = poll();
-        if (st >= 0) answered(st);
-        return;
+        if (st < 0) return;
+        answered(st);
+        // A successful D8 has released the bus. Start playback in this
+        // pump, leaving the normal retry spacing intact for refusals.
+        if (st || m.stale || m.op != 0xD8 || m.state != CDDA_STATE_ARMED) return;
     }
     if (before(m.next)) return;
     if (m.wake) {
