@@ -336,6 +336,11 @@ def boot_screen(title, rows):
     for y, row in enumerate(('1111', 'ffff', '1ff1', '1ff1', 'ffff', '1111'), 8):
         for x, pixel in enumerate(row, 3):
             prompt.putpixel((x, y), int(pixel, 16))
+    # Drop the yellow fringe around the circle.
+    for y in range(16):
+        for x in range(10):
+            if prompt.getpixel((x, y)) in (6, 7, 8, 12, 13, 14):
+                prompt.putpixel((x, y), 0)
     # The original strokes are teal with a yellow fringe, which fades into the
     # checks. Fill them with its yellow and outline them like the headings.
     for y in range(16):
