@@ -70,9 +70,7 @@ grid = symbols['_Tilemap_intro_water']
 water = int(next(sector for i,sector,_ in records if int(i) == 262))*2048
 palette = unpack_from('<256H', archive, water+32)
 gradient = unpack_from('<176H', raw, symbols['_sWavesBrightnessPalette'])
-import sys
-sys.path.insert(0, "tools")
-from pack import color
+from reference import color
 reference = [color(' '.join(str(((rgb >> s) & 31)*255//31) for s in (0,5,10))) for rgb in gradient]
 for start in range(1, len(reference), 16):
     for j in range(start+4, start-1, -1):

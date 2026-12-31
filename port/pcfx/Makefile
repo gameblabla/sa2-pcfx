@@ -9,6 +9,8 @@ CDDA_DIR := music
 # Build its large-game linker locally with room for all tracks after 01 and 02.
 CDLINK := build/pcfx-cdlink
 CDLINK_SRC := $(PCFX_TOOLKIT_ROOT)/tools/large-game/pcfxtools
+# The asset converters, shared with the web builder.
+GEN := build/pcfxgen
 APPEND := build/level.bin build/graphics.bin build/screens.bin build/objects.bin build/objects.idx build/player.bin build/actors.bin build/title.bin build/charsel.bin build/coursesel.bin build/menus.bin build/scenes.bin build/sfx.bin build/race.bin build/chip.bin
 LBA_DEFINE := BINARY_LBA_LEVEL_BIN
 include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
@@ -16,6 +18,8 @@ include $(PCFX_TOOLKIT_ROOT)/scripts/pcfx-rules.mk
 LDFLAGS := -Tresident.ld $(LDFLAGS) --defsym __zdalimit=0x7BC0 --gc-sections --undefined=_AgbMain
 $(ELF): resident.ld
 cd: build/pcfx-cdlink
+$(GEN): $(wildcard tools/gen/*.[ch] tools/gen/build.sh) | build
+	sh tools/gen/build.sh $@
 build/pcfx-cdlink: $(CDLINK_SRC)/pcfx-cdlink.c $(CDLINK_SRC)/boot.h | build
 	sed 's/^#define MAX_WAV_FILES 64$$/#define MAX_WAV_FILES 97/' $< > build/pcfx-cdlink.c
 	cc -O2 -I$(CDLINK_SRC) build/pcfx-cdlink.c -o $@
@@ -24,20 +28,20 @@ boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
 build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
-build/acts.h build/level.bin &: tools/acts.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/fg/tileset_anim.4bpp) resident.ld tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(wildcard ../../multi_boot/collect_rings_assets/tilemaps.bin ../../multi_boot/collect_rings_assets/maps/*.4bpp) $(CORE) | build
-	python3 $< $(CORE) $(LD)
-build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
-	python3 $< $(CORE) $(LD)
-build/title.h build/title.bin &: tools/title.py tools/waves.py build/screens.bin build/objects.bin build/objects.idx
-	python3 tools/title.py
-build/charsel.h build/charsel.bin &: tools/charsel.py build/objects.bin build/objects.idx
-	python3 tools/charsel.py
-build/coursesel.h build/coursesel.bin &: tools/coursesel.py tools/pack.py $(wildcard ../../graphics/sa2/obj_palettes/pal_18[2-6].pal) build/objects.bin build/objects.idx
-	python3 tools/coursesel.py
-build/menus.h build/menus.bin &: tools/menus.py tools/pack.py tools/objects.py ../../graphics/sa2/obj_palettes/pal_698.pal ../../graphics/sa2/obj_palettes/pal_699.pal build/objects.bin build/objects.idx build/screens.h build/screens.bin
-	python3 tools/menus.py
-build/scenes.h build/scenes.bin &: ../../src/game/sa2/special_stage/data.c tools/scenes.py tools/actors.py tools/pack.py build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
-	python3 tools/scenes.py
+build/acts.h build/level.bin &: $(GEN) $(wildcard ../../data/sa2/maps/*/*/tilemaps/fg/tileset_anim.4bpp) resident.ld $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(wildcard ../../multi_boot/collect_rings_assets/tilemaps.bin ../../multi_boot/collect_rings_assets/maps/*.4bpp) $(CORE) | build
+	$(GEN) acts $(CORE) $(LD)
+build/screens.h build/screens.bin &: $(GEN) $(CORE) | build
+	$(GEN) screens $(CORE) $(LD)
+build/title.h build/title.bin &: $(GEN) build/screens.bin build/objects.bin build/objects.idx
+	$(GEN) title
+build/charsel.h build/charsel.bin &: $(GEN) build/objects.bin build/objects.idx
+	$(GEN) charsel
+build/coursesel.h build/coursesel.bin &: $(GEN) $(wildcard ../../graphics/sa2/obj_palettes/pal_18[2-6].pal) build/objects.bin build/objects.idx
+	$(GEN) coursesel
+build/menus.h build/menus.bin &: $(GEN) ../../graphics/sa2/obj_palettes/pal_698.pal ../../graphics/sa2/obj_palettes/pal_699.pal build/objects.bin build/objects.idx build/screens.h build/screens.bin
+	$(GEN) menus
+build/scenes.h build/scenes.bin &: $(GEN) ../../src/game/sa2/special_stage/data.c build/screens.bin build/objects.bin build/objects.idx ../../src/game/sa2/cutscenes/final_ending_land.c ../../src/game/sa2/cutscenes/extra_ending_fall.c
+	$(GEN) scenes
 SA2_SF2 ?= /usr/share/soundfonts/General_User.sf2
 export SA2_SF2
 AUDIO_SOURCES := $(wildcard ../../music/*.mid ../../sound/sa2/songs/midi/*.mid ../../sound/sa2/voicegroups/*.inc \
@@ -47,11 +51,11 @@ EXTRA_MUSIC := $(wildcard ../../Extra_Music) $(shell find ../../Extra_Music -max
 build/audio_map.h: $(wildcard ../../extra_midi ../../extra_midi/Techno_Base_Act_*.mid) $(EXTRA_MUSIC) ../../sound/shared/direct_sound_samples/sfx/ring.aif tools/audio.py tools/remaster.py tools/soundfont.py $(SA2_SF2) \
     ../../sound/sa2/song_table.inc ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) | build
 	python3 tools/audio.py
-build/sfx.h build/sfx.bin &: tools/sfx.py ../../sa2_songs.mk ../../sound/sa2/song_table.inc \
+build/sfx.h build/sfx.bin &: $(GEN) ../../sa2_songs.mk ../../sound/sa2/song_table.inc \
     ../../sound/sa2/direct_sound_data.inc $(AUDIO_SOURCES) ../../sound/sa2/songs/se_291.s \
     $(wildcard ../../sound/shared/direct_sound_samples/sfx/*.aif ../../sound/shared/direct_sound_samples/voices/cheese/*.aif \
     ../../sound/sa2/direct_sound_samples/voices/announcer/*.aif) | build
-	python3 tools/sfx.py
+	$(GEN) sfx
 # The chiptunes are what SA2's own sound driver does on this machine: the decomp's
 # driver with its SDL build's songs and samples, logged field by field.
 SDL_SOUND := ../../build/sdl/sa2
@@ -73,8 +77,8 @@ build/main.o: build/chip.h src/chip_pcm.h src/pe_soundbox.h
 build/pe_soundbox.o: src/pe_soundbox.h
 build/main.o: build/sfx.h src/kram_map.h
 build/main.o: build/title.h src/title.h build/charsel.h src/charsel.h build/coursesel.h src/coursesel.h build/menus.h src/menus.h build/audio_map.h src/audio.h
-build/actors.h build/actors.bin &: tools/actors.py tools/tiling.py build/acts.h build/objects.bin build/objects.idx
-	python3 tools/actors.py
+build/actors.h build/actors.bin &: $(GEN) build/acts.h build/objects.bin build/objects.idx
+	$(GEN) actors
 build/main.o: build/scenes.h src/scene.h src/cutscene.h src/sat.h src/actors.h
 build/main.o: build/actors.h src/objects.h src/occlusion.h src/patterns.h src/kram_map.h src/effects.h src/special.h ../../include/platform/pcfx/special.h
 build/main.o: build/acts.h src/stage_bank.h src/entities.h build/screens.h
@@ -86,12 +90,12 @@ $(CORE): FORCE
 
 
 LEAF := ../../data/sa2/maps/zone_1/act_1/tilemaps
-build/objects.bin build/objects.idx &: tools/objects.py tools/pack.py ../../graphics/sa2/obj_tiles_4bpp.inc $(wildcard ../../graphics/sa2/obj_tiles/4bpp/*/*.png) | build
-	python3 tools/objects.py
-build/leaf.h build/player.bin &: tools/pack.py tools/tiling.py build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
-	python3 $< $(LEAF) build/leaf.h
-build/race.bin build/race.h &: tools/race.py tools/pack.py tools/tiling.py build/objects.bin build/objects.idx
-	python3 tools/race.py
+build/objects.bin build/objects.idx &: $(GEN) ../../graphics/sa2/obj_tiles_4bpp.inc $(wildcard ../../graphics/sa2/obj_tiles/4bpp/*/*.png) | build
+	$(GEN) objects
+build/leaf.h build/player.bin &: $(GEN) build/objects.idx build/objects.bin $(wildcard $(LEAF)/*/*) | build
+	$(GEN) pack $(LEAF) build/leaf.h
+build/race.bin build/race.h &: $(GEN) build/objects.bin build/objects.idx
+	$(GEN) race
 build/main.o: build/race.h src/race.h build/leaf.h src/world.h src/input.h src/play.h src/actors.h src/sat.h
 # Place the hot code so that it does not evict itself from the 1 KB icache.
 # Retrain after changing hot code, then `make cd` relinks with the new icache.ld.
@@ -105,7 +109,7 @@ check: build/sfx.h build/sfx.bin build/title.bin build/charsel.bin build/actors.
 	build/check-backup
 	cd ../.. && cc $(HOST_FLAGS) -iquote build/pcfx/sa2 port/pcfx/tests/audio.c src/lib/m4a/m4a.c -Wl,--gc-sections -o $(HOST_DIR)/check-audio
 	build/check-audio
-	PYTHONPATH=tools python3 tests/check_sfx.py
+	python3 tests/check_sfx.py
 	cd ../.. && cc $(HOST_FLAGS) -O2 port/pcfx/tests/tasks.c src/task.c -Wl,--gc-sections -o $(HOST_DIR)/check-tasks
 	build/check-tasks
 	cd ../.. && cc $(HOST_FLAGS) -DL_CpuSet=1 -DL_CpuFastSet=1 -DL_ArcTan2=1 -DL_Sqrt=1 port/pcfx/tests/syscalls.c libagbsyscall/libagbsyscall.c -o $(HOST_DIR)/check-syscalls
@@ -222,6 +226,10 @@ chip-render: build/chip.h build/chip.bin
 # The static web builder. Players supply their own ROM; see web/README.md.
 ROMS ?= ../../../sa2_europe.gba
 SITE ?= build/site
-.PHONY: web
-web: cd
-	python3 web/tools/make_site.py $(SITE) $(ROMS)
+.PHONY: web web-check
+web: cd $(GEN)
+	$(GEN) site '$(SITE)' $(ROMS)
+	sh tools/gen/build.sh --wasm '$(SITE)/convert.wasm'
+	sh web/tools/check_site.sh '$(SITE)'
+web-check:
+	node web/test.mjs '$(SITE)' $(ROMS)

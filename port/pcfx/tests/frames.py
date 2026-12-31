@@ -3,12 +3,10 @@ tables and once from the port's offline records, and compare the pixels."""
 from collections import Counter
 from pathlib import Path
 from struct import calcsize, unpack_from
-import sys
 
 import numpy as np
 
-sys.path.insert(0, 'tools')
-from objects import frames, manifest
+from reference import frames, manifest
 
 elf = Path('build/sa2fx.elf').read_bytes()
 segments = [unpack_from('<8I', elf, unpack_from('<I', elf, 28)[0] + 32*i)

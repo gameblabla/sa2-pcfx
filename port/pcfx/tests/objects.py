@@ -1,11 +1,9 @@
 """Decode the VDC words independently and compare every source pixel."""
 from pathlib import Path
 from struct import iter_unpack
-import sys
 from PIL import Image, ImageChops
-sys.path.insert(0, 'tools')
-from objects import frames as source_frames
-from tiling import pixels
+from reference import frames as source_frames
+from reference import pixels
 import numpy as np
 
 archive = Path('build/objects.bin').read_bytes()

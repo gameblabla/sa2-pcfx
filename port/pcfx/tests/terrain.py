@@ -1,10 +1,8 @@
 """Compare each KING pattern used by the grids with the original PNG pixels."""
 from pathlib import Path
 import re
-import sys
-sys.path.insert(0, "tools")
-from pack import convert, words, color
-from scenery import extend_sky
+from reference import convert, words, color
+from reference import extend_sky
 from struct import unpack_from
 from PIL import Image
 

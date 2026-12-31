@@ -6,7 +6,7 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
 
-from sfx import RATE, STEP_TABLE, STEP_SHIFT
+from reference import RATE, STEP_TABLE, STEP_SHIFT
 
 
 def decode(data):

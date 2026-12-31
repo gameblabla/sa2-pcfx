@@ -2,11 +2,9 @@
 from pathlib import Path
 import re
 from struct import iter_unpack, unpack_from
-import sys
 
 import numpy as np
-sys.path.insert(0, 'tools')
-from tiling import pixels
+from reference import pixels
 
 SHAPES = {
     0x0000: (1, 1),

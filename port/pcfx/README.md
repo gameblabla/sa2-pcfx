@@ -1,7 +1,8 @@
 # PC-FX port
 
 Set PCFX_TOOLKIT_ROOT to the toolkit checkout and PCFX_BIOS_DIR to the BIOS
-file. The converter needs Python 3 and Pillow. Run these targets here.
+file. The asset converters (`tools/gen`) are C and need zlib; the music tools,
+`icache-train` and the tests still use Python. Run these targets here.
 
 * `make check` tests scrolling, controller masks, collision, stream copies
   and act residency on the host.
@@ -55,7 +56,7 @@ Turned sprites use offline frames at the nearest of 8 or 16 angles.
 `pose_center()` places them for the angle that is drawn, about the pivot that
 `TransformSprite` stored, so that tails and ears stay on the ball.
 
-Two runners share the pose memory of one. `tools/pack.py` sorts each bank by
+Two runners share the pose memory of one. `tools/gen/pack.c` sorts each bank by
 need, and `share_poses()` in `src/race.h` loads as much of both as fits: always
 every pose at 45 degree steps, and as many of the story's 22.5 degree ones as
 the act and the pair leave room for.
@@ -71,7 +72,7 @@ dropped sprites by cause in `sprite_drops`. Remove build/main.o when the flags
 change.
 
 The original ending and credits tasks drive a centered 240×160 picture.
-`tools/scenes.py` packs 14 banks into `scenes.bin`, including the landing
+`tools/gen/scenes.c` packs 14 banks into `scenes.bin`, including the landing
 spin at four-field intervals. Each credits sequence keeps its slides in
 memory so a slide change needs no CD read. For emulator checks, combine
 `-DPCFX_TEST_LEVEL=0 -DPCFX_TEST_SCENE` and hold I for the fall, II for
@@ -139,7 +140,7 @@ and allocation heaps before binding the selected act.
 
 The disc build links each act from core.o at 0x1a4000 with a limit of
 0x1f8000, leaving the top 32 KiB for the stack. The linker reserves the
-same range in the executable. tools/acts.py concatenates the images into
+same range in the executable. tools/gen/acts.c concatenates the images into
 level.bin and generates a sector and byte count table in acts.h. Each
 zone has three consecutive entries for Act 1, Act 2 and the boss. The
 last three entries are XX, TA53 and the unused final map. These compact
@@ -222,7 +223,7 @@ integration work. The normal disc build also retains AgbMain.
 ## Object archive and audio
 
 The European object manifest selects 7431 PNG files. Seven animations, listed in
-`tools/objects.py`, keep all their frames in one tall PNG, so the archive holds 7515
+`tools/gen/objects.c`, keep all their frames in one tall PNG, so the archive holds 7515
 frames. `make frames-check` draws every frame the animation scripts can show from
 both the GBA tables and these records and compares the pixels. objects.idx uses
 20-byte little-endian records with three 32-bit values (original tile
@@ -242,7 +243,7 @@ The loader uses the act window as temporary storage before loading terrain.
 VDC1 reserves its first 32 patterns for the HUD's map and font, 52 for shared
 art and 32 for clipped copies. Up to 904 object patterns fit directly in VDC1.
 Larger banks pin the first 840 and use 64 cache slots for patterns stored in
-KING KRAM. `tools/tiling.py` cuts every frame again into the fewest 16×16 cells,
+KING KRAM. `tools/gen/tiling.c` cuts every frame again into the fewest 16×16 cells,
 which may start at any pixel, and joins neighbors into 32 pixel wide sprites.
 Both a line's cell budget and the SATB depend on that.
 The actor test checks the first boss against the 64-entry SATB limit.
@@ -264,7 +265,7 @@ the original m4a start and stop calls. The PC-FX driver checks active
 channels for continuous effects such as grinding. Effects still report
 immediate completion in the portable player bookkeeping.
 
-`tools/sfx.py` reads the supplied sequences, voicegroups and AIFF files.
+`tools/gen/sfx.c` reads the supplied sequences, voicegroups and AIFF files.
 It builds five sector-aligned HuC6230 ADPCM banks for KING page 0 at
 word 0x12000. The menu bank includes the title and character names.
 Stage banks include the spoken countdown. Bank changes use the free act
@@ -309,7 +310,7 @@ to compare each linked track with its WAV in `music/`. Rendering requires
 FluidSynth, FFmpeg, Python mido, NumPy, SciPy, soundfile and GeneralUser GS
 1.471 by S. Christian Collins. Set `SA2_SF2` if the bank is installed outside
 `/usr/share/soundfonts/General_User.sf2`. To force a fresh render run
-`python3 tools/audio.py` for music or `python3 tools/sfx.py` for effects
+`python3 tools/audio.py` for music or `make build/sfx.bin` for effects
 after creating the build directory.
 
 `make check` decodes the three ADPCM banks and checks the source AIFFs.
@@ -391,7 +392,7 @@ additional game samples or pitched variants for non-GM triggers. Run
 allocation before rendering.
 
 With a mounted FX-BMP, the first screen selects internal memory or card.
-Use Up or Down and confirm with I or RUN. `tools/menus.py` composes this
+Use Up or Down and confirm with I or RUN. `tools/gen/menus.c` composes this
 screen and the music choice from the Options backdrop, bars and lettering. Without a usable card the game
 goes straight to internal memory. Use `--no-fxbmp` for scripted boots.
 The choice lasts until reboot. The BIOS manages `SAVE0.DAT` and `SAVE1.DAT`
@@ -414,11 +415,11 @@ quadrant and pulses with the dance animation during CD playback.
 ## Pictures drawn for the taller screen
 
 The GBA shows 160 lines and the PC-FX 240. True Area 53's sky is a 20 row picture
-of one planet, which would repeat below. `tools/scenery.py` adds ten rows of stars
+of one planet, which would repeat below. `tools/gen/terrain.c` adds ten rows of stars
 taken from the picture itself, and the sky does not scroll.
 
 The Time Attack and multiplayer menus cut a colored wedge out of a white backdrop
-with a window that the GBA moves on every line. `tools/menus.py` draws the 17 steps
+with a window that the GBA moves on every line. `tools/gen/menus.c` draws the 17 steps
 of that sweep as KING maps with the GBA's own slopes, and the menu only selects one
 (`PcfxMenuWedge()`). Menus center the original 240×160 layout.
 
@@ -454,7 +455,7 @@ The intro and results use the scene renderer without its black frame.
 
 The special-stage scene banks contain character poses, eight sizes of rings,
 twelve of the guard robot, shadows, sparkles and sixteen arrow directions. The
-sizes are scaled offline (`ROBOT_SIZES` and `RING_SIZES` in `tools/scenes.py`), and
+sizes are scaled offline (`ROBOT_SIZES` and `RING_SIZES` in `tools/gen/scenes.c`), and
 mirrored poses share their twin's patterns. The large robots stay in VDC1.
 The sky and floor share Tetsu's background palette. The final 50 KiB of the act
 window stages a zone's record from scenes.bin: palette, floor and sky.
@@ -514,7 +515,7 @@ stops early or late then neither cuts a sounding note nor plays the next track.
 goes to the drive in steps, so asking for the disc position misses no field.
 
 The pause menu's second palette, with CONTINUE and QUIT swapped, is made offline by
-`tools/actors.py`. Course select finds its frames by the tile key, as character select
+`tools/gen/actors.c`. Course select finds its frames by the tile key, as character select
 does, so that a new path grows dot by dot.
 
 Every screen fades its sprites with its backgrounds, as `BLDCNT` asks. Base colors
@@ -534,7 +535,7 @@ since a palette write inside the picture shows as dots.
 
 Sprites that do not fit on VDC1 are copied to VDC0. The two pattern banks alternate
 and keep their contents, so a sprite that was already copied costs nothing
-(`arena_take()` in `src/sat.h`). `tools/acts.py` marks the terrain tiles that can
+(`arena_take()` in `src/sat.h`). `tools/gen/acts.c` marks the terrain tiles that can
 hide a sprite in bit 15 of the tile lookup.
 
 `LOW_RAM` puts a table in the 30 KB below the program, from 0x400 to 0x7BC0. The
