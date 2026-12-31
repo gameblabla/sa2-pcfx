@@ -249,6 +249,5 @@ void PcfxReadStage(StageView *view)
     view->oam = OAM;
     view->matrices = PcfxMatrixPose;
     view->pivots = PcfxMatrixPivot;
-    view->player_frames = PcfxPlayerFrames;
 }
 #endif

@@ -20,7 +20,6 @@ typedef struct {
     const unsigned short *matrices;
     const PcfxPivot *pivots;
     unsigned matrix; // Of the body
-    const PcfxPlayerFrame *player_frames;
     int dead;
 } StageView;
 

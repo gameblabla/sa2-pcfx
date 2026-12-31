@@ -6,8 +6,6 @@
 #include "constants/sa2/animations.h"
 unsigned short PcfxMatrixPose[32];
 PcfxPivot PcfxMatrixPivot[32];
-PcfxPlayerFrame PcfxPlayerFrames[PCFX_PLAYER_FRAMES];
-static u8 sPcfxPlayerFrame;
 #endif
 #include "flags.h"
 #include "sprite.h"
@@ -853,17 +851,14 @@ void DisplaySprite(Sprite *sprite)
                 }
                 oam->split.tileNum += GET_TILE_NUM(sprite->graphics.dest);
 #if PLATFORM_PCFX
-                // Every character animation precedes the companion's.
-                if (i == 0 && sprite->graphics.anim < SA2_ANIM_CHEESE_HOVERING) {
-                    PcfxPlayerFrame *frame = PcfxPlayerFrames;
-                    while (frame < PcfxPlayerFrames + PCFX_PLAYER_FRAMES && frame->tile != oam->split.tileNum)
-                        frame++;
-                    if (frame == PcfxPlayerFrames + PCFX_PLAYER_FRAMES)
-                        frame = &PcfxPlayerFrames[sPcfxPlayerFrame++ % PCFX_PLAYER_FRAMES];
-                    frame->tile = oam->split.tileNum;
-                    frame->w = sprDims->width;
-                    frame->h = sprDims->height;
-                    frame->flip = sprDims->flip & 3;
+                // Carry ownership through OAM sorting. Tile slots are reused
+                // by other tasks and subframes are not independent poses.
+                oam->all.attr1 = 0;
+                if (!i && sprite->graphics.anim <= SA2_ANIM_CHEESE_WAVING_PLAYER) {
+                    oam->all.attr1 = sprite->graphics.anim < SA2_ANIM_CHEESE_HOVERING
+                        ? PcfxFrameSize(sprDims->width, sprDims->height, sprDims->flip)
+                        : PCFX_COMPANION;
+                    return;
                 }
 #endif
 #endif

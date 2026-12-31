@@ -560,7 +560,6 @@ static void race_art(const StageView *view, unsigned id, const u16 *entry, unsig
     unsigned tile = entry[4] & 1023, racer = id;
     int body = !tile || tile == other_tile;
     if (tile && tile == other_tile) racer ^= 1;
-    if (body) race_shown[racer] = 1;
     int cheese = 0, found = -1;
     unsigned rel = 0;
     bind_racer(racer);
@@ -587,23 +586,20 @@ static void race_art(const StageView *view, unsigned id, const u16 *entry, unsig
             }
         }
     }
-    if (found < 0) return;
+    if (found < 0 || cheese != (entry[3] == PCFX_COMPANION)) return;
+    if (body) race_shown[racer] = 1;
     unsigned frame = (unsigned)found;
     int w = 24, h = 24, cx = (short)entry[0], cy = (short)entry[1];
     unsigned fx = (entry[2] >> 11) & 1u, fy = (entry[2] >> 12) & 1u;
     if (!cheese) {
-        const PcfxPlayerFrame *dims = NULL;
-        for (int j = 0; j < PCFX_PLAYER_FRAMES && !dims; j++)
-            if (view->player_frames[j].tile == tile) dims = &view->player_frames[j];
-        if (!dims) return;
-        w = dims->w;
-        h = dims->h;
+        w = PcfxFrameWidth(entry[3]);
+        h = PcfxFrameHeight(entry[3]);
         cx += w/2;
         cy += h/2;
         if (entry[2] & 1u) {
             unsigned matrix = (entry[2] >> 8) & 31u, pose = view->matrices[matrix], drawn;
-            fx = ((pose >> 8) ^ dims->flip) & 1u;
-            fy = ((pose >> 9) ^ (dims->flip >> 1)) & 1u;
+            fx = ((pose >> 8) ^ (entry[3] >> 12)) & 1u;
+            fy = ((pose >> 9) ^ (entry[3] >> 13)) & 1u;
             frame = pose_frame(frame, pose & 255u, &fx, &fy, &drawn);
             pose_center(view, matrix, drawn, &cx, &cy);
         }
@@ -768,7 +764,7 @@ static HBlankBand *race_view(unsigned id, HBlankBand *band, RasterFrame *f)
     // The local runner first, so that it wins overlaps.
     for (unsigned pass = 0; pass < 2; pass++)
         for (unsigned i = 0; i < oam_count; i++)
-            if (!(oam_list[i].entry[4] & 1023) == !pass)
+            if ((oam_list[i].entry[3] & (PCFX_BODY | PCFX_COMPANION)) && !(oam_list[i].entry[4] & 1023) == !pass)
                 race_art(&player, id, oam_list[i].entry, oam_list[i].key, v->other_tile, x, y);
     for (unsigned i = 0; i < race_fx_count[id ^ 1]; i++) {
         const RacePose *p = &race_fx[id ^ 1][i];

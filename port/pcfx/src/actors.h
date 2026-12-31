@@ -349,17 +349,14 @@ static void draw_player_fx_oam(const StageView *view)
 
         unsigned frame = (unsigned)frame_idx;
         // Each afterimage carries the rotation Sonic had when it was recorded.
-        const PcfxPlayerFrame *dims = NULL;
-        for (int j = 0; j < PCFX_PLAYER_FRAMES && !dims; j++)
-            if (view->player_frames[j].tile == (entry[4] & 1023u)) dims = &view->player_frames[j];
-        if (!dims) continue;
-        int ow = dims->w, oh = dims->h;
+        if (!(entry[3] & PCFX_BODY)) continue;
+        int ow = PcfxFrameWidth(entry[3]), oh = PcfxFrameHeight(entry[3]);
         unsigned hw_fx = (entry[2] >> 11) & 1u, hw_fy = (entry[2] >> 12) & 1u;
         int ax = x + ow / 2, ay = y + oh / 2;
         if (entry[2] & 1u) {
             unsigned matrix = (entry[2] >> 8) & 31u, pose = view->matrices[matrix], drawn;
-            hw_fx = ((pose >> 8) ^ dims->flip) & 1u;
-            hw_fy = ((pose >> 9) ^ (dims->flip >> 1)) & 1u;
+            hw_fx = ((pose >> 8) ^ (entry[3] >> 12)) & 1u;
+            hw_fy = ((pose >> 9) ^ (entry[3] >> 13)) & 1u;
             frame = pose_frame(frame, pose & 255u, &hw_fx, &hw_fy, &drawn);
             pose_center(view, matrix, drawn, &ax, &ay);
         }

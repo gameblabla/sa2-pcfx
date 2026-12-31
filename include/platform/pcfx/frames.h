@@ -11,10 +11,12 @@ extern PcfxPivot PcfxMatrixPivot[32];
 // Marks boost afterimages. SA2 uses 1, which is also player 2's own palette.
 enum { PCFX_TRAIL_PALETTE = 7 };
 
-// Whole-frame size of the latest player-art sprites (body, limbs, afterimages).
-enum { PCFX_PLAYER_FRAMES = 16 };
-typedef struct {
-    unsigned short tile;
-    unsigned char w, h, flip, pad;
-} PcfxPlayerFrame;
-extern PcfxPlayerFrame PcfxPlayerFrames[PCFX_PLAYER_FRAMES];
+// Extended OAM leaves word 3 unused. Only the leading entry of a
+// character frame owns a native pose. Sizes are multiples of eight pixels.
+enum { PCFX_BODY = 0x8000, PCFX_COMPANION = 0x4000 };
+static inline unsigned PcfxFrameSize(unsigned w, unsigned h, unsigned flip)
+{
+    return PCFX_BODY | ((flip & 3) << 12) | ((h >> 3) << 6) | (w >> 3);
+}
+static inline int PcfxFrameWidth(unsigned tag) { return (tag & 63) * 8; }
+static inline int PcfxFrameHeight(unsigned tag) { return ((tag >> 6) & 63) * 8; }
