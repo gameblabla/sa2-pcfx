@@ -52,6 +52,11 @@ const TileInfo sAnimInfoPauseMenu[] = {
 
 #endif
 
+#if PLATFORM_PCFX
+// The renderer picks the palette, which is made offline.
+u8 PcfxPauseQuit;
+#endif
+
 void Task_PauseMenuInit(void);
 void TaskDestructor_PauseMenu(Task *);
 
@@ -161,6 +166,9 @@ void CreatePauseMenu(void)
 
     pm->frames = 0;
     pm->cursor = PMCURSOR_CONTINUE;
+#if PLATFORM_PCFX
+    PcfxPauseQuit = FALSE;
+#endif
 
     if (gInput & A_BUTTON) {
         pm->flags = PMFLAG_HOLDING_A_BUTTON_SINCE_CREATION;
@@ -286,6 +294,9 @@ void Task_PauseMenuUpdate(void)
     }
 
     /* Color CONTINUE/QUIT by copying the correct palette */
+#if PLATFORM_PCFX
+    PcfxPauseQuit = pm->cursor != PMCURSOR_CONTINUE;
+#else
     if (pm->cursor != PMCURSOR_CONTINUE) {
         DmaCopy16(3, pm->pal6A, &(((u16 *)OBJ_PLTT)[249]), sizeof(pm->pal6A));
         DmaCopy16(3, pm->pal64, &(((u16 *)OBJ_PLTT)[252]), sizeof(pm->pal64));
@@ -307,6 +318,7 @@ void Task_PauseMenuUpdate(void)
             DmaCopy16(3, pm->pal64, &somePalette[249], sizeof(pm->pal64));
         }
     }
+#endif
 
     pm->frames = 0;
 #endif

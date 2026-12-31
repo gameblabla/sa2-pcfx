@@ -21,6 +21,7 @@ typedef struct {
     const PcfxPivot *pivots;
     unsigned matrix; // Of the body
     int dead;
+    int pause_quit; // The pause menu's cursor is on QUIT.
 } StageView;
 
 extern int PcfxLocal;

@@ -7,7 +7,8 @@
 extern void PcfxReadCourseSelectScroll(int *bg0x, int *bg0y);
 
 typedef struct {
-    u16 anim, variant, w, h, first, count;
+    unsigned key; // Tile index of the frame on the GBA
+    u16 anim, w, h, first, count;
     u8 pal, reserved;
 } CourseSelFrame;
 
@@ -106,6 +107,8 @@ static void coursesel_enter(int character)
     }
     const u16 *pal = (const u16 *)level_start;
     for (int i = 0; i < 256; i++) set_sprite_color(i, pal[i]);
+    const u16 *title = pal + 256 + (character < 5 ? character : 0) * 16;
+    for (int i = 0; i < 16; i++) set_sprite_color(COURSESEL_TITLE_BANK * 16 + i, title[i]);
     if (COURSESEL_DESC_BYTES > 16384) {
         errors |= 0x8000;
         return;
@@ -137,13 +140,13 @@ COLD void PcfxCourseSelectEnter(int character)
     coursesel_enter(character);
 }
 
-void PcfxCourseSelectSprite(unsigned anim, unsigned variant, int x, int y,
+void PcfxCourseSelectSprite(unsigned anim, unsigned key, int x, int y,
                             unsigned frameFlags, unsigned oamFlags, int ox, int oy, int w_dim, int h_dim, int has_dim)
 {
     if (!crs_frames || !coursesel_active) return;
     for (unsigned i = 0; i < crs_frame_count; i++) {
         const CourseSelFrame *f = crs_frames + i;
-        if (f->anim != anim || f->variant != variant) continue;
+        if (f->anim != anim || f->key != key) continue;
         unsigned fx = !!(frameFlags & (1u << 10));
         unsigned fy = !!(frameFlags & (1u << 11));
         int ax = has_dim ? (fx ? (w_dim - ox) : ox) : 0;

@@ -69,6 +69,7 @@ int leaf_solid(int layer, int x, int y, int ignore_platforms)
 #include "task.h"
 
 unsigned PcfxBossFlashMask;
+extern u8 PcfxPauseQuit;
 void PcfxStartSelectedAct(void)
 {
     TasksDestroyAll();
@@ -244,6 +245,7 @@ void PcfxReadStage(StageView *view)
     view->course_time = gCourseTime;
     view->cloud_shifts = gUnknown_080D5B50;
     view->boss_flash_mask = PcfxBossFlashMask;
+    view->pause_quit = PcfxPauseQuit;
     extern const u8 *pcfx_ring_data;
     view->rings = pcfx_ring_data;
     view->oam = OAM;

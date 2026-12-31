@@ -513,9 +513,14 @@ stops early or late then neither cuts a sounding note nor plays the next track.
 `src/cdda.c` is libgamefx's music manager with Rusty's hand-over: a command
 goes to the drive in steps, so asking for the disc position misses no field.
 
+The pause menu's second palette, with CONTINUE and QUIT swapped, is made offline by
+`tools/actors.py`. Course select finds its frames by the tile key, as character select
+does, so that a new path grows dot by dot.
+
 Every screen fades its sprites with its backgrounds, as `BLDCNT` asks. Base colors
 stay in `sprite_pal` and `menu_pal`, and the faded copies are written in vertical
-blank. The engine no longer copies tilemaps to the GBA screen blocks, which the
+blank. So is a stage's fade-in, whose planes start black because their scroll only
+arrives a field after them. The engine no longer copies tilemaps to the GBA screen blocks, which the
 port never shows. `src/memory.c` replaces the SDK's byte-wise memset and memcpy.
 
 ## Speed and memory

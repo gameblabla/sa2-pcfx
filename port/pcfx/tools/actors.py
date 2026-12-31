@@ -1,6 +1,6 @@
 """Pack the active entity and boss frames for the second VDC."""
 from pathlib import Path
-from struct import iter_unpack, pack, unpack_from
+from struct import iter_unpack, pack, unpack, unpack_from
 import re
 from pack import color
 from tiling import SHAPES, tile
@@ -217,11 +217,20 @@ def build():
         hit_lines.append('    { ' + ', '.join(str(v) for v in row) + ' },')
     hit_lines.append('};')
 
+    # The pause menu's cursor swaps the colors of CONTINUE and QUIT, which
+    # Task_PauseMenuUpdate does in the GBA's palette memory.
+    pause = [r for r in records if 1066 <= r[3] <= 1071]
+    colors, = {archive[r[1]:r[1] + 32] for r in pause}
+    colors = unpack('<16H', colors)
+    colors = colors[:9] + colors[12:15] + colors[9:12] + colors[15:]
+    pause_lines = [f'enum {{ PAUSE_FIRST = {pause[0][0]}, PAUSE_LAST = {pause[-1][0]} }};',
+                   'static const unsigned short pause_quit_palette[16] = { ' + ', '.join(map(str, colors)) + ' };']
+
     Path('build/actors.bin').write_bytes(banks)
     Path('build/actors.h').write_text(
         'static const struct { unsigned sector, bytes; } actors[] = {\n'
         + '\n'.join(directory) + '\n};\n'
-        + '\n'.join(hit_lines) + '\n'
+        + '\n'.join(hit_lines + pause_lines) + '\n'
     )
     print(f'Total actors.bin: {len(banks)//1024} KiB ({len(banks)} bytes)')
 

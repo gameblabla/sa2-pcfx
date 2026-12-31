@@ -2,9 +2,13 @@
 from pathlib import Path
 from struct import iter_unpack, pack
 
+from pack import color
+
 archive = Path('build/objects.bin').read_bytes()
 records = list(iter_unpack('<IIIHHHH', Path('build/objects.idx').read_bytes()))
 ANIMS = tuple(range(749, 765))
+TITLES = 763, 764
+TITLE_PALETTES = range(182, 187)  # The title takes the character's color.
 
 palettes = {}
 def pal_id(offset):
@@ -13,8 +17,7 @@ def pal_id(offset):
 # Collect raw frame pieces and merge 32x16 pairs on wide labels/paths to stay well under 64 SATB entries.
 frame_raw = []
 for anim in ANIMS:
-    var = 0
-    for _, off, size, num, w, h, _ in records:
+    for key, off, size, num, w, h, _ in records:
         if num != anim:
             continue
         pal = pal_id(off)
@@ -42,8 +45,7 @@ for anim in ANIMS:
             for c in range(cw):
                 if not used[r][c] and any(grid[r][c]):
                     items.append(('S', grid[r][c], c * 16, r * 16))
-        frame_raw.append((anim, var, w, h, pal, items))
-        var += 1
+        frame_raw.append((anim, key, w, h, pal, items))
 
 qmap, pmap, smap = {}, {}, {}
 pats = []
@@ -78,7 +80,7 @@ assert len(palettes) <= 16, f'coursesel palettes overflow: {len(palettes)}'
 
 frames_out = []
 pieces_out = []
-for anim, var, w, h, pal, items in frame_raw:
+for anim, key, w, h, pal, items in frame_raw:
     first = len(pieces_out)
     for kind, data, x, y in items:
         if kind == 'Q':
@@ -87,10 +89,15 @@ for anim, var, w, h, pal, items in frame_raw:
             pieces_out.append((pmap[data], x, y, 1))
         else:
             pieces_out.append((smap[data], x, y, 0))
-    frames_out.append((anim, var, w, h, first, len(pieces_out) - first, pal))
+    frames_out.append((key, anim, w, h, first, len(pieces_out) - first, pal))
 
 pal_block = b''.join(palettes).ljust(512, b'\0')
-frame_data = b''.join(pack('<HHHHHHBB', a, v, w, h, f, c, p, 0) for a, v, w, h, f, c, p in frames_out)
+title_banks = {pal for anim, _, _, _, pal, _ in frame_raw if anim in TITLES}
+assert len(title_banks) == 1 and not title_banks & {f[4] for f in frame_raw if f[0] not in TITLES}
+for number in TITLE_PALETTES:
+    lines = Path(f'../../graphics/sa2/obj_palettes/pal_{number}.pal').read_text().splitlines()
+    pal_block += pack('<16H', *(color(line) for line in lines[3:19]))
+frame_data = b''.join(pack('<IHHHHHBB', k, a, w, h, f, c, p, 0) for k, a, w, h, f, c, p in frames_out)
 piece_data = b''.join(pack('<HBBBB', p, x, y, cg, 0) for p, x, y, cg in pieces_out)
 header = pack('<4I', len(frames_out), len(pieces_out), len(pats) * 128, 0)
 desc = header + frame_data + piece_data
@@ -105,9 +112,10 @@ Path('build/coursesel.bin').write_bytes(blob)
 Path('build/coursesel.h').write_text(
     f'#define COURSESEL_BYTES {len(blob)}\n'
     f'#define COURSESEL_FRAME_COUNT {len(frames_out)}\n'
-    f'#define COURSESEL_DESC_OFFSET 512\n'
+    f'#define COURSESEL_DESC_OFFSET {len(pal_block)}\n'
+    f'#define COURSESEL_TITLE_BANK {min(title_banks)}\n'
     f'#define COURSESEL_DESC_BYTES {len(desc)}\n'
-    f'#define COURSESEL_PAT_OFFSET {512 + len(desc)}\n'
+    f'#define COURSESEL_PAT_OFFSET {len(pal_block) + len(desc)}\n'
     f'#define COURSESEL_PAT_BYTES {len(pat_bytes)}\n'
 )
 print(f'coursesel: {len(frames_out)} frames, {len(pieces_out)} pieces, {len(pats)} VDC1 patterns, {len(palettes)} palettes')

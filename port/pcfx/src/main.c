@@ -480,7 +480,8 @@ static void stage_background(unsigned frame)
     if (brightness == stage_brightness) return;
     int mode = KING_BGMODE_BAT | KING_BGMODE_16_PAL;
     // Swapping planes in the picture would show one with the other's tiles.
-    if (!brightness || stage_brightness <= 0) game_screen_wait_frame();
+    int reveal = brightness && stage_brightness <= 0;
+    if (!brightness || reveal) game_screen_wait_frame();
     if (!brightness) {
         tetsu_set_palette(1, 0x0088);
         tetsu_set_palette(2, panel[PcfxSelectedCharacter()]);
@@ -489,15 +490,19 @@ static void stage_background(unsigned frame)
         king_set_scroll(KING_BG0, 0, 0);
         king_set_bg_mode(mode, 0, 0, 0);
     } else {
-        if (stage_brightness <= 0) {
+        if (reveal) {
+            // The planes get their scroll in the next blank, so they start black.
+            for (unsigned i = 0; i < 256; i++) fade_pal[i] = 0x0088;
+            fade_ready = 256;
+            fade_commit();
             king_set_bg_size(KING_BG0, KING_BGSIZE_512, KING_BGSIZE_512, 0, 0);
             king_set_bat_cg_addr(KING_BG0, 0x20000 >> 10, 0x22000 >> 10);
             king_set_bg_mode(player.level / 4 == 0 ? mode : 0, mode, mode, mode);
         }
-        palette_busy = 1;
+        // Writing them now would leave dots at the top of the picture.
         for (unsigned i = 0; i < 256; i++)
-            tetsu_set_palette(i, stage_faded(blend_yuv(0x0088, colors[i], brightness)));
-        palette_busy = 0;
+            fade_pal[i] = stage_faded(blend_yuv(0x0088, colors[i], brightness));
+        fade_ready = 256;
     }
     stage_brightness = brightness;
 }

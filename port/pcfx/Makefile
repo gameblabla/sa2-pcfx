@@ -32,7 +32,7 @@ build/title.h build/title.bin &: tools/title.py tools/waves.py build/screens.bin
 	python3 tools/title.py
 build/charsel.h build/charsel.bin &: tools/charsel.py build/objects.bin build/objects.idx
 	python3 tools/charsel.py
-build/coursesel.h build/coursesel.bin &: tools/coursesel.py build/objects.bin build/objects.idx
+build/coursesel.h build/coursesel.bin &: tools/coursesel.py tools/pack.py $(wildcard ../../graphics/sa2/obj_palettes/pal_18[2-6].pal) build/objects.bin build/objects.idx
 	python3 tools/coursesel.py
 build/menus.h build/menus.bin &: tools/menus.py tools/pack.py tools/objects.py ../../graphics/sa2/obj_palettes/pal_698.pal ../../graphics/sa2/obj_palettes/pal_699.pal build/objects.bin build/objects.idx build/screens.h build/screens.bin
 	python3 tools/menus.py

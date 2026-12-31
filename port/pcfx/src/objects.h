@@ -165,6 +165,7 @@ static void write_sprite_palette(unsigned p, const u16 *palette)
 
 // LRU palette slot lookup: avoids re-uploading and reshuffling Tetsu palettes
 // when objects enter or leave the screen.
+enum { PAUSE_QUIT_PALETTE = 254 }; // Beside the bank's own, of which there are 32 at most
 static int bind_object_palette(unsigned pal)
 {
     for (unsigned i = 0; i < DYN_PALETTES; i++) {
@@ -190,7 +191,8 @@ static int bind_object_palette(unsigned pal)
     // Don't clobber a palette already bound on this frame.
     if (!found_empty && best_age == 0)
         return -1;
-    write_sprite_palette(FIXED_PALETTES + victim, object_colors + pal * 16);
+    write_sprite_palette(FIXED_PALETTES + victim,
+                         pal == PAUSE_QUIT_PALETTE ? pause_quit_palette : object_colors + pal * 16);
     active_palettes[victim] = (u8)pal;
     pal_gen[victim] = cache_gen;
     return (int)(FIXED_PALETTES + victim);
@@ -274,7 +276,8 @@ static void draw_object_list(const StageView *view)
         if (flash_mask && ((flash_mask >> oam_pal) & 1u)) {
             hw_pal = BOOST_PALETTE;
         } else {
-            hw_pal = bind_object_palette(f->palette);
+            hw_pal = bind_object_palette(view->pause_quit && key >= PAUSE_FIRST && key <= PAUSE_LAST
+                                         ? PAUSE_QUIT_PALETTE : f->palette);
             if (hw_pal < 0) { DROP(DROP_PALETTE); continue; }
         }
         unsigned flip = (entry[2]>>11)&3;

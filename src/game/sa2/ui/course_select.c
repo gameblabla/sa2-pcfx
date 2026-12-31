@@ -21,8 +21,9 @@
 #include "constants/sa2/text.h"
 
 #if PLATFORM_PCFX
+#include "platform/pcfx/tiles.h"
 extern void PcfxCourseSelectEnter(int character);
-extern void PcfxCourseSelectSprite(unsigned anim, unsigned variant, int x, int y,
+extern void PcfxCourseSelectSprite(unsigned anim, unsigned key, int x, int y,
                                    unsigned frameFlags, unsigned oamFlags, int ox, int oy, int w, int h, int has_dim);
 extern void PcfxStartStory(void);
 void PcfxReadCourseSelectScroll(int *bg0x, int *bg0y)
@@ -34,7 +35,10 @@ static inline void pcfx_course_sprite(const Sprite *s)
 {
     const SpriteOffset *d = s->dimensions;
     int has = (d != NULL && d != (const SpriteOffset *)-1);
-    PcfxCourseSelectSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags, s->oamFlags,
+    // The frame that UpdateSpriteAnimation has just put there.
+    unsigned slot = ((uintptr_t)s->graphics.dest - (uintptr_t)VRAM) / TILE_SIZE_4BPP;
+    if (slot >= VRAM_SIZE / TILE_SIZE_4BPP) return;
+    PcfxCourseSelectSprite(s->graphics.anim, PcfxTileKeys[slot], s->x, s->y, s->frameFlags, s->oamFlags,
                            has ? d->offsetX : 0, has ? d->offsetY : 0,
                            has ? d->width : 0, has ? d->height : 0, has);
 }
