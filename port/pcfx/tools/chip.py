@@ -43,6 +43,7 @@ PCM_HALF = 57
 SCALE = 1024 * 10**(-1.5*(63 - PCM_HALF)/20) / 256  # GBA units (FIFO = +-512) to those
 # KRAM words for clips: the title's water leaves only the end of the SFX bank.
 TITLE_SONGS = {1, 2}
+ONE_UP = 407
 ROOM, TITLE_ROOM = 0x8000, 0x6400
 PREMIX_ROOM = 0xF000    # beside the 7.9 kHz effects
 # Techno Base: the tracks each ADPCM channel mixes.
@@ -891,7 +892,8 @@ def build_song(song, reach=1500):
     if song in PREMIX:
         notes, slices, clips, unheard = premix(song, notes, instruments, len(frames))
     else:
-        clips = choose_clips(song, notes, instruments)
+        # The resident 1-Up has no clips: every note goes to the PSG.
+        clips = {} if song == ONE_UP else choose_clips(song, notes, instruments)
     sampled = slices
     for n in notes:
         n.clip = clip_key(n, instruments[n.wave])
@@ -975,10 +977,12 @@ if __name__ == '__main__':
     songs = [int(s) for s in sys.argv[1:]] or ORDER + CHIP_ONLY
     log_songs(names, songs)
     bank, rows = bytearray(), []
-    largest = 0
+    largest, one_up = 0, b''
     with ProcessPoolExecutor(os.cpu_count()) as pool:
         for song, data, pcm, banks, note in pool.map(build_song, songs):
             print(note, names[song], flush=True)
+            if song == ONE_UP:
+                one_up = data[:pcm]     # the PSG channels alone
             sectors = [(len(x) + 2047) // 2048 for x in (data, *banks)]
             largest = max(largest, sectors[0])
             rows.append(f'    {{ {song}, {len(bank)//2048}, {pcm}, {sectors[0]}, {{ {sectors[1]}, {sectors[2]} }} }}, /* {names[song]} */')
@@ -986,6 +990,10 @@ if __name__ == '__main__':
                 bank += x.ljust(n * 2048, b'\0')
     Path('build/chip.bin').write_bytes(bank)
     Path('build/chip.h').write_text(f'#define CHIP_SECTORS {largest}\n'
+        '/* The 1-Up comes in the middle of play: resident, so the drive is left alone. */\n'
+        f'enum {{ CHIP_ONE_UP = {ONE_UP} }};\n'
+        'static const unsigned char chip_one_up[] __attribute__((aligned(4))) = {\n    '
+        + ', '.join(map(str, one_up)) + '\n};\n'
         '/* The song and its ADPCM lane at `pcm`, then the clips at 15.7 and 7.9 kHz. */\n'
         'static const struct { u16 song, sector, pcm; u8 count, clips[2]; } chip_tracks[] = {\n'
         + '\n'.join(rows) + '\n};\n')

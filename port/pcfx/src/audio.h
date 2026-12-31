@@ -36,6 +36,10 @@ enum {
 
 static int audio_cdda_ok;
 static unsigned audio_music_song;
+/* The 1-Up plays over the music, which stays loaded: the CD-DA track runs on in
+ * silence, and a chiptune waits at its place. */
+static unsigned audio_jingle;
+static PeBoxPlace audio_jingle_place;
 static int audio_sfx_ok;
 static unsigned audio_last_ring_field = -3u;
 
@@ -230,6 +234,27 @@ static void audio_play_sample(unsigned i)
     audio_pcm_enable();
 }
 
+static void audio_jingle_end(void)
+{
+    if (!audio_jingle) return;
+    audio_jingle = 0;
+    pe_soundbox_stop();
+    if (chip_song) pe_soundbox_start(chip_data, &audio_jingle_place, 2);
+    else if (audio_cdda_ok) eris_cdda_music_set_volume(SA2_CDDA_VOLUME);
+}
+
+static void audio_jingle_start(void)
+{
+    audio_jingle_end();
+    if (chip_song) {
+        pe_soundbox_place(&audio_jingle_place);
+        chip_pcm_stop(0);
+        chip_pcm_stop(1);
+    } else if (audio_cdda_ok) eris_cdda_music_set_volume(0);
+    audio_jingle = CHIP_ONE_UP;
+    pe_soundbox_start(chip_one_up, 0, 2);
+}
+
 /* Zero is the dummy song, reserved here for m4aMPlayAllStop. */
 static void audio_stop_psg(unsigned song)
 {
@@ -245,6 +270,7 @@ static void audio_stop_psg(unsigned song)
 
 void PcfxAudioStop(unsigned song)
 {
+    if (!song || song == audio_jingle) audio_jingle_end();
     if (audio_music_song && (!song || song == audio_music_song)) {
         if (chip_song) chip_music_stop();
         else eris_cdda_music_stop();
@@ -266,6 +292,7 @@ void PcfxAudioStop(unsigned song)
  * such as grinding still have a running SoundBox program across game ticks. */
 int PcfxAudioPlaying(unsigned song)
 {
+    if (song && song == audio_jingle) return !pe_soundbox_over();
     if (song && song == audio_music_song) return chip_song ? !pe_soundbox_over() : !eris_cdda_music_over();
     for (unsigned ch = 0; ch < 6; ch++)
         if (audio_psg[ch].song == song && audio_psg_busy(ch)) return 1;
@@ -303,11 +330,16 @@ static COLD void chip_play(unsigned i)
 
 void PcfxAudioTrigger(unsigned song_id)
 {
+    if (song_id == CHIP_ONE_UP) {
+        audio_jingle_start();
+        return;
+    }
     if (!chip_mode && audio_cdda_ok) {
         for (unsigned i = 0; i < sizeof cdda_tracks / sizeof cdda_tracks[0]; i++) {
             if (cdda_tracks[i].song_id == song_id) {
                 int track = cdda_tracks[i].track;
                 if (track <= eris_cdda_last_track()) {
+                    audio_jingle_end();
                     chip_music_stop();
                     audio_music_song = song_id;
                     eris_cdda_music_play(track, cdda_tracks[i].loop);
@@ -318,6 +350,7 @@ void PcfxAudioTrigger(unsigned song_id)
     }
     for (unsigned i = 0; i < sizeof chip_tracks / sizeof chip_tracks[0]; i++) {
         if (chip_tracks[i].song != song_id) continue;
+        audio_jingle_end();
         if (audio_music_song) PcfxAudioStop(audio_music_song);
         chip_play(i);
         return;
@@ -354,8 +387,9 @@ void PcfxAudioTrigger(unsigned song_id)
 
 static inline void audio_pump(void)
 {
-    chip_lane_tick();
+    if (!audio_jingle) chip_lane_tick();
     pe_soundbox_tick();
+    if (audio_jingle && pe_soundbox_over()) audio_jingle_end();
     for (unsigned ch = 0; ch < 6; ch++) audio_psg_tick(ch);
     if (chip_lane.next[0] || chip_lane.next[1]) {
         /* Two lines for the resets to take over. */

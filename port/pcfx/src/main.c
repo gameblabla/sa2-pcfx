@@ -406,6 +406,7 @@ unsigned pcfx_keys(void)
 }
 #endif
 
+static int boot_loading;
 #include "title.h"
 #include "charsel.h"
 #include "coursesel.h"
@@ -565,6 +566,36 @@ static COLD int select_boot_option(int music)
     return 1;
 }
 
+// Stays up through the drive's start-up and the opening's reads, until the
+// opening's first picture takes over. Those reads fill nearly all of page 0:
+// this borrows BG2's map and the end of the title music's room.
+static COLD void show_loading(void)
+{
+    enum { BAT = 0x1000, CG = 0x1A000 };
+    _Static_assert(LOADING_BYTES <= 0x3000, "loading screen outgrew its gap");
+    if (!load_bank(BINARY_LBA_MENUS_BIN + LOADING_SECTOR, level_start,
+                   level_start + ((LOADING_BYTES + 2047) & ~2047))) return;
+    const u16 *pal = (const u16 *)level_start;
+    const u16 *map = pal + LOADING_COLORS;
+    game_screen_wait_frame();
+    for (unsigned i = 0; i < LOADING_COLORS; i++) tetsu_set_palette(i, pal[i]);
+    for (unsigned y = 0; y < 30; y++) upload(BAT + y*32, map + y*32, 64);
+    upload(CG, map + 960, LOADING_BYTES - (LOADING_COLORS + 960)*2);
+    king_set_bg_size(KING_BG2, KING_BGSIZE_256, KING_BGSIZE_256, 0, 0);
+    king_set_bat_cg_addr(KING_BG2, BAT >> 10, CG >> 10);
+    king_set_scroll(KING_BG2, 0, 0);
+    static u16 code[16] = {
+        KING_CODE_BG2_BATCG_0, KING_CODE_BG2_BATCG_1, KING_CODE_NOP, KING_CODE_NOP,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_BG2_BAT_0, KING_CODE_NOP,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP,
+        KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP, KING_CODE_NOP
+    };
+    king_write_microprogram(code, 0, 16);
+    king_set_bg_mode(0, 0, KING_BGMODE_BAT | KING_BGMODE_16_PAL, 0);
+    king_enable_microprogram();
+    boot_loading = 1;
+}
+
 int main(void)
 {
     Controls state = {0};
@@ -578,6 +609,7 @@ int main(void)
     contrlr_pad_init(0);
     contrlr_pad_init(1);
     if (!select_boot_option(0) || !select_boot_option(1)) { errors = 0x10000; return 1; }
+    show_loading();
     PcfxInitGameState();
 #ifdef PCFX_TEST_UNLOCK
     LoadCompletedSaveGame();

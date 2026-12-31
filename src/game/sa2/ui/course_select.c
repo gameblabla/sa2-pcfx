@@ -23,7 +23,7 @@
 #if PLATFORM_PCFX
 extern void PcfxCourseSelectEnter(int character);
 extern void PcfxCourseSelectSprite(unsigned anim, unsigned variant, int x, int y,
-                                   unsigned frameFlags, int ox, int oy, int w, int h, int has_dim);
+                                   unsigned frameFlags, unsigned oamFlags, int ox, int oy, int w, int h, int has_dim);
 extern void PcfxStartStory(void);
 void PcfxReadCourseSelectScroll(int *bg0x, int *bg0y)
 {
@@ -34,7 +34,7 @@ static inline void pcfx_course_sprite(const Sprite *s)
 {
     const SpriteOffset *d = s->dimensions;
     int has = (d != NULL && d != (const SpriteOffset *)-1);
-    PcfxCourseSelectSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags,
+    PcfxCourseSelectSprite(s->graphics.anim, s->variant, s->x, s->y, s->frameFlags, s->oamFlags,
                            has ? d->offsetX : 0, has ? d->offsetY : 0,
                            has ? d->width : 0, has ? d->height : 0, has);
 }

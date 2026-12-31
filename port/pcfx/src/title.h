@@ -188,7 +188,8 @@ static COLD int title_load_screen(unsigned id, int slot_bg1, int is_logo)
             for (int i = 0; i < 80; i++)
                 title_base_pal[i] = palette[i];
         }
-        int ox = is_logo ? 3 : 0;
+        // The GBA centres the logo in 240 pixels: one tile more for 256.
+        int ox = is_logo ? 4 : 0;
         int oy = is_logo ? 3 : 0;
         king_set_kram_write(0, 1);
         for (int y = 0; y < 64; y++) {
@@ -372,7 +373,9 @@ static int title_menu(Controls *state, int entry)
     title_last_fade = -1;
     charsel_active = 0;
     start_game = 0;
-    king_disable_microprogram();
+    // The loading screen stays up until the first picture's microprogram.
+    if (!boot_loading) king_disable_microprogram();
+    boot_loading = 0;
     tetsu_set_priorities(6, 5, 2, 4, 3, 1, 7);
     audio_load_bank(SFX_MENU);
     if (!load_title_sprites(!entry)) return 0;

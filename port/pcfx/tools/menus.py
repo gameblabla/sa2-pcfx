@@ -230,8 +230,13 @@ ROW_GLYPHS = {
     'P': (975, 0, 9, 18), 'R': (975, 0, 58, 68), 'T': (975, 6, 65, 75), 'U': (975, 4, 19, 29),
     'Y': (975, 0, 38, 48),
 }
-# SA2 never writes these two in this lettering. Same strokes and shading.
+# SA2 never writes these in this lettering. Same strokes and shading.
 ROW_DRAWN = {
+    'G': ('..777777..', '.76666667.', '766a..a667', '766.......', '766..7777.',
+          '766..6666.', '766....667', '766a..a667', '.76666667.', '..e9999e..'),
+    'W': ('977....779', 'c66....66c', '.66....66.', '.66.77.66.', '.66.66.66.',
+          '.66.66.66.', '.66666666.', '.666aa666.', 'c66a..a66c', 'c9e....e9c'),
+    '.': ('', '', '', '', '', '', '', '77', '66', 'ee'),
     'X': ('977c..c779', 'c667bb766c', '.a667766a.', '..a6666a..', '...7667...',
           '...7667...', '..a6666a..', '.a667766a.', 'c667bb766c', 'c99e..e99c'),
     '-': ('', '', '', '', '777777', '666666'),
@@ -292,12 +297,15 @@ def draw_title(screen, text, x, y):
             screen.putpixel(point, pixel)
 
 
-def draw_row(screen, text, top):
+def draw_row(screen, text, top, center=False):
     """A 200 pixel Options bar. Color 15 is the bar and 6-14 the lettering."""
     for y in range(top + 2, top + 14):
         for x in range(40, 240):
             screen.putpixel((x, y), 15)
     x = 49
+    if center:
+        x = 140 - sum(6 if c == ' ' else len(ROW_DRAWN[c][-1]) if c in ROW_DRAWN
+                      else ROW_GLYPHS[c][3] - ROW_GLYPHS[c][2] + (c == 'I') for c in text) // 2
     for char in text:
         if char == ' ':
             x += 6
@@ -370,7 +378,8 @@ def boot_screen(title, rows):
         return [color(' '.join(map(str, rgb[i*3:i*3 + 3]))) for i in range(first, last + 1)]
 
     heading, bar = art(995, 0), art(975, 0)
-    palettes = [[0, ramp(heading, 1, 1)[0], *ramp(heading, 6, 10), ramp(heading, 4, 4)[0], *checks[8:]]]
+    # Entry 0 is also the backdrop: black while the layers are off.
+    palettes = [[0x0088, ramp(heading, 1, 1)[0], *ramp(heading, 6, 10), ramp(heading, 4, 4)[0], *checks[8:]]]
     palettes.append([0, *checks[8:12], 0, *ramp(bar, 6, 15)])
     palettes.append([0, *checks[8:12], 0, *idle_row_palette(698)[6:]])
     palettes.append([0, *checks[8:12], *(color(' '.join(map(str, colors[i*3:i*3 + 3]))) for i in used)])
@@ -385,6 +394,37 @@ def boot_screen(title, rows):
                 '<16H', *(sum(pixels[i+j] << (12-4*j) for j in range(4)) for i in range(0, 64, 4)))
             bat.append(banks[y//8] << 12 | tiles.setdefault(tile, len(tiles)))
     return pack(f'<{len(palette)}H960H', *palette, *bat) + b''.join(tiles)
+
+
+def loading_screen():
+    """One bar on the Options backdrop, for the reads before the opening."""
+    screen, checks = options_backdrop()
+    banks = [0]*30
+    top = 112
+    for y in range(240):
+        for x in range(256):
+            # No heading here: the checks repeat every 48 lines and cover its band.
+            pixel = screen.getpixel((x, y))
+            sy = y
+            while not 8 <= pixel <= 11:
+                sy += 48
+                pixel = screen.getpixel((x, sy))
+            screen.putpixel((x, y), pixel - 7)
+    draw_row(screen, 'NOW LOADING...', top, center=True)
+    banks[top//8:top//8 + 2] = [1]*2
+    bar = art(975, 0).getpalette()
+    ramp = [color(' '.join(map(str, bar[i*3:i*3 + 3]))) for i in range(6, 16)]
+    # Entry 0 is also the backdrop: black, where an empty word would be green.
+    palettes = [[0x0088, *checks[8:12]], [0, *checks[8:12], 0, *ramp]]
+    palette = [entry for bank in palettes for entry in bank + [0]*(16 - len(bank))]
+    tiles, bat = {}, []
+    for y in range(0, 240, 8):
+        for x in range(0, 256, 8):
+            pixels = screen.crop((x, y, x+8, y+8)).tobytes()
+            tile = pack(
+                '<16H', *(sum(pixels[i+j] << (12-4*j) for j in range(4)) for i in range(0, 64, 4)))
+            bat.append(banks[y//8] << 12 | tiles.setdefault(tile, len(tiles)))
+    return pack(f'<{len(palette)}H960H', *palette, *bat) + b''.join(tiles), len(palette)
 
 
 def build():
@@ -408,9 +448,13 @@ def build():
     music = boot_screen('MUSIC', ('CD-DA', 'CHIPTUNE'))
     music_sector = len(all_blob) // 2048
     all_blob += music + bytes(-len(music) % 2048)
+    loading, loading_colors = loading_screen()
+    loading_sector = len(all_blob) // 2048
+    all_blob += loading + bytes(-len(loading) % 2048)
     Path('build/menus.bin').write_bytes(all_blob)
     Path('build/menus.h').write_text(
         f'enum {{ MUSIC_SECTOR = {music_sector}, MUSIC_BYTES = {len(music)} }};\n'
+        f'enum {{ LOADING_SECTOR = {loading_sector}, LOADING_BYTES = {len(loading)}, LOADING_COLORS = {loading_colors} }};\n'
         f'enum {{ BOOT_ROW_BANK = {ROW_BANK}, BOOT_COLORS = {BOOT_BANKS*16} }};\n'
         f'enum {{ STORAGE_SECTOR = {storage_sector}, STORAGE_BYTES = {len(storage)} }};\n'
         'static const struct { unsigned sector, bytes, desc_bytes, pat_bytes, wedge, wedge_bytes; } menu_banks[] = {\n'

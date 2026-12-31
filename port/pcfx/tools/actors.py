@@ -13,12 +13,16 @@ ENEMIES = [(478,), (479,480,481), (482,), (483,484), (485,486,487),
 ZONES = [range(547,561), range(561,570), range(570,581), range(581,584),
          range(584,595), range(595,612), range(612,619)]
 BOSSES = [628,641,649,661,669,687,694,701,708,724]
-# Captured characters and rescued cutscene sprites per boss index.
+# Captured characters and rescued cutscene sprites per boss index, then what a
+# boss borrows from another's numbers: the pilot hit by the player (629), the
+# Egg Bomber Tank's blasts (638, 639) and TA53's projectile and ring.
 BOSS_EXTRAS = {
     0: {129, 130, 135, 466, 467, 468},  # Cream + Cheese
-    2: {222, 223},                      # Tails
+    1: {629, 638, 639},
+    2: {222, 223, 629},                 # Tails
+    3: {629},
     4: {315, 316},                      # Knuckles
-    8: {475, 476, 791},                 # Super Sonic and the TA53 capsule
+    8: {475, 476, 791, 689, 1127},      # Super Sonic and the TA53 capsule
 }
 
 # Stage intro letters, logo, wheel, icons and names, then the countdown.

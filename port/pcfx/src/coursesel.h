@@ -20,6 +20,10 @@ static const CourseSelFrame *crs_frames;
 static const CourseSelPiece *crs_pieces;
 static unsigned crs_frame_count;
 static unsigned crs_sprite_count;
+// The GBA draws by OBJ priority, then by oamFlags order, then by submission.
+// The SAT only knows the last, so the frame is sorted before it goes out.
+static u16 crs_sat[64][4];
+static u8 crs_depth[64];
 
 /* Center 160px world map vertically in 240px PC-FX canvas. */
 enum { CRS_OFF_Y = 40 };
@@ -134,7 +138,7 @@ COLD void PcfxCourseSelectEnter(int character)
 }
 
 void PcfxCourseSelectSprite(unsigned anim, unsigned variant, int x, int y,
-                            unsigned frameFlags, int ox, int oy, int w_dim, int h_dim, int has_dim)
+                            unsigned frameFlags, unsigned oamFlags, int ox, int oy, int w_dim, int h_dim, int has_dim)
 {
     if (!crs_frames || !coursesel_active) return;
     for (unsigned i = 0; i < crs_frame_count; i++) {
@@ -159,11 +163,12 @@ void PcfxCourseSelectSprite(unsigned anim, unsigned variant, int x, int y,
             unsigned attr = f->pal | 0x0080u | (fx << 11) | (fy << 15)
                           | ((p->cg & 1) ? 0x0100u : 0u)
                           | ((p->cg & 2) ? 0x1000u : 0u);
-            vdc_vram_put(VDC1, (u16)(sy + 64));
-            vdc_vram_put(VDC1, (u16)(sx + 32));
-            vdc_vram_put(VDC1, (u16)(p->pat * 2));
-            vdc_vram_put(VDC1, (u16)attr);
-            crs_sprite_count++;
+            u16 *entry = crs_sat[crs_sprite_count];
+            entry[0] = (u16)(sy + 64);
+            entry[1] = (u16)(sx + 32);
+            entry[2] = (u16)(p->pat * 2);
+            entry[3] = (u16)attr;
+            crs_depth[crs_sprite_count++] = (u8)(((frameFlags >> 12) & 3) << 5 | ((oamFlags >> 6) & 31));
         }
         break;
     }
@@ -171,14 +176,22 @@ void PcfxCourseSelectSprite(unsigned anim, unsigned variant, int x, int y,
 
 static void coursesel_begin_frame(void)
 {
-    vdc_set_vram_write(VDC1, 0xff00);
-    vdc_vram_stream(VDC1);
     crs_sprite_count = 0;
 }
 
 static void coursesel_end_frame(void)
 {
-    while (crs_sprite_count++ < 64) for (int i = 0; i < 4; i++) vdc_vram_put(VDC1, 0);
+    vdc_set_vram_write(VDC1, 0xff00);
+    vdc_vram_stream(VDC1);
+    // The first SAT entry is in front.
+    for (unsigned depth = 0, left = crs_sprite_count; left; depth++)
+        for (unsigned i = 0; i < crs_sprite_count; i++) {
+            if (crs_depth[i] != depth) continue;
+            for (int j = 0; j < 4; j++) vdc_vram_put(VDC1, crs_sat[i][j]);
+            left--;
+        }
+    for (unsigned i = crs_sprite_count; i < 64; i++)
+        for (int j = 0; j < 4; j++) vdc_vram_put(VDC1, 0);
     vdc_set_satb_address(VDC1, 0xff00);
     reveal_menu(menu_backdrop);
     vdc_setreg(VDC1, VDC_REG_CR, VDC_CR_SB);
