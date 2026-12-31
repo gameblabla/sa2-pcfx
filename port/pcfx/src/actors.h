@@ -92,7 +92,7 @@ static void oam_scan(const StageView *view, int left, int top)
     const u16 *entry = view->oam;
     oam_count = 0;
     for (unsigned i = 0; i < 128; i++, entry += 6) {
-        if ((short)entry[0] >= WIDTH - left || (short)entry[1] >= HEIGHT - top || (entry[2] & 3) == 2) continue;
+        if ((short)entry[0] >= WIDTH - left || (short)entry[1] >= view_end - top || (entry[2] & 3) == 2) continue;
         oam_list[oam_count].entry = entry;
         oam_list[oam_count++].key = view->keys[entry[4] & 1023];
     }
@@ -101,6 +101,7 @@ static void oam_scan(const StageView *view, int left, int top)
 // VDC1's background shows the time, rings and score, in front of its sprites
 // and VDC0's. As sprites the 8 pixel digits took a whole fetch each, and a boss at the top of the screen lost
 // parts to them. Only the cells that change are written, with the sprites.
+// The split view's second pair of rows starts below its bar.
 static u16 hud_cells[4*32], hud_shown[4*32];
 
 static void hud_clear(void) { memset(hud_cells, 0, sizeof hud_cells); }
@@ -172,9 +173,12 @@ static int draw_hud(void)
     return n;
 }
 
+// Scenes place the 240x160 picture inside the PC-FX one. A split view moves
+// the part of it that it shows.
+static int object_left, object_top;
+
 static const u16 *player_frames, *player_pieces, *player_rot_dir;
-enum { RACE_FIXED = 880 };
-static unsigned second_pose, second_slot;
+enum { RACE_FIXED = 280 }; // Patterns of each racer that stay on VDC0
 static unsigned cached_pose = 65535, pose_slot;
 static unsigned cached_comp = 65535, comp_slot;
 static int loaded_character = -1;
@@ -189,34 +193,23 @@ static void select_player_layout(unsigned ch)
 }
 
 // Alternate slots so the previous SATB can finish scanning its patterns.
-static unsigned prepare_pose(unsigned frame, int second)
+static void prepare_pose(unsigned frame)
 {
-    unsigned *cache = second ? &second_pose : &cached_pose;
-    unsigned *bank = second ? &second_slot : &pose_slot;
-    if (frame == *cache) return *bank;
-    *cache = frame;
-    *bank ^= 1;
-    unsigned fixed = PcfxLocal ? RACE_FIXED : active_layout[4], slots = active_layout[5];
+    if (frame == cached_pose) return;
+    cached_pose = frame;
+    pose_slot ^= 1;
+    unsigned fixed = active_layout[4], slots = active_layout[5];
     unsigned first = player_frames[frame*2+1];
     for (unsigned i=first; i<player_frames[frame*2+3]; i+=2) {
         unsigned pattern = player_pieces[i] & 0x1fffu;
         if (pattern < fixed) continue;
-        unsigned addr = (pattern - fixed) * 64;
-        // The two KRAM halves each hold 128 sectors. Longer banks use
-        // 28 sectors apiece in the unused stage-object overflow area.
-        if (PcfxLocal && addr >= 0x20000)
-            addr = KRAM_VDC1_OVERFLOW_ADDR + second * 0x7000 + addr - 0x20000;
-        else
-            addr += KRAM_PAGE1_BASE + second * 0x20000;
-        king_set_kram_read(addr, 1);
+        king_set_kram_read(KRAM_PAGE1_BASE + (pattern-fixed)*64, 1);
         king_kram_stream();
-        unsigned slot = fixed + *bank*slots + (i-first)/2;
-        int chip = second ? VDC1 : VDC0;
-        vdc_set_vram_write(chip, ((second ? VDC1_OBJECT_BASE : VDC0_PLAYER) + slot)*64);
-        vdc_vram_stream(chip);
-        for (int j=0; j<64; j++) vdc_vram_put(chip, king_kram_get());
+        unsigned slot = fixed + pose_slot*slots + (i-first)/2;
+        vdc_set_vram_write(VDC0, (VDC0_PLAYER + slot)*64);
+        vdc_vram_stream(VDC0);
+        for (int j=0; j<64; j++) vdc_vram_put(VDC0, king_kram_get());
     }
-    return *bank;
 }
 
 static void prepare_comp_pose(unsigned frame)
@@ -260,7 +253,7 @@ static unsigned resolve_rotated_frame(unsigned base_key, unsigned angle_idx, uns
 // Returns the offline frame nearest to the rotation and adjusts the mirror bits.
 static unsigned pose_frame(unsigned frame, unsigned rotation, unsigned *fx, unsigned *fy)
 {
-    if (PcfxLocal) rotation = (rotation + 32) & 0xc0;
+    if (PcfxLocal) rotation = (rotation + 32) & 0xc0; // Two banks fit without finer turns.
     unsigned half = active_layout[8] + 1u, angles = 2u * half;
     if (half == 1u) return frame;
     unsigned a = ((rotation * angles + 128u) >> 8) & (angles - 1u);
@@ -437,26 +430,26 @@ static void draw_rings_oam(void)
         const unsigned short *entry = oam_list[i].entry;
         unsigned key = oam_list[i].key;
         if (key < RING_KEY_BASE || key > RING_KEY_LAST || ((key - RING_KEY_BASE) & 3)) continue;
-        int x = (short)entry[0], y = (short)entry[1];
-        if (x <= -16 || y <= -16) continue;
+        int x = (short)entry[0], y = (short)entry[1] + object_top;
+        if (x <= -16 || y <= view_first - 16 || y >= view_end) continue;
         shared_sprite(0, x, y, (key - RING_KEY_BASE) >> 2, 1 | terrain_priority(entry));
     }
 }
 
-static void draw_body(const StageView *p, int second, int top, int bottom)
+static void draw_body(const StageView *p)
 {
     // SA2 reserves the first OBJ slots for the single-player body.
     unsigned raw_key = p->keys[0];
     unsigned key_base = active_layout[9];
     unsigned key = (raw_key >= key_base && raw_key != 65535) ? (raw_key - key_base) : 65535;
-    unsigned fixed = PcfxLocal ? RACE_FIXED : active_layout[4], slots = active_layout[5];
+    unsigned fixed = active_layout[4], slots = active_layout[5];
     int found = (key != 65535) ? find_player_frame(key) : -1;
     unsigned frame = found >= 0 ? (unsigned)found : 0;
     unsigned hw_fx = p->flip_x ? 1u : 0u;
     unsigned hw_fy = p->flip_y ? 1u : 0u;
     if (p->rot_scale) frame = pose_frame(frame, p->rotation, &hw_fx, &hw_fy);
     if (!p->frame_h) return;
-    unsigned slot = prepare_pose(frame, second);
+    prepare_pose(frame);
     sprite_front = sprite_count[VDC0];
     int n = sprite_count[VDC0];
     for (int i=player_frames[2*frame+1]; p->frame_h && i<player_frames[2*frame+3] && n<64; i+=2) {
@@ -469,11 +462,10 @@ static void draw_body(const StageView *p, int second, int top, int bottom)
         unsigned pfx = (raw >> 13) & 1u;
         unsigned pfy = (raw >> 14) & 1u;
         if (pattern >= fixed)
-            pattern = fixed + slot*slots + (i-player_frames[2*frame+1])/2;
+            pattern = fixed + pose_slot*slots + (i-player_frames[2*frame+1])/2;
         int px = p->anchor_x + dx, py = p->anchor_y + dy;
-        if (py < top || py + 16 > bottom) continue;
-        unsigned attr = (second ? BOOST_PALETTE : p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15);
-        if (!sprite_queue(second ? VDC1 : VDC0, px, py, (second ? VDC1_OBJECT_BASE : VDC0_PLAYER) + pattern, attr)
+        unsigned attr = (p->obj_prio << 4) | ((hw_fx ^ pfx)<<11) | ((hw_fy ^ pfy)<<15);
+        if (!sprite_queue(VDC0, px, py, VDC0_PLAYER + pattern, attr)
             && px > -16 && px < WIDTH && py > -16 && py < HEIGHT)
             DROP(DROP_PLAYER);
         n++;
@@ -489,7 +481,7 @@ static void draw(const StageView *p, const Controls *c, int camera)
     oam_scan(p, 0, 0);
     if (!camera) {
         draw_hud();
-        draw_body(p, 0, -16, HEIGHT + 16);
+        draw_body(p);
         n = sprite_count[VDC0];
         // Draw Cream's companion Cheese if active.
         n = draw_companion_oam(n);

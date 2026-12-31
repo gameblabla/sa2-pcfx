@@ -18,6 +18,7 @@ typedef struct {
     u8 x, y;
 } ObjectPiece;
 
+static const u8 *const object_header = screen_bank + 8192;
 static const ObjectFrame *object_frames;
 static const ObjectPiece *object_pieces;
 static const u16 *object_colors;
@@ -195,8 +196,7 @@ static int bind_object_palette(unsigned pal)
     return (int)(FIXED_PALETTES + victim);
 }
 
-// Scenes place the 240x160 picture inside the PC-FX one.
-static int special_active, scene_active, object_left, object_top;
+static int special_active, scene_active;
 
 static int active_boss_index(int level)
 {
@@ -208,9 +208,9 @@ static int active_boss_index(int level)
     return -1;
 }
 
-static void draw_objects(const StageView *view, int camera, int cx, int cy)
+// What the engine displayed, except the player and the HUD.
+static void draw_object_list(const StageView *view)
 {
-    vram_cache_begin_frame();
 #ifdef PCFX_TEST_STATS
     sprite_peak[0] = sprite_count[0]; sprite_peak[1] = sprite_count[1];
 #endif
@@ -228,7 +228,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
     unsigned player_prio = player < oam_count ? terrain_priority(oam_list[player].entry) : 0;
 
     // Phase 1: resolve all visible sprites, palettes, and pattern uploads.
-    for (unsigned i=0; !camera && i<oam_count; i++) {
+    for (unsigned i=0; i<oam_count; i++) {
         const u16 *entry = oam_list[i].entry;
         int x = (short)entry[0] + object_left, y = (short)entry[1] + object_top;
         unsigned key = oam_list[i].key;
@@ -264,7 +264,7 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
             x += 32 - f->width / 2;
             y += 32 - f->height / 2;
         }
-        if (!f || x+f->width<=0 || y+f->height<=0) continue;
+        if (!f || x+f->width<=0 || y+f->height<=view_first || y>=view_end) continue;
         unsigned oam_pal = entry[4] >> 12;
         int hw_pal;
         if (flash_mask && ((flash_mask >> oam_pal) & 1u)) {
@@ -299,13 +299,20 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
         }
     }
     draw_rings_oam();
+}
+
+static void draw_objects(const StageView *view, int camera, int cx, int cy)
+{
+    vram_cache_begin_frame();
+    if (camera) oam_count = 0;
+    draw_object_list(view);
     if (scene_active) {
         // No terrain to hide behind. Drop the priority notes.
         for (int chip = 0; chip < 2; chip++)
             for (unsigned i = 0; i < sprite_count[chip]; i++) sprite_sat[chip][i][3] &= ~0x30;
     } else {
-        clip_sat(VDC0, 0, 0, cx, cy);
-        clip_sat(VDC1, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
+        clip_sat(VDC0, 0, 0, 0, cx, cy);
+        clip_sat(VDC1, 0, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);
     }
     raster_avoid_blank();
     if (!scene_active) hud_commit();

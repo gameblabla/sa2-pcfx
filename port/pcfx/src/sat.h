@@ -5,6 +5,9 @@ static LOW_RAM u16 sprite_sat[2][64][4];
 static unsigned sprite_count[2];
 // Entries past this one can still move in front of the player on VDC0.
 static unsigned sprite_front;
+// The lines that a view may use, and those its plates cover. clip_sat() cuts
+// the pieces that cross the seam of a split screen.
+static int view_first, view_end = HEIGHT, plate_first, plate_end;
 static LOW_RAM u8 sprite_lines[2][HEIGHT] __attribute__((aligned(4)));
 
 // Emulator checks can count what a field failed to show, by cause.
@@ -129,7 +132,7 @@ enum { SLOT_IDLE, SLOT_USED, SLOT_RECENT };
 static LOW_RAM u16 arena_tags[2][ARENA_MAX];
 static LOW_RAM u8 arena_slots[2][ARENA_MAX];
 static u8 arena_where[2][1024]; // Where a tag was last put. Tags may share an entry.
-static unsigned arena_start = ~0u, arena_bank, arena_base, arena_room;
+static unsigned arena_start = ~0u, arena_end = VDC_MAX_PATTERNS, arena_bank, arena_base, arena_room;
 
 // Something else wrote to VDC0, or the source patterns changed.
 static void arena_forget(void) { arena_start = ~0u; }
@@ -140,7 +143,7 @@ static void arena_begin(unsigned start, unsigned bank)
         memset(arena_tags, 255, sizeof arena_tags);
         memset(arena_slots, SLOT_IDLE, sizeof arena_slots);
         arena_start = start;
-        arena_room = start < VDC_MAX_PATTERNS ? (VDC_MAX_PATTERNS - start) / 2 : 0;
+        arena_room = start < arena_end ? (arena_end - start) / 2 : 0;
         if (arena_room > ARENA_MAX) arena_room = ARENA_MAX;
     }
     arena_bank = bank;
@@ -215,9 +218,14 @@ static int spill_object(int x, int y, unsigned pattern, unsigned attr)
 static void place_object(int x, int y, unsigned pattern, unsigned attr, int raise)
 {
     int w = (int)sat_width_cells(attr) * 16, h = (int)sat_height_cells(attr) * 16;
-    if (x <= -w || x >= WIDTH || y <= -h || y >= HEIGHT) return;
-    if (sprite_queue(VDC1, x, y, pattern, attr)) return;
-    int failed = spill_object(x, y, pattern, attr);
+    if (x <= -w || x >= WIDTH || y <= view_first - h || y >= view_end) return;
+    int failed = DROP_SAT;
+    if (h > 16 && ((view_first && y < view_first) || (view_end < HEIGHT && y + h > view_end)))
+        goto halve;
+    // VDC1 is in front of the plates.
+    int plate = y < plate_end && y + h > plate_first && x < 176 && x + w > 80;
+    if (!plate && sprite_queue(VDC1, x, y, pattern, attr)) return;
+    failed = spill_object(x, y, pattern, attr);
     if (failed < 0) {
         if (raise) sprite_raise();
         return;
@@ -226,6 +234,7 @@ static void place_object(int x, int y, unsigned pattern, unsigned attr, int rais
         DROP(failed);
         return;
     }
+halve:;
     unsigned half = (unsigned)(w * h) >> 9;
     if (h == 16) {
         unsigned swap = attr & 0x0800 ? half : 0;

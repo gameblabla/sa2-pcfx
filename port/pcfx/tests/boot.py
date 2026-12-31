@@ -52,7 +52,7 @@ for bank in ("level", "graphics"):
     data = Path(f"build/{bank}.bin").read_bytes()
     if bank == "level":
         entries = re.findall(r"\{ (\d+), (\d+) \}", Path("build/acts.h").read_text())
-        assert len(entries) == 24
+        assert len(entries) == 25
         end = 0
         for sector, size in entries:
             assert int(sector) * 2048 == end

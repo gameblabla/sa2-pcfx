@@ -17,6 +17,9 @@ static unsigned reverse_row(unsigned v)
     return (v << 8) | (v >> 8);
 }
 
+// A split view keeps its cells in half of the map's rows.
+static int loaded_rows = ROWS, row_mask = 63, row_base;
+
 // Which layers have covering tiles in a block of loaded cells.
 static unsigned covered(int x, int y, int w, int h)
 {
@@ -24,10 +27,10 @@ static unsigned covered(int x, int y, int w, int h)
     if (x < left) x = left;
     if (y < top) y = top;
     if (right > left + COLS) right = left + COLS;
-    if (bottom > top + ROWS) bottom = top + ROWS;
+    if (bottom > top + loaded_rows) bottom = top + loaded_rows;
     unsigned found = 0;
     for (; y < bottom; y++) {
-        const unsigned char *row = world_cover + (y & 63) * 64;
+        const unsigned char *row = world_cover + (row_base + (y & row_mask)) * 64;
         for (int i = x; i < right; i++) found |= row[i & 63];
     }
     return found;
@@ -40,8 +43,8 @@ static void cover_rows(u16 *rows, int layer, int x, int y)
     for (int line = 0; line < 16;) {
         const u8 *part[3] = { open_air, open_air, open_air };
         int ty = (y + line) >> 3, found = 0;
-        if (ty >= top && ty < top + ROWS) {
-            unsigned row = (unsigned)(ty & 63) * 64;
+        if (ty >= top && ty < top + loaded_rows) {
+            unsigned row = (unsigned)(row_base + (ty & row_mask)) * 64;
             for (int i = 0; i < 3; i++) {
                 unsigned at = row + (unsigned)((tx + i) & 63);
                 if (tx + i < left || tx + i >= left + COLS || !(world_cover[at] >> layer & 1)) continue;
@@ -62,21 +65,24 @@ static void cover_rows(u16 *rows, int layer, int x, int y)
 // VDC patterns are four planes of 16 rows. Only boundary crossings
 // need a private copy. Never edit a shared pose or the preceding SAT's bank.
 // VDC0 takes the copies from the arena, VDC1 from the slots at base.
-static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
+static void clip_sat(int chip, unsigned first, unsigned base, unsigned room, int cx, int cy)
 {
     unsigned used = 0;
-    for (unsigned i = 0; i < sprite_count[chip]; i++) {
+    for (unsigned i = first; i < sprite_count[chip]; i++) {
         u16 *s = sprite_sat[chip][i];
         unsigned priority = (s[3] >> 4) & 3;
         s[3] &= ~0x30;
-        if (priority < 2) continue;
+        int sy = (int)s[0] - 64;
+        int seam = (view_first && sy < view_first)
+            || (view_end < HEIGHT && sy + (int)sat_height_cells(s[3])*16 > view_end);
+        if (priority < 2 && !seam) continue;
         int x = cx + (int)s[1] - 32, y = cy + (int)s[0] - 64;
         unsigned w = sat_width_cells(s[3]);
         unsigned h = sat_height_cells(s[3]);
         // Most sprites are in open air.
-        unsigned layers = covered(x >> 3, y >> 3, (int)((x & 7) + w*16 + 7) >> 3, (int)((y & 7) + h*16 + 7) >> 3)
+        unsigned layers = priority < 2 ? 0 : covered(x >> 3, y >> 3, (int)((x & 7) + w*16 + 7) >> 3, (int)((y & 7) + h*16 + 7) >> 3)
             & (priority == 3 ? 3 : 1);
-        if (!layers) continue;
+        if (!layers && !seam) continue;
         unsigned count = w * h;
         unsigned flip = (s[3] >> 11 & 1) | (s[3] >> 14 & 2);
         u16 masks[8][16];
@@ -86,6 +92,9 @@ static void clip_sat(int chip, unsigned base, unsigned room, int cx, int cy)
             int dx = x + (int)(j % w) * 16, dy = y + (int)(j / w) * 16;
             if (layers & 1) cover_rows(masks[j], 0, dx, dy);
             if (layers & 2) cover_rows(masks[j], 1, dx, dy);
+            if (seam)
+                for (int r = 0, line = sy + (int)(j / w) * 16; r < 16; r++, line++)
+                    if (line < view_first || line >= view_end) masks[j][r] = 65535;
             for (int r = 0; r < 16; r++) {
                 any |= masks[j][r];
                 all &= masks[j][r];

@@ -131,9 +131,6 @@ const u8 *pcfx_ring_data;
 #endif
 void CreateStageRingsManager(void)
 {
-#if PLATFORM_PCFX
-    if (gGameMode == GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) return;
-#endif
     Task *t;
     RingsManager *mgr;
     void **mgrRings;
@@ -143,7 +140,7 @@ void CreateStageRingsManager(void)
     u32 dataSize;
 
 #ifndef COLLECT_RINGS_ROM
-    if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
+    if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS || PLATFORM_PCFX) {
         t = TaskCreate(Task_RingsMgrMain, sizeof(RingsManager), 0x2000, 0, TaskDestructor_RingsMgr);
 
 #if PLATFORM_PCFX

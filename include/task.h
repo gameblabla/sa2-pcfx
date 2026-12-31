@@ -110,16 +110,22 @@ struct IwramNode {
 #define TASK_SET_MEMBER(_taskType, _task, _memberType, _memberName, _value)                                                                \
     TASK_GET_MEMBER(_taskType, _task, _memberType, _memberName) = (_value);
 
+#if !PLATFORM_PCFX
 extern Task gTasks[MAX_TASK_NUM];
+#endif
 extern Task gEmptyTask;
+#if !PLATFORM_PCFX
 extern Task *gTaskPtrs[MAX_TASK_NUM];
+#endif
 extern s32 gNumTasks;
 #if (ENGINE == ENGINE_3)
 extern Task *gNextTaskToCheckForDestruction;
 #endif
 extern Task *gNextTask;
 extern Task *gCurTask;
+#if !PLATFORM_PCFX
 extern u8 gIwramHeap[TASK_HEAP_SIZE];
+#endif
 
 u32 TasksInit(void);
 void TasksExec(void);

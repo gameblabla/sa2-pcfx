@@ -1,6 +1,9 @@
 #include "global.h"
 #if PLATFORM_PCFX
 #include "platform/pcfx/act.h"
+#include "platform/pcfx/console.h"
+#include "game/sa2/stage/boost_effect.h"
+extern void CreateCourseStartCountdown(bool8 playerSkippedIntro);
 #endif
 #include "core.h"
 #include "sprite.h"
@@ -389,16 +392,13 @@ void CreateGameStage(void)
     if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
         CreateStageMusicManager();
 #if PLATFORM_PCFX
-        extern int PcfxLocal;
         if (PcfxLocal) {
-            extern void PcfxInitRace(void);
-            InitCamera(gCurrentLevel);
-            m4aSongNumStart(gLevelSongs[gCurrentLevel]);
-            PcfxInitRace();
-            return;
-        }
+            // The zone card fills a whole screen. Go straight to the countdown.
+            CreateCourseStartCountdown(TRUE);
+            CreateBoostEffectTasks();
+        } else
 #endif
-        SetupStageIntro();
+            SetupStageIntro();
         InitCamera(gCurrentLevel);
         sStageInitProcs[gCurrentLevel]();
     } else
@@ -406,7 +406,13 @@ void CreateGameStage(void)
     {
         InitCamera(0);
         StageInit_CollectRings();
+#if PLATFORM_PCFX
+        // The split view draws its own clock, and nobody else starts the music.
+        CreateStageMusicManager();
+        CreateBoostEffectTasks();
+#else
         CreateCollectRingsTimeDisplay();
+#endif
         gPlayer.moveState &= ~(MOVESTATE_IA_OVERRIDE | MOVESTATE_IGNORE_INPUT);
         gStageFlags &= ~STAGE_FLAG__ACT_START;
     }
@@ -448,6 +454,7 @@ void CreateGameStage(void)
 
             if (GetBit(gMultiplayerConnections, i)) {
                 CreateMultiplayerPlayer(i);
+#if !PLATFORM_PCFX // The split view draws the cursors. See port/pcfx/src/race.h.
                 if (i != SIO_MULTI_CNT->id) {
                     CreateOpponentPositionIndicator(i);
                 }
@@ -455,6 +462,7 @@ void CreateGameStage(void)
                 else {
                     CreateSelfPositionIndicator();
                 }
+#endif
 #endif
             }
 
@@ -480,6 +488,9 @@ void CreateGameStage(void)
 
         if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
             gPlayer.itemEffect |= PLAYER_ITEM_EFFECT__TELEPORT;
+#if PLATFORM_PCFX
+            sub_8018818(); // The stage intro would show the players now.
+#endif
         }
     }
 #ifndef COLLECT_RINGS_ROM
@@ -496,7 +507,7 @@ void CreateGameStage(void)
         CreateCheese(&gPlayer);
     }
 
-    if (IS_MULTI_PLAYER && gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
+    if (IS_MULTI_PLAYER && gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS && !PLATFORM_PCFX) {
         CreateRaceProgressIndicator();
     }
 #endif

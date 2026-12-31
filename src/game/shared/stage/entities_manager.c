@@ -827,9 +827,6 @@ const StagePreInitFunc sLevelTaskInits[] = {
 #ifndef COLLECT_RINGS_ROM
 void CreateStageEntitiesManager(void)
 {
-#if PLATFORM_PCFX
-    if (gGameMode == GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) return;
-#endif
     void *decompBuf;
     Task *t;
     EntitiesManager *em;
@@ -866,7 +863,7 @@ void CreateStageEntitiesManager(void)
 #if (GAME == GAME_SA2)
         em->levelTask = NULL;
 
-        if (sLevelTaskInits[gCurrentLevel]) {
+        if (sLevelTaskInits[gCurrentLevel] && (!PLATFORM_PCFX || gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS)) {
             em->levelTask = sLevelTaskInits[gCurrentLevel]();
         }
 #endif

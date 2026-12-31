@@ -85,6 +85,8 @@ void MPlayFadeOut(struct MP2KPlayerState *mplayInfo, u16 speed)
 #if PLATFORM_PCFX
 // The stage manager polls BGM status to restore the act after temporary music.
 static unsigned pcfxBgm;
+#include "platform/pcfx/console.h"
+__attribute__((weak)) unsigned PcfxRunner;
 int PcfxAudioPlaying(unsigned song_id);
 #include "audio_ids.inc"
 const struct MusicPlayer gMPlayTable[] = {
@@ -141,6 +143,8 @@ __attribute__((weak)) void PcfxAudioStop(unsigned song_id) { (void)song_id; }
 
 static void PcfxStartSong(struct MP2KPlayerState *player, unsigned song, int restart)
 {
+    // Two linked consoles share one speaker. The first picks the music.
+    if (PcfxRunner && player == &gMPlayInfo_BGM) return;
     if (restart || !PcfxAudioPlaying(song)) PcfxAudioTrigger(song);
     player->songHeader = gSongTable[song].header;
     player->status = MUSICPLAYER_STATUS_PAUSE;

@@ -24,13 +24,13 @@ static void bind_act(unsigned index) { bound = index; }
 
 static void check_residency(void)
 {
-    for (unsigned level = 0; level < 34; ++level) {
+    // The 23 acts and the ring hunt. The unused final map between them is
+    // incomplete, and there is nothing after them.
+    assert(PLAYABLE_ACTS == 23 && !ensure_act(25) && !reads);
+    for (unsigned act = 0; act < 25; ++act) {
         unsigned before = reads;
-        if (level > 29 || level % 4 == 3) {
-            assert(!ensure_act(level) && reads == before);
-            continue;
-        }
-        assert(ensure_act(level) && reads == before+1);
+        if (act == PLAYABLE_ACTS) continue;
+        assert(ensure_act(act) && reads == before+1);
         terrain_frame = 0;
         assert(!terrain_update(0));
         if (animation[2]) {
@@ -41,14 +41,14 @@ static void check_residency(void)
             }
             assert(terrain_update(animation[2]*animation[3]) == terrain_lookup+4096+animation[0]*16);
         }
-        assert(bound == level - level/4);
-        assert(ensure_act(level) && reads == before+1);
+        assert(bound == act);
+        assert(ensure_act(act) && reads == before+1);
     }
-    assert(reads == 23);
+    assert(reads == 24);
     fail_read = 1;
     assert(!ensure_act(0));
     fail_read = 0;
-    assert(ensure_act(29) && reads == 25);
+    assert(ensure_act(24) && reads == 26);
 }
 
 int main(void)

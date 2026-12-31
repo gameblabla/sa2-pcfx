@@ -12,7 +12,7 @@ archive = Path('build/level.bin').read_bytes()
 index = Path('build/acts.h').read_text()
 base = int(re.search(r'ACT_BASE (\d+)', index)[1])
 records = re.findall(r'{ (\d+), (\d+) }, /\* (\w+) \*/', index)
-assert len(records) == 24
+assert len(records) == 25
 checked = animated = 0
 for sector, length, name in records:
     root = Path('../../data/sa2/maps') / name.replace('_act_', '/act_') / 'tilemaps/fg'
@@ -27,11 +27,21 @@ for sector, length, name in records:
     lookup = [v & 4095 for v in lookup]
     patterns = address-base+8192
     assert patterns+size <= len(data)
-    image = Image.open(root / 'tileset.png').convert('L')
-    meta = (root / 'metatiles.tilemap2').read_bytes()
+    if name == 'ring_hunt':
+        # The Single Pak program holds this map. It has the first act's palette.
+        root = Path('../../data/sa2/maps/zone_1/act_1/tilemaps/fg')
+        pak = Path('../../multi_boot/collect_rings_assets')
+        blob = (pak / 'tilemaps.bin').read_bytes()
+        meta, grids = blob[0xc08:0x3c68], [blob[at:at+20*12*2] for at in (0x3c68, 0x3e48)]
+        tiles = (pak / 'maps/stage_tiles.4bpp').read_bytes()
+        image = Image.frombytes('L', (8, len(tiles)//4),
+                                bytes(255 - 17*v for b in tiles for v in (b & 15, b >> 4)))
+    else:
+        image = Image.open(root / 'tileset.png').convert('L')
+        meta = (root / 'metatiles.tilemap2').read_bytes()
+        grids = [(root / f'map_{layer}.bin').read_bytes() for layer in ('front', 'back')]
     used = set()
-    for layer in ('front', 'back'):
-        grid = (root / f'map_{layer}.bin').read_bytes()
+    for grid in grids:
         for cell in set(unpack_from(f'<{len(grid)//2}H', grid)):
             used.update(d & 4095 for d in unpack_from('<144H', meta, cell*288))
     for key in used:
@@ -46,7 +56,7 @@ for sector, length, name in records:
         if key & 2048:
             tile = tile.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         assert actual == [15-v//17 for v in tile.tobytes()], (name, key)
-        moves = (root / 'tileset_anim.png').exists() and (key & 1023)*8 < Image.open(root / 'tileset_anim.png').width
+        moves = name != 'ring_hunt' and (root / 'tileset_anim.png').exists() and (key & 1023)*8 < Image.open(root / 'tileset_anim.png').width
         assert covers[key] == (any(actual) or moves), (name, key)
     checked += len(used)
     scene = patterns + size
@@ -73,7 +83,7 @@ for sector, length, name in records:
     pos = scene + 8708 + length
     first, stride, count, delay = unpack_from('<4H', data, pos)
     path = root / 'tileset_anim.png'
-    if not path.exists():
+    if name == 'ring_hunt' or not path.exists():
         assert not count
         continue
     frames = Image.open(path)

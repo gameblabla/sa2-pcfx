@@ -18,7 +18,9 @@ typedef bool32 (*VBlankProcessFunc)(void);
 
 IntrFunc gIntrTable[] = {};
 u32 gIntrMainBuf[] = {};
+#if !PLATFORM_PCFX
 Task gTasks[] = {};
+#endif
 u16 gSpriteTransformScaleX ALIGNED(4) = 0;
 Vec2_16 gSpriteOffset ALIGNED(4) = {};
 Background *gBackgroundsCopyQueue[] ALIGNED(16) = {};
@@ -56,7 +58,9 @@ u8 gUnknown_03002C60 ALIGNED(4) = 0;
 u32 gMultiSioStatusFlags = 0;
 bool8 gMultiSioEnabled = FALSE;
 
+#if !PLATFORM_PCFX
 Task *gTaskPtrs[] ALIGNED(16) = {};
+#endif
 int_vcount gBgOffsetsBuffer[2][DISPLAY_HEIGHT][4] = {}; /* TODO: Find out how this is different from gBgOffsetsHBlankPrimary */
 ColorRaw gObjPalette[] = {};
 Tilemap **gTilemapsRef = NULL;
@@ -145,10 +149,9 @@ u8 gOamFirstPausedIndex ALIGNED(4) = 0;
 u8 gBackgroundsCopyQueueCursor ALIGNED(4) = 0;
 HBlankIntrFunc gHBlankIntrs[4] ALIGNED(16) = {};
 
-#if PLATFORM_PCFX
-ALIGNED(8)
-#endif
+#if !PLATFORM_PCFX
 u8 gIwramHeap[TASK_HEAP_SIZE] = {};
+#endif
 
 Sprite *gBgSprites[] ALIGNED(16) = {};
 u8 gNumVBlankCallbacks ALIGNED(4) = 0;
@@ -163,7 +166,9 @@ u8 gUnknown_0300620C ALIGNED(4) = 0;
 u8 gOamMallocOrders_EndIndex[] ALIGNED(16) = {};
 u8 gBgSprites_Unknown1[] = {};
 OamData gOamBuffer[] ALIGNED(16) = {};
+#if !PLATFORM_PCFX
 u16 gVramHeapState[] = {};
+#endif
 u8 gBgSpritesCount ALIGNED(4) = 0;
 u16 gSpriteTransformScaleY ALIGNED(4) = 0;
 u16 gSpriteTransformScaleUnknown ALIGNED(4) = 0;
@@ -631,6 +636,29 @@ void EngineMainLoop(void)
             ;
     };
 }
+
+#if PLATFORM_PCFX
+// One console's half of EngineMainLoop(), around the shared vertical blank.
+void PcfxConsoleExec(void)
+{
+    if (sLastCalledVblankFuncId == VBLANK_FUNC_ID_NONE) {
+        GetInput();
+        TasksExec();
+    }
+    gFlagsPreVBlank = gFlags;
+}
+
+void PcfxConsolePresent(void)
+{
+    UpdateScreenDma();
+    if (!(gFlags & FLAGS_PAUSE_GAME)) {
+        ClearOamBufferDma();
+        gFlags &= ~FLAGS_800;
+    } else {
+        gFlags |= FLAGS_800;
+    }
+}
+#endif
 
 void UpdateScreenDma(void)
 {

@@ -4,7 +4,6 @@
 #if PLATFORM_PCFX
 #include "platform/pcfx/tiles.h"
 #include "constants/sa2/animations.h"
-unsigned PcfxTileKeys[VRAM_SIZE / 32];
 unsigned short PcfxMatrixPose[32];
 PcfxPlayerFrame PcfxPlayerFrames[PCFX_PLAYER_FRAMES];
 static u8 sPcfxPlayerFrame;

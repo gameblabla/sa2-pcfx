@@ -21,6 +21,11 @@ int main(void)
         assert(fread(image, 1, acts[i].bytes, file) == acts[i].bytes);
 
         assert(read_entities(image, acts[i].bytes));
+        if (i == 24) {
+            // The ring hunt's lists come from the Single Pak program.
+            assert(ring_count == 110);
+            continue;
+        }
         void *copies[ACT_STREAM_COUNT];
         const char *names[] = {"interactables", "enemies", "itemboxes", "rings"};
         const char *slots[] = {"1", "2", "boss", "xx", "ta53", "unused"};

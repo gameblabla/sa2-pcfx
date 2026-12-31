@@ -158,7 +158,7 @@ def build():
     intro_names = [r[0] for r in records if r[3] == 1117]
     shared_act_banks = {}
 
-    for index, name in enumerate(names[:-1]):
+    for index, name in enumerate(names[:23]):
         # Act 1 and Act 2 of each zone share one actors.bin bank so switching
         # Act 1 -> Act 2 skips the CD read and VRAM/KRAM re-upload entirely.
         if index < 21 and index % 3 == 1:
@@ -169,6 +169,7 @@ def build():
             selected = animations(index, name) | animations(index + 1, names[index + 1])
             label_keys = {labels[0], labels[1]}
             selected.update((1129, 1130))  # 3, 2, 1 countdown and START
+            selected.update((735, 881))  # Two-player lap bonus and confusion
             if index == 0:
                 # The title demo plays here: DEMO PLAY and PRESS START.
                 selected.update((1044, *range(1106, 1112)))

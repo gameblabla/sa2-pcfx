@@ -11,25 +11,12 @@ typedef struct {
 
 static UNUSED u32 unused_030055C0[4] = {};
 
-#if PLATFORM_PCFX
-extern unsigned PcfxRunner;
-static struct {
-    u8 frames[4], counterIndex, frameIndex;
-    InputCounter ALIGNED(4) counters[32];
-} histories[2];
-#define sFrameInputsBuf histories[PcfxRunner].frames
-#define sNewInputCountersIndex histories[PcfxRunner].counterIndex
-#define sFrameInputsBufIndex histories[PcfxRunner].frameIndex
-#define sNewInputCounters histories[PcfxRunner].counters
-#else
 static u8 sFrameInputsBuf[4] = {};
 static u8 sNewInputCountersIndex = 0;
 static u8 ALIGNED(4) sFrameInputsBufIndex = 0;
 
 // Fills available space, but size not yet confirmed
 static InputCounter ALIGNED(8) sNewInputCounters[32] = {};
-
-#endif
 
 // Trick input patterns
 const u8 gUnknown_080D5254[] = { 0x04, 0x01, 0x00, 0xF0, 0x08, 0x10, 0xF0, 0x08, 0x00, 0xF0, 0x08, 0x10, 0xF0, 0x01 };
@@ -190,10 +177,6 @@ void InputBuffer_NewFrameInput(u16 frameInputs1, u16 frameInputs2)
 
 void InitNewInputCounters(void)
 {
-#if PLATFORM_PCFX
-    memset(histories, 0, sizeof histories);
-#else
     sNewInputCountersIndex = 0;
     DmaFill32(3, 0, sNewInputCounters, sizeof(sNewInputCounters) - 4);
-#endif
 }

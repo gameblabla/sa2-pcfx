@@ -24,7 +24,7 @@ boot: $(APPEND)
 $(PROGRAM): OBJCOPY += --remove-section=.graphics
 build/graphics.bin: $(ELF)
 	$(OBJCOPY) -O binary --only-section=.graphics $< $@
-build/acts.h build/level.bin &: tools/acts.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/fg/tileset_anim.4bpp) resident.ld tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(CORE) | build
+build/acts.h build/level.bin &: tools/acts.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/fg/tileset_anim.4bpp) resident.ld tools/terrain.py tools/scenery.py tools/pack.py $(wildcard ../../data/sa2/maps/*/*/tilemaps/*/palette.pal) $(wildcard ../../data/sa2/maps/*/*/entities/*.bin) $(wildcard ../../multi_boot/collect_rings_assets/tilemaps.bin ../../multi_boot/collect_rings_assets/maps/*.4bpp) $(CORE) | build
 	python3 $< $(CORE) $(LD)
 build/screens.h build/screens.bin &: tools/screens.py tools/terrain.py tools/pack.py $(CORE) | build
 	python3 $< $(CORE) $(LD)

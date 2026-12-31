@@ -43,6 +43,10 @@ static const u16 sCourseStepSizes[] = {
     [COURSE_INDEX(ZONE_7, ACT_1)] = 448,  [COURSE_INDEX(ZONE_7, ACT_2)] = 464,
 };
 
+#if PLATFORM_PCFX
+u32 GetCourseStepSize(u32 level) { return sCourseStepSizes[COURSE_LEVEL_TO_COURSE_INDEX(level)]; }
+#endif
+
 static const u8 sCharacterAvatars[] = {
     [CHARACTER_SONIC] = SA2_ANIM_VARIANT_LIFE_COUNTER_SONIC,
     [CHARACTER_CREAM] = SA2_ANIM_VARIANT_LIFE_COUNTER_CREAM,

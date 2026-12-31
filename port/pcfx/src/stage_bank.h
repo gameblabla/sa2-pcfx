@@ -56,14 +56,12 @@ static int load_act(unsigned index)
 }
 
 // SA2 reserves four IDs per zone. The archive omits the fourth slot.
-// The last archive record is the unused final map.
-enum { PLAYABLE_ACTS = sizeof acts / sizeof acts[0] - 1 };
+// The last two records are the unused final map and the two-player ring hunt.
+enum { PLAYABLE_ACTS = sizeof acts / sizeof acts[0] - 2 };
 static int resident_act = -1;
 
-static int ensure_act(unsigned level)
+static int ensure_act(unsigned index)
 {
-    if (level >= PLAYABLE_ACTS + PLAYABLE_ACTS/3 || level % 4 == 3) return 0;
-    unsigned index = level / 4 * 3 + level % 4;
     if (resident_act != (int)index) {
         // A short CD transfer can already have overwritten the old image.
         resident_act = -1;

@@ -2,7 +2,8 @@
 #include "frames.h"
 
 // Indexed by the engine's logical 32-byte VRAM slots.
-extern unsigned PcfxTileKeys[VRAM_SIZE / 32];
+extern unsigned (*PcfxKeys)[VRAM_SIZE / 32];
+#define PcfxTileKeys (*PcfxKeys)
 
 static inline void PcfxBindTiles(void *dest, unsigned key, unsigned count)
 {

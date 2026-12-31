@@ -1,4 +1,4 @@
-"""Drive the title's Multiplayer entry, a win, rematch and return to title."""
+"""Drive the title's Multiplayer entry through both modes on the emulator."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from struct import unpack_from
@@ -16,12 +16,16 @@ for line in Path('build/sa2fx.map').read_text().splitlines():
     if fields and fields[-1].startswith('_'):
         addresses[fields[-1]] = int(fields[0], 16)
 
+VIEW = 14  # Words in LinkView
+SPAWN = 96
 
-def capture(frame):
-    path = Path(f'build/race{frame}')
+
+def capture(job):
+    script, frame, check = job
+    path = Path(f'build/{script}{frame}')
     with TemporaryDirectory() as saves:
         subprocess.run([emulator, '--bios-dir', bios, '--save-dir', saves, '--pcfx', '--auto-run',
-                        '--frames', str(frame), '--commands', 'tests/race.txt',
+                        '--frames', str(frame), '--commands', f'tests/{script}.txt',
                         '--screenshot', path.with_suffix('.png'), '--dump', 'ram', path.with_suffix('.ram'),
                         'build/sa2fx.cue'], check=True, stdout=subprocess.DEVNULL)
     ram = path.with_suffix('.ram').read_bytes()
@@ -29,37 +33,64 @@ def capture(frame):
     def word(symbol):
         return unpack_from('<I', ram, addresses[symbol])[0]
 
+    def view(id):
+        names = 'x y camera_x camera_y other_x other_y rings rank time'.split()
+        return dict(zip(names, unpack_from('<9i', ram, addresses['_race_views'] + id*VIEW*4)))
+
     assert word('_errors') == 0
-    assert word('_PcfxLocal') == (frame != 4300)
-    if frame == 4300:
-        assert ram[addresses['_in_title']]
-        return
-    positions = [word('_player'), word('_opponent_view')]
-    # Poses hang from the runner's origin by their own offset, so the soles
-    # stay just below it: 14 pixels to the floor, plus a pose's overlap.
-    for view in ('_player', '_opponent_view'):
-        fields = unpack_from('<17i', ram, addresses[view])
-        grounded, anchor_y = fields[4], fields[16]
-        assert grounded and 12 <= anchor_y <= 22, (frame, view, grounded, anchor_y)
-    assert positions[1 - runner] == 96
-    assert word('_race_result') == (1 << runner if frame == 3400 else 0)
-    if frame == 3800:
-        assert positions == [96, 96]
-    else:
-        assert positions[runner] > (2700 if frame == 3400 else 350), (frame, positions)
     image = Image.open(path.with_suffix('.png')).convert('RGB')
+    check(word, ram, [view(0), view(1)], image)
+
+
+def hud(image):
     for y in (16, 128):
-        label = list(image.crop((40, y, 100, y+16)).get_flattened_data())
-        assert sum(min(rgb) > 200 for rgb in label) > 15, (frame, y)
-    if frame == 2980:
-        # The stationary runner still has the start gate in its viewport.
-        def gate(id):
-            y = 120 * id
-            return list(image.crop((112, y+30, 120, y+70)).get_flattened_data())
-        assert gate(0) != gate(1)
-        assert sum(r > 210 and g < 100 and b < 80 for r, g, b in gate(1-runner)) > 5
+        label = list(image.crop((20, y, 44, y+16)).get_flattened_data())
+        assert sum(min(rgb) > 200 for rgb in label) > 15, y
+    # The line between the views, away from the icons on it
+    line = list(image.crop((240, 119, 256, 121)).get_flattened_data())
+    assert all(min(rgb) > 200 for rgb in line), line
 
 
-with ThreadPoolExecutor(max_workers=4) as pool:
-    list(pool.map(capture, [2980, 3400, 3800, 4300]))
-print(f'Local race passed for P{runner + 1}')
+def in_menu(word, ram, views, image):
+    assert word('_PcfxLocal') and not word('_race_level')
+    assert unpack_from('<2I', ram, addresses['_PcfxChoices']) == (1, 2)
+
+
+def racing(word, ram, views, image):
+    assert ram[addresses['_gGameMode']] == 3 and word('_PcfxLinkMode') == 0
+    me, other = views[runner], views[1 - runner]
+    assert me['x'] > other['x'] + 300, views
+    # Each player sees the other where they are, give or take a tick or two.
+    for a, b in ((me, other), (other, me)):
+        assert abs(a['other_x'] - b['x']) <= 40 and abs(a['other_y'] - b['y']) <= 40, views
+        assert a['rank'] == -1
+    hud(image)
+
+
+def paused(word, ram, views, image):
+    assert word('_race_paused') and word('_race_frozen')
+
+
+def title(word, ram, views, image):
+    assert not word('_PcfxLocal') and ram[addresses['_in_title']]
+
+
+def hunting(word, ram, views, image):
+    assert ram[addresses['_gGameMode']] == 5 and word('_PcfxLinkMode') == 1
+    assert unpack_from('<2I', ram, addresses['_PcfxChoices']) == (0, 1)
+    assert views[runner]['rings'] > 0 and not views[1 - runner]['rings'], views
+    assert 0 < views[0]['time'] < 180 * 60
+    hud(image)
+
+
+def hunted(word, ram, views, image):
+    assert word('_PcfxMatchOver') == 3 and word('_race_frozen')
+    assert views[runner]['rings'] > views[1 - runner]['rings'], views
+    assert [v['rank'] for v in views] == ([0, 1] if not runner else [1, 0])
+
+
+jobs = [('race', 2540, in_menu), ('race', 3800, racing), ('race', 3930, paused), ('race', 4500, title),
+        ('hunt', 3700, hunting), ('hunt', 14600, hunted)]
+with ThreadPoolExecutor(max_workers=6) as pool:
+    list(pool.map(capture, jobs))
+print(f'Local modes passed for P{runner + 1}')

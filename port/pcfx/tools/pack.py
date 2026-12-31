@@ -174,6 +174,9 @@ CHARACTERS = [
 ]
 
 
+STORY_ANIMS = {34, 35, *range(36, 48)}
+
+
 def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, comp_range, fixed, hud_pats):
     dictionary = {}
     pieces, frames = [], []
@@ -223,9 +226,10 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
             comp_slots = max(comp_slots, (len(pieces) - start_p) // 2)
         comp_count = len(comp_recs)
     frames.extend((65535, len(pieces)))
-    # Put all normal poses and quarter turns first. Each racer can read
-    # this prefix of the story bank without duplicating graphics on CD.
-    priority = set(range(base_count))
+    # Put every pose of the two-player modes and the quarter turns first. Each
+    # racer reads this prefix of the story bank without duplicating graphics on
+    # CD. Those modes have no bosses, cutscenes or special stages.
+    priority = {i for i, r in enumerate(char_recs) if r[3] - anim_lo not in STORY_ANIMS}
     priority.update(rot_dir[(rot_steps + 1)//2::rot_steps + 1])
     shared = {pieces[j] & 0x1fff for f in priority
               for j in range(frames[2*f+1], frames[2*f+3], 2)}
@@ -236,7 +240,7 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
     patterns = list(dictionary)
     bank = b''.join(patterns[i] for i in order)
     race_sectors = (len(shared)+15)//16
-    assert 55 < race_sectors <= 55 + 128 + 28
+    assert race_sectors <= 200
     bank += bytes(-len(bank) % 2048)
     body_end = comp_first * 2 + 2
     slots = max((b - a) // 2 for a, b in zip(frames[1:body_end:2], frames[3:body_end:2]))
@@ -282,19 +286,17 @@ def hud_font(archive, digits):
             rows = [[sum((int(v) >> p & 1) << (7 - x) for x, v in enumerate(row)) for p in range(4)] for row in image]
             for tile in rows[:8], rows[8:]:
                 tiles += [a | b << 8 for a, b, _, _ in tile] + [c | d << 8 for _, _, c, d in tile]
-    # The local race's slash, two VDC cells tall.
-    for glyph in (
-        (1,1,2,4,8,16,16),
-    ):
-        rows = [0, 0] + [v << 2 for v in glyph for _ in range(2)]
-        for y in (0, 8):
-            # White face and a dark one-pixel outline in the digit palette.
-            face = rows[y:y+8]
-            outline = [((v << 1) | (v >> 1) | rows[i-1] | rows[(i+1) % 16]) & ~v
-                       for i, v in enumerate(face, y)]
-            tiles += face + [v << 8 for v in outline]
-    for edge in (7, 0):
-        tiles += [0] * 8 + [0xff00 if i == edge else 0 for i in range(8)]
+    # The white line between the two views of a local match. It straddles two
+    # cells, a pixel in each. Color 1 is white, as in the digits.
+    for line in 7, 0:
+        tiles += [0xff if y == line else 0 for y in range(8)] + [0] * 8
+    # KING has no mosaic. Blocks of three densities cover the view instead.
+    for cells in ((9, 0), (9, 6), (15, 6)):
+        rows = []
+        for y in range(8):
+            bits = cells[y // 4]
+            rows.append((0xf0 if bits & (1 << (y // 2 % 2) * 2) else 0) | (0x0f if bits & (2 << (y // 2 % 2) * 2) else 0))
+        tiles += [0] * 8 + [v << 8 for v in rows]
     return tiles
 
 

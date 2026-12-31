@@ -1,4 +1,4 @@
-"""Pack the simultaneous character picker and the racers' HUD plates."""
+"""Pack the menus of the two-player modes and the art of their split view."""
 from struct import pack, unpack_from, iter_unpack
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -59,8 +59,6 @@ def panel(id, ch):
     d = ImageDraw.Draw(im)
     d.polygon([(8,1),(255,1),(247,78),(0,78)], dark)
     d.polygon([(8,1),(178,1),(148,78),(0,78)], bg)
-    for i in range(160,280,12):
-        d.line((i,78,i+30,2),bg,5)
     d.polygon([(8,1),(98,1),(91,15),(6,15)], accent)
     d.line((7,1,254,1),accent,2)
     d.line((1,78,246,78),accent)
@@ -83,62 +81,155 @@ def panel(id, ch):
     return im
 
 
-def banner(id, text):
-    im = Image.new('RGB', (96,16), '#00ff00')
+ZONES = ['LEAF FOREST', 'HOT CRATER', 'MUSIC PLANT', 'ICE PARADISE',
+         'SKY CANYON', 'TECHNO BASE', 'EGG UTOPIA']
+MODES = [
+    ('ZONE RACE', ['FIRST TO THE GOAL WINS', '10 MINUTES - SPECIAL ITEMS', 'ANY CLEARED ZONE'], [0, 1, 2, 3, 4]),
+    ('RING HUNT', ['MOST RINGS IN 3 MINUTES WINS', 'HIT YOUR RIVAL TO TAKE RINGS', 'SONIC AGAINST CREAM'], [0, 1]),
+]
+
+
+def mode_panel(mode, chosen):
+    name, lines, icons = MODES[mode]
+    accent = GOLD if chosen else '#5a648c'
+    im = Image.new('RGB', (256, 80), INK)
     d = ImageDraw.Draw(im)
-    d.polygon([(6,0),(95,0),(89,15),(0,15)],INK)
-    d.line((6,0,95,0),ACCENTS[id])
-    d.line((0,15,89,15),ACCENTS[id])
-    label(d,(96-6*len(text))//2,4,text)
+    d.polygon([(8,1),(255,1),(247,78),(0,78)], '#17437b' if chosen else '#1a2046')
+    d.polygon([(8,1),(255,1),(253,19),(6,19)], accent)
+    label(d, 16, 4, name, INK, 2, True)
+    for i, line in enumerate(lines):
+        label(d, 16, 28 + 11*i, line, WHITE if chosen else '#8c96b4')
+    for i, id in enumerate(icons):
+        im.paste(ICONS[id], (16 + 20*i, 60), ICONS[id])
+    if mode:
+        for i in range(3):
+            ring = sprite(726, 0)
+            im.paste(ring, (62 + 18*i, 60), ring)
+    if chosen:
+        d.polygon([(232,34),(242,42),(232,50)], GOLD)
+    d.line((1,78,246,78), accent)
     return im
 
 
-def plate(id, ch):
-    im = Image.new('RGB', (96,16), '#00ff00')
+def zone_row(zone, act):
+    """Act 0 and 1 are the cursor. 2 is a row without it."""
+    im = Image.new('RGB', (256, 24), INK)
     d = ImageDraw.Draw(im)
-    d.polygon([(0,0),(95,0),(89,15),(0,15)],INK)
-    d.polygon([(0,0),(21,0),(16,15),(0,15)],ACCENTS[id])
-    label(d,3,4,'P'+str(id+1), INK)
-    icon = ICONS[ch]
-    im.paste(icon,(22,0),icon)
-    label(d,40,4,NAMES[ch])
-    d.line((38,14,89,14),ACCENTS[id])
-    q = im.quantize(16, dither=Image.Dither.NONE)
-    zero = q.getpixel((95,15))
-    pal = q.getpalette() + [0]*48
-    def swap(i):
-        return 0 if i == zero else zero if i == 0 else i
-    colors = [color(' '.join(map(str,pal[3*swap(i):3*swap(i)+3]))) for i in range(16)]
-    images = [bytes(swap(i) for i in q.get_flattened_data())]
-    # The results reuse the name plate's palette.
-    rgb = [pal[3*swap(i):3*swap(i)+3] for i in range(16)]
-    used = {swap(i) for _, i in q.getcolors()} - {0}
-    def nearest(c):
-        if c == (0,255,0):
-            return 0
-        return min(used, key=lambda i: sum((a-b)**2 for a,b in zip(rgb[i],c)))
-    for text in ('WINNER', 'DEFEAT', 'DRAW', 'RUN REMATCH'):
-        images.append(bytes(nearest(c) for c in banner(id, text).get_flattened_data()))
-    return pack('<16H',*colors)+b''.join(p for data in images for _,_,p in encode_vdc_pieces(data,96,16,True))
+    chosen = act < 2
+    d.polygon([(6,1),(255,1),(249,22),(0,22)], '#17437b' if chosen else '#1a2046')
+    icon = sprite(1116, zone)
+    icon = icon.crop(icon.getbbox())
+    if icon.height > 20:
+        icon = icon.resize((icon.width * 20 // icon.height, 20), Image.Resampling.NEAREST)
+    im.paste(icon, (24 - icon.width//2, 12 - icon.height//2), icon)
+    label(d, 44, 8, f'{zone+1} ' + ZONES[zone], WHITE if chosen else '#8c96b4')
+    for i in range(2):
+        x = 164 + 42*i
+        if i == act:
+            d.rectangle((x,4,x+37,19), GOLD)
+        label(d, x+4, 8, f'ACT {i+1}', INK if i == act else WHITE if chosen else '#8c96b4')
+    return im
 
 
-def picker():
-    canvas = Image.new('RGB', (256, 240+800), INK)
-    d = ImageDraw.Draw(canvas)
-    for x in range(0,256,8):
-        for y in range(0,240,8):
-            if (x+y)%16:
-                d.rectangle((x,y,x+7,y+7),'#191e42')
-    label(d,13,12,'RING RUSH',GOLD,2,True)
-    label(d,151,16,'FIRST TO 10',WHITE,1,True)
-    for x in (132,230):
-        ring = sprite(726,0)
-        canvas.paste(ring,(x,11),ring)
-    label(d,16,218,'<> PICK',ACCENTS[0])
-    label(d,86,218,'RUN START',GOLD)
-    label(d,188,218,'II BACK',ACCENTS[1])
-    for i in range(10):
-        canvas.paste(panel(*divmod(i,5)),(0,240+i*80))
+def strip(height, texts):
+    """A header or a footer: (x, text, color, scale)."""
+    im = Image.new('RGB', (256, height), INK)
+    d = ImageDraw.Draw(im)
+    for x in range(0, 256, 8):
+        for y in range(0, height, 8):
+            if (x+y) % 16:
+                d.rectangle((x,y,x+7,y+7), '#191e42')
+    for x, text, fill, scale in texts:
+        label(d, x, 8 + (15 if height == 40 else 9) - 4*scale, text, fill, scale, True)
+    return im
+
+
+# The art of the split view shares one sprite palette.
+KEY = (0, 255, 0)
+
+
+def banner(text):
+    im = Image.new('RGB', (96,16), KEY)
+    d = ImageDraw.Draw(im)
+    d.polygon([(6,0),(95,0),(89,15),(0,15)], INK)
+    d.line((6,0,95,0), GOLD)
+    d.line((0,15,89,15), GOLD)
+    label(d, (96-6*len(text))//2, 4, text)
+    return im
+
+
+def cursor(id, angle):
+    """SA2's own arrow in the player's color, pointing up, up right or right."""
+    source = sprite(863, 0).rotate(-angle, Image.Resampling.NEAREST)
+    im = Image.new('RGB', (16,16), KEY)
+    accent = tuple(int(ACCENTS[id][i:i+2], 16) for i in (1,3,5))
+    dark = tuple(v * 5 // 8 for v in accent)
+    for i, (r, g, b, a) in enumerate(source.get_flattened_data()):
+        if a:
+            im.putpixel((i%16, i//16), (255,250,255) if min(r,g,b) > 160 else (16,20,51) if max(r,g,b) < 70
+                        else accent if g > 60 else dark)
+    return im
+
+
+def marker(id):
+    """Sits above a runner that is in view."""
+    im = Image.new('RGB', (16,16), KEY)
+    d = ImageDraw.Draw(im)
+    d.polygon([(0,0),(15,0),(15,9),(10,9),(8,14),(7,14),(5,9),(0,9)], INK)
+    d.polygon([(1,1),(14,1),(14,8),(9,8),(8,12),(7,12),(6,8),(1,8)], ACCENTS[id])
+    label(d, 2, 1, 'P', INK)
+    label(d, 9, 1, str(id+1), INK)
+    return im
+
+
+PLATES = ['WINNER', 'DEFEAT', 'DRAW', 'RUN REMATCH', 'SEL MENU', 'PAUSED']
+
+
+def view_art():
+    images = [banner(text) for text in PLATES]
+    for id in range(2):
+        images += [cursor(id, angle) for angle in (0, 45, 90)] + [marker(id)]
+    for anim in (879, 880):
+        flag = sprite(anim, 0)
+        im = Image.new('RGB', (16,16), KEY)
+        im.paste(flag, (0,0), flag)
+        images.append(im)
+    sheet = Image.new('RGB', (96, 16*len(images)), KEY)
+    for i, im in enumerate(images):
+        sheet.paste(im, (0,16*i))
+    counts = sheet.getcolors(1 << 16)
+    # Keep the most used colors and draw the few others with the nearest one.
+    colors = [c for _, c in sorted(counts, reverse=True) if c != KEY][:15]
+    def index(c):
+        return 0 if c == KEY else 1 + min(range(len(colors)), key=lambda i: sum((a-b)**2 for a, b in zip(colors[i], c)))
+    out = b''.join(p for im in images for _, _, p in
+                   encode_vdc_pieces(bytes(index(c) for c in im.get_flattened_data()), *im.size, True))
+    colors += [(0,0,0)] * (15 - len(colors))
+    return pack('<16H', 0x88, *(color(' '.join(map(str, c))) for c in colors)) + out
+
+
+def menus():
+    """One atlas of 256-pixel strips. The game places their map rows."""
+    strips = {
+        'MODE_HEAD': [strip(40, [(13, 'MULTIPLAYER', GOLD, 2), (166, '2 PLAYERS', WHITE, 1)])],
+        'RACER_HEAD': [strip(40, [(13, 'ZONE RACE', GOLD, 2), (145, 'PICK A RUNNER', WHITE, 1)])],
+        'ZONE_HEAD': [strip(40, [(13, 'ZONE RACE', GOLD, 2), (151, 'PICK A ZONE', WHITE, 1)])],
+        'MODE_FOOT': [strip(32, [(16, 'P1 PICKS', ACCENTS[0], 1), (94, 'RUN OK', GOLD, 1), (188, 'II BACK', ACCENTS[1], 1)])],
+        'RACER_FOOT': [strip(32, [(16, '<> PICK', ACCENTS[0], 1), (86, 'RUN ZONE', GOLD, 1), (188, 'II BACK', ACCENTS[1], 1)])],
+        'ZONE_FOOT': [strip(32, [(16, 'P1 PICKS', ACCENTS[0], 1), (86, 'RUN START', GOLD, 1), (188, 'II BACK', ACCENTS[1], 1)])],
+        'BLANK': [Image.new('RGB', (256, 24), INK)],
+        'MODES': [mode_panel(m, c) for m in range(2) for c in range(2)],
+        'RACERS': [panel(*divmod(i, 5)) for i in range(10)],
+        'ZONES': [zone_row(z, a) for z in range(7) for a in range(3)],
+    }
+    height = sum(im.height for images in strips.values() for im in images)
+    canvas = Image.new('RGB', (256, height), INK)
+    defines, y = [], 0
+    for name, images in strips.items():
+        defines.append(f'#define RACE_{name} {y//8}')
+        for im in images:
+            canvas.paste(im, (0,y))
+            y += im.height
     canvas = canvas.quantize(255, dither=Image.Dither.NONE)
     pal = canvas.getpalette() + [0]*765
     colors = [color(' '.join(map(str,pal[i:i+3]))) for i in range(0,765,3)]
@@ -150,18 +241,24 @@ def picker():
             bat.append(dictionary.setdefault(tile,len(dictionary)))
     cg = bytearray(b''.join(dictionary))
     cg[::2], cg[1::2] = cg[1::2], cg[::2]
-    assert len(cg) <= 0x20000
-    return pack('<256H', 0x88, *colors) + pack(f'<{len(bat)}H',*bat) + cg
+    assert len(cg) <= 0x24000, len(cg)
+    defines += [f'#define RACE_ROWS {canvas.height//8}']
+    print(f'race menus: {len(dictionary)} tiles, {canvas.height//8} rows')
+    return pack('<256H', 0x88, *colors) + pack(f'<{len(bat)}H',*bat) + cg, defines
 
 
 def build():
-    ui = picker()
-    badges = b''.join(plate(*divmod(i,5)) for i in range(10))
-    data = ui + badges
+    ui, defines = menus()
+    art = view_art()
+    data = ui + art
     data += bytes(-len(data)%2048)
-    header = [f'#define RACE_UI_SIZE {len(data)}', f'#define RACE_PLATES {len(ui)}']
+    names = ['WINNER', 'DEFEAT', 'DRAW', 'REMATCH', 'MENU', 'PAUSED']
+    defines += [f'#define RACE_UI_SIZE {len(data)}', f'#define RACE_ART {len(ui)}',
+                f'#define RACE_ART_PATTERNS {(len(art) - 32)//128}',
+                'enum { ' + ', '.join(f'PLATE_{n} = {6*i}' for i, n in enumerate(names))
+                + f', CURSOR_ART = {6*len(PLATES)}, FLAG_ART = {6*len(PLATES) + 8} }};']
     Path('build/race.bin').write_bytes(data)
-    Path('build/race.h').write_text('\n'.join(header+['']))
+    Path('build/race.h').write_text('\n'.join(defines+['']))
 
 
 if __name__ == '__main__':

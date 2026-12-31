@@ -1312,7 +1312,8 @@ static void Task_HandleTitleScreenExit(void)
                 gGameMode = GAME_MODE_MULTI_PLAYER;
                 ApplyGameStageSettings();
 #if PLATFORM_PCFX
-                // The two local pads are ready as soon as the act loads.
+                // Both pads are on this console. Its own menus pick the mode,
+                // the characters and the zone.
                 gGameMode = GAME_MODE_SINGLE_PLAYER;
                 gSelectedCharacter = CHARACTER_SONIC;
                 gCurrentLevel = LEVEL_INDEX(ZONE_1, ACT_1);

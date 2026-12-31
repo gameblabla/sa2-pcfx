@@ -6,6 +6,8 @@
 #include "world.h"
 #include "actors.h"
 #include "screens.h"
+#include "../../../include/platform/pcfx/console.h"
+#include "../../../include/platform/pcfx/link.h"
 #include "tilemaps.h"
 
 static u8 screen_bank[24*1024] __attribute__((aligned(4)));
@@ -24,7 +26,6 @@ int PcfxLocal;
 #define RACE_PAD(id) (id)
 #endif
 unsigned PcfxChoices[2];
-unsigned PcfxSecondKeys;
 static int camera, paused, in_title;
 
 #ifdef PCFX_TEST_STATS
@@ -264,12 +265,19 @@ static void begin_screen_load(void)
     sprite_begin();
 }
 
-static int load_racers(void);
+static int load_racers(unsigned index);
+static int load_race_art(void);
 
 COLD int PcfxPrepareStage(unsigned level)
 {
     unsigned index = level - level/4;
     if (level%4 == 3 || index >= PLAYABLE_ACTS) { errors |= 0x200; return 0; }
+    if (PcfxLocal && PcfxLinkMode == LINK_RING_HUNT) index = PLAYABLE_ACTS + 1;
+    if (PcfxRunner) {
+        // Player 2 shares what player 1 has just loaded.
+        bind_act(index);
+        return !errors;
+    }
     unsigned ch = PcfxSelectedCharacter();
     effects_timer_stop();
     PcfxCutsceneExit();
@@ -287,21 +295,22 @@ COLD int PcfxPrepareStage(unsigned level)
     if (resident_act != (int)index) {
         resident_act = -1;
         audio_load_bank(level / 4 == 2 ? SFX_PLANT : SFX_STAGE);
-        if (!load_objects(index) || (PcfxLocal && !load_racers())) { errors |= 0x400; return 0; }
+        if (!load_objects(PcfxLocal && index > PLAYABLE_ACTS ? 0 : index)
+            || (PcfxLocal && (!load_racers(index) || !load_race_art()))) { errors |= 0x400; return 0; }
     }
-    if (!ensure_act(level)) {
+    if (!ensure_act(index)) {
         errors |= 0x200;
         return 0;
     }
     // Course select can start an act without returning through title_menu.
     // Its KING program skips BG2 and its sprite palettes replace both VDCs'.
     install_stage_fetch();
-    for (unsigned i = 16; i < sizeof actor_colors / 2; i++)
+    for (unsigned i = 16; !PcfxLocal && i < sizeof actor_colors / 2; i++)
         set_sprite_color(i, actor_colors[i]);
     for (unsigned i = 0; i < 16; i++)
         set_sprite_color(i, player_colors[ch * 16 + i]);
     for (unsigned i = 0; i < 16; i++)
-        set_sprite_color(BOOST_PALETTE * 16 + i, PcfxLocal && ch != PcfxChoices[1]
+        set_sprite_color(BOOST_PALETTE * 16 + i, PcfxLocal && PcfxChoices[0] != PcfxChoices[1]
                          ? player_colors[PcfxChoices[1] * 16 + i] : player_boost_colors[ch * 16 + i]);
     for (unsigned i = 0; i < 16; i++)
         set_sprite_color(PLAYER_FX_PALETTE * 16 + i, player_fx_colors[ch * 16 + i]);
@@ -309,7 +318,7 @@ COLD int PcfxPrepareStage(unsigned level)
     cached_pose = cached_comp = 65535;
     upload(0x2000, terrain_lookup + 4096, terrain_bytes);
     upload(0x2a000, scenery, scenery_bytes);
-    upload(0x24000, panel + 5, panel_bytes - 10);
+    if (!PcfxLocal) upload(0x24000, panel + 5, panel_bytes - 10); // Zone card
     stage_brightness = -1;
     upload(0x21000, sky, 8192);
     // All Leaf Forest acts share the extra cloud plane; re-upload it in case
@@ -389,7 +398,7 @@ unsigned pcfx_keys(void)
 #else
 unsigned pcfx_keys(void)
 {
-    return translate_pad(contrlr_pad_read(PcfxLocal ? RACE_PAD(0) : 0));
+    return translate_pad(contrlr_pad_read(PcfxLocal ? RACE_PAD(PcfxRunner) : 0));
 }
 #endif
 
@@ -439,13 +448,13 @@ static void start_from_title(void)
 {
     int demo = start_game == START_DEMO;
     start_game = START_NONE;
-    if (PcfxLocal && !pick_racers()) {
+    if (PcfxLocal && !race_menus()) {
         title_request = 3;
         return;
     }
-    if (demo) PcfxRunDemo();
+    if (PcfxLocal) race_begin();
+    else if (demo) PcfxRunDemo();
     else PcfxStartSelectedAct();
-    if (PcfxLocal) race_start();
 }
 
 // The intro controller can jump straight to 200 on skip. Restore the
@@ -489,6 +498,7 @@ static void screen_fade(const u16 *base, int locked)
     unsigned effect = (control >> 6) & 3;
     y &= 31;
     unsigned key = 0;
+    if (PcfxLocal) locked = 1; // One player's effect must not fade both views.
     if (!locked && effect >= 2 && (control & 0x3f) == 0x3f && y)
         key = (y > 16 ? 16 : y) | (effect == 2 ? 32 : 0);
     key |= base ? 0 : 64;
@@ -548,6 +558,14 @@ int main(void)
 #ifdef PCFX_TEST_LEVEL
     // Emulator checks boot straight into one level ID.
     PcfxStartAct(PCFX_TEST_LEVEL);
+#elif defined PCFX_TEST_RACE
+    // Or into a match: a level ID, or -1 for the ring hunt.
+    PcfxLocal = 1;
+    PcfxChoices[0] = PCFX_TEST_RACERS / 5;
+    PcfxChoices[1] = PCFX_TEST_RACERS % 5;
+    race_level = PCFX_TEST_RACE < 0 ? 0 : PCFX_TEST_RACE;
+    PcfxLinkMode = PCFX_TEST_RACE < 0 ? LINK_RING_HUNT : LINK_ZONE_RACE;
+    race_begin();
 #else
     if (!title_menu(&state, 0)) { errors |= 0x800; return 1; }
     /* Preserve gSelectedCharacter, gCurrentLevel, gGameMode, and LOADED_SAVE
@@ -575,8 +593,8 @@ int main(void)
             int entry = title_request - 1;
             title_request = 0;
             camera = paused = 0;
-            PcfxLocal = 0;
             PcfxStopTasks();
+            PcfxLocal = 0;
             PcfxCutsceneExit();
             PcfxSpecialStageExit();
             begin_screen_load();
@@ -623,20 +641,8 @@ int main(void)
             continue;
         }
         if (PcfxLocal) {
-            unsigned pad = contrlr_pad_read(RACE_PAD(1));
-            PcfxSecondKeys = (pad >> 28) == CONTRLR_TYPE_FXPAD ? translate_pad(pad) : 0;
-            if (race_result) {
-                game_screen_wait_frame();
-                unsigned keys = pcfx_keys() | PcfxSecondKeys;
-                if (keys & KEY_SELECT) title_request = 3;
-                else if ((keys & ~race_last_keys) & KEY_START) {
-                    PcfxStopTasks();
-                    PcfxStartSelectedAct();
-                    race_start();
-                }
-                race_last_keys = keys;
-                continue;
-            }
+            race_frame();
+            continue;
         }
         run_game_frame(&state.held, &state.pressed, &state.released);
         if (coursesel_active || charsel_active || cutscene_active || scene_active || title_request) continue;
@@ -680,11 +686,6 @@ int main(void)
             king_enable_microprogram();
         }
         PcfxReadStage(&player);
-        if (PcfxLocal) {
-            if ((state.held | PcfxSecondKeys) & KEY_SELECT) title_request = 3;
-            else race_frame();
-            continue;
-        }
         if (camera) pan(&state, MAX_X, MAX_Y);
         else {
             state.x = clamp(player.camera_x, MAX_X);

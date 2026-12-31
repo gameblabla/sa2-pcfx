@@ -79,7 +79,7 @@ static void check_occlusion(void)
     for (int i = 0; i < 7; i++)
         assert(sprite_queue(0, i == 6 ? 125 : 93 + i%3*16, 118 - i/3*16, 0, 0x8020));
     arena_begin(1020 - 2*22, 0);
-    clip_sat(0, 0, 0, 7989, 1687);
+    clip_sat(0, 0, 0, 0, 7989, 1687);
     assert(sprite_sat[0][0][0] == 166 && !sprite_sat[0][0][3]);
     for (int i = 1; i <= 7; i++) assert(!sprite_sat[0][i][0]);
 
@@ -87,14 +87,14 @@ static void check_occlusion(void)
     arena_begin(981, 0);
     sprite_begin();
     assert(sprite_queue(0, 21, 81, 0, 0x1120));
-    clip_sat(0, 0, 0, 7989, 1687);
+    clip_sat(0, 0, 0, 0, 7989, 1687);
     assert(sprite_sat[0][0][2] == 984*2);
 
     // Compare a flipped piece spanning the grassy edge with KING pixels.
     memset(vram[1], 255, 128);
     sprite_begin();
     assert(sprite_queue(1, 21, 81, 0, 0x8820));
-    clip_sat(1, 988, 16, 7989, 1687);
+    clip_sat(1, 0, 988, 16, 7989, 1687);
     assert(sprite_sat[1][0][2] == 1976);
     for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
         int wx = 8010+x, wy = 1768+y;
@@ -156,8 +156,24 @@ static void check_place(void)
     }
 }
 
+// A piece that crosses the seam keeps only the lines of its own view.
+static void check_seam(void)
+{
+    sprite_begin();
+    view_end = 120;
+    for (unsigned i = 0; i < 64; i++) vram[1][40*64 + i] = 0xffff;
+    place_object(32, 110, 40, 5, 0);
+    assert(sprite_count[1] == 1);
+    clip_sat(1, 0, 980, 8, 0, 0);
+    unsigned copy = sprite_sat[1][0][2] / 2;
+    assert(copy >= 980 && copy < 988);
+    for (unsigned i = 0; i < 64; i++) assert(vram[1][copy*64 + i] == (i % 16 < 10 ? 0xffff : 0));
+    view_end = HEIGHT;
+}
+
 int main(void)
 {
+    check_seam();
     check_raise();
     check_place();
     arena_forget();

@@ -11,17 +11,68 @@ LIMIT = 0x1fc000
 core, linker = sys.argv[1:]
 archive = bytearray()
 index = []
-for zone in range(1, 9):
-    for slot, act in enumerate(('1', '2', 'boss')):
+tile_bytes = []
+
+
+def ring_hunt(image):
+    """The Single Pak's circular map, from the program it sends down the cable.
+
+    That image is linked at 0x2033000. Its tables point at each other and at
+    tiles that live in a second file. Rings and objects are RL streams.
+    """
+    root = Path('../../multi_boot/collect_rings_assets')
+    blob = bytearray((root / 'tilemaps.bin').read_bytes())
+    tiles = (root / 'maps/stage_tiles.4bpp').read_bytes()
+    linked = 0x2033000
+    base = BASE + len(image)
+
+    def unpack_rl(at):
+        size = unpack_from('<I', blob, at)[0] >> 8
+        out = bytearray()
+        at += 4
+        while len(out) < size:
+            flag = blob[at]
+            count = (flag & 127) + (3 if flag & 128 else 1)
+            out += blob[at+1:at+2] * count if flag & 128 else blob[at+1:at+1+count]
+            at += 2 if flag & 128 else 1 + count
+        return bytes(out[:size])
+
+    collision, rings, objects, front, back = (v - linked for v in unpack_from('<5I', blob, 4))
+    for table, count in ((collision, 6), (front + 16, 1), (back + 16, 1), (front + 24, 2), (back + 24, 2)):
+        for at in range(table, table + 4*count, 4):
+            blob[at:at+4] = pack('<I', unpack_from('<I', blob, at)[0] - linked + base)
+    for table in (front, back):
+        assert unpack_from('<I', blob, table + 12)[0] == len(tiles)
+        blob[table+8:table+12] = pack('<I', base + len(blob))
+    data = image + bytes(blob) + tiles
+    streams = []
+    # Only rings and objects. There are no enemies and no plain item boxes.
+    empty = pack('<4I', 16 << 8, 1, 1, 0)
+    for raw in (unpack_rl(objects), empty, empty, unpack_rl(rings)):
+        # Round the size up like RLUnCompWram's buffers.
+        streams.append(BASE + len(data))
+        data += pack('<I', len(raw) << 8) + raw[4:] + bytes(-len(raw) % 4)
+    background, = unpack_from('<I', data, 12)
+    return pack('<4I', base + collision, base + front, base + back, background) + pack('<4I', *streams) + data[32:]
+
+
+# After the story's acts comes the arena of the two-player ring hunt.
+for zone in range(1, 10):
+    for slot, act in enumerate(('1', '2', 'boss') if zone < 9 else ('hunt',)):
+        hunt = zone == 9
         stem = f'zone_{zone}_act_{act}'
         bg = f'zone_{zone}_act_1_bg'
         if zone == 8:
             stem = 'zone_final_act_' + ('xx', 'ta53', 'unused')[slot]
             # XX shares its background with the dummy act.
             bg = stem + '_bg' if slot else 'zone_1_act_dummy_bg'
+        if hunt: # It borrows the first act's sky and palette.
+            stem, bg = 'zone_1_act_1', 'zone_1_act_1_bg'
         entities = Path('../../data/sa2/maps') / stem.replace('_act_', '/act_') / 'entities'
         roots = [f'CollHeader_{stem}_fg', f'MapHeader_{stem}_fg0',
                  f'MapHeader_{stem}_fg1', bg]
+        if hunt:
+            roots[:3] = [None] * 3
         roots += [None] * 4  # Filled from the pre-compression outputs below.
         pointers = ' '.join(f'LONG(_{name})' if name else 'LONG(0)' for name in roots)
         script = Path('build/act.ld')
@@ -36,14 +87,18 @@ for zone in range(1, 9):
         assert len(data) % 2048 == 0 and len(data) <= LIMIT - BASE
         for name, ptr in zip(roots, unpack_from('<8I', data)):
             assert (BASE + 40 <= ptr < BASE + len(data)) if name else ptr == 0
+        if hunt:
+            data = ring_hunt(data)
+            stem = 'ring_hunt'
         collision, front, back, background = unpack_from('<4I', data)
         streams = []
-        for kind in ('interactables', 'enemies', 'itemboxes', 'rings'):
+        for kind in ('interactables', 'enemies', 'itemboxes', 'rings') if not hunt else ():
             raw = (entities / f'{kind}.bin').read_bytes()
             assert len(raw) >= 12 and unpack_from('<I', raw)[0] >> 8 == len(raw), stem
             streams.append(BASE + len(data))
             data += raw + bytes(-len(raw) % 4)
-        data = data[:16] + pack('<4I', *streams) + data[32:]
+        if not hunt:
+            data = data[:16] + pack('<4I', *streams) + data[32:]
         data += bytes(-len(data) % 2048)
         *tables, width, height, px, py = unpack_from('<6IHHII', data, collision - BASE)
         assert all(BASE <= ptr < BASE + len(data) for ptr in tables), stem
@@ -93,8 +148,14 @@ for zone in range(1, 9):
             data = data[:lookup_at] + pack('<4096H', *lookup) + data[lookup_at+8192:]
             data += bytes(-len(data) % 2048)
         assert len(data) <= LIMIT-BASE, stem
+        # The split view keeps more poses in what these leave free.
+        terrain, = unpack_from('<I', data, 36)
+        scene = unpack_from('<I', data, 32)[0] - BASE + 8192 + terrain if terrain else 0
+        tile_bytes.append((terrain, unpack_from('<I', data, scene)[0] if terrain else 0))
         index.append(f'    {{ {len(archive)//2048}, {len(data)} }}, /* {stem} */')
         archive.extend(data)
 Path('build/level.bin').write_bytes(archive)
 Path('build/acts.h').write_text(f'#define ACT_BASE {BASE}u\n' + 'static const struct { unsigned sector, bytes; } acts[] = {\n'
-                                + '\n'.join(index) + '\n};\n')
+                                + '\n'.join(index) + '\n};\n'
+                                + 'static const struct { unsigned terrain, scenery; } act_tiles[] = {\n'
+                                + '\n'.join('    {%u, %u},' % t for t in tile_bytes) + '\n};\n')

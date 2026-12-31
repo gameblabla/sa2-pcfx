@@ -178,7 +178,7 @@ C_SRC_IGNORE_PATHS := -not -path "*/sa1/*"
 endif
 
 ifeq ($(PLATFORM),pcfx)
-C_SRCS_IN := $(shell find $(C_SUBDIR) -name "*.c" $(C_SRC_IGNORE_PATHS) -not -path "*/platform/*") src/platform/shared/dma.c src/platform/shared/common.c src/platform/pcfx/engine.c
+C_SRCS_IN := $(shell find $(C_SUBDIR) -name "*.c" $(C_SRC_IGNORE_PATHS) -not -path "*/platform/*") src/platform/shared/dma.c src/platform/shared/common.c src/platform/pcfx/engine.c src/platform/pcfx/link.c
 else ifeq ($(PLATFORM),gba)
 C_SRCS_IN := $(shell find $(C_SUBDIR) -name "*.c" $(C_SRC_IGNORE_PATHS) -not -path "*/platform/*")
 else ifeq ($(PLATFORM),sdl)

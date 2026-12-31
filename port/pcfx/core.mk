@@ -12,7 +12,7 @@ LLVM := $(FX)/v810-llvm/bin
 FXCC := $(LLVM)/clang --target=v810-unknown-pcfx -isystem $(FX)/v810-sysroot/include
 FXFLAGS := -iquote include -DEUROPE -DGAME=GAME_SA2 -DPORTABLE=1 -DPLATFORM_PCFX=1 -DPLATFORM_GBA=0 -DPLATFORM_SDL=0 -DPLATFORM_WIN32=0 -DCPU_ARCH_X86=0 -DCPU_ARCH_ARM=0
 # What runs every tick is built for speed, and what runs once a screen for size.
-HOT := src/sprite.c src/core.c src/task.c src/background.c src/platform/shared/dma.c port/pcfx/src/terrain.c \
+HOT := src/platform/pcfx/link.c src/sprite.c src/core.c src/task.c src/background.c src/platform/shared/dma.c port/pcfx/src/terrain.c \
 	$(addprefix src/game/shared/stage/,terrain_collision.c rings_manager.c entities_manager.c camera.c rings_scatter.c) \
 	src/game/sa2/stage/stage_ui.c src/game/sa2/stage/backgrounds/%
 COLD := src/game/sa2/ui/% src/game/sa2/cutscenes/% src/game/sa2/multiplayer/% src/game/shared/multiplayer/% \

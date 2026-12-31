@@ -11,6 +11,9 @@
 #include "game/shared/stage/mp_event_mgr.h"
 
 #include "game/shared/collect_rings/results.h"
+#if PLATFORM_PCFX
+#include "platform/pcfx/console.h"
+#endif
 
 #include "lib/m4a/m4a.h"
 
@@ -330,7 +333,9 @@ void CreateMultiplayerFinishTransition(void)
         }
 #elif (GAME == GAME_SA2)
         gMusicManagerState.unk0 = 0xFF;
+#if !PLATFORM_PCFX // A local match leaves the save alone.
         LOADED_SAVE->score += (s16)gRingCount;
+#endif
 
         if (gCourseTime <= MAX_COURSE_TIME) {
             if (!(gStageFlags & STAGE_FLAG__TIMER_REVERSED) || (gCourseTime != 0)) {
@@ -389,6 +394,23 @@ static void Task_TransitionWaitForResults(void)
     if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
         x = DISPLAY_WIDTH;
     }
+
+#if PLATFORM_PCFX
+    // Both consoles stay on the stage, and the split view shows the result.
+    if (gGameMode == GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
+        u8 mine = gMultiplayerCharRings[SIO_MULTI_CNT->id], other = gMultiplayerCharRings[SIO_MULTI_CNT->id ^ 1];
+        // The last packets are still on the cable.
+        if (finishTransition->frame++ < 4) return;
+        gMultiplayerRanks[SIO_MULTI_CNT->id] = mine > other ? 0 : mine < other ? 1 : 4;
+    } else if (finishTransition->frame++ < 2 * GBA_FRAMES_PER_SECOND) {
+        return;
+    }
+    if (gRoomEventQueueWritePos == gRoomEventQueueSendPos) {
+        PcfxMatchOver |= 1 << SIO_MULTI_CNT->id;
+        TaskDestroy(gCurTask);
+    }
+    return;
+#endif
 
     if (gRoomEventQueueWritePos == gRoomEventQueueSendPos) {
         if (finishTransition->frame++ > x) {

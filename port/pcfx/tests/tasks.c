@@ -3,7 +3,10 @@
 #include "global.h"
 #include "task.h"
 
-ALIGNED(8) u8 gIwramHeap[TASK_HEAP_SIZE];
+#include "core.h"
+
+static ALIGNED(8) u8 heap[TASK_HEAP_SIZE];
+u8 (*PcfxIwramHeap)[TASK_HEAP_SIZE] = &heap;
 
 int main(void)
 {

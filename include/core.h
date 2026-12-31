@@ -555,8 +555,16 @@ extern IntrFunc const gIntrTableTemplate[14];
 extern u32 gIntrMainBuf[0x80];
 
 extern Task *gCurTask;
+#if PLATFORM_PCFX
+// See platform/pcfx/console.h.
+extern Task (*PcfxTasks)[MAX_TASK_NUM];
+extern Task *(*PcfxTaskPtrs)[MAX_TASK_NUM];
+#define gTasks    (*PcfxTasks)
+#define gTaskPtrs (*PcfxTaskPtrs)
+#else
 extern Task gTasks[MAX_TASK_NUM];
 extern Task *gTaskPtrs[MAX_TASK_NUM];
+#endif
 extern Task *gNextTask;
 extern Task gEmptyTask;
 extern s32 gNumTasks;
@@ -585,11 +593,21 @@ extern HBlankIntrFunc gHBlankCallbacks[4];
 extern u8 gNumHBlankCallbacks;
 extern u8 gNumHBlankIntrs;
 
+#if PLATFORM_PCFX
+extern u8 (*PcfxIwramHeap)[TASK_HEAP_SIZE];
+#define gIwramHeap (*PcfxIwramHeap)
+#else
 extern u8 gIwramHeap[TASK_HEAP_SIZE];
+#endif
 
 extern void *gVramHeapStartAddr;
 extern u16 gVramHeapMaxTileSlots;
+#if PLATFORM_PCFX
+extern u16 (*PcfxVramHeap)[OBJ_VRAM_TOTAL_SIZE / VRAM_HEAP_SEGMENT_SIZE];
+#define gVramHeapState (*PcfxVramHeap)
+#else
 extern u16 gVramHeapState[OBJ_VRAM_TOTAL_SIZE / VRAM_HEAP_SEGMENT_SIZE];
+#endif
 
 extern bool8 gExecSoundMain;
 

@@ -13,7 +13,7 @@ void CreateStageBg_Zone1(void)
     gBgCntRegs[0] = BGCNT_SCREENBASE(27) | BGCNT_CHARBASE(3) | BGCNT_PRIORITY(3);
 
 #ifndef COLLECT_RINGS_ROM
-    if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
+    if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS || PLATFORM_PCFX) {
         const Background *templates = gStageCameraBgTemplates;
         memcpy(background, &templates[3], sizeof(Background));
 
@@ -51,7 +51,7 @@ void StageBgUpdate_Zone1Acts12(s32 UNUSED a, s32 UNUSED b)
     u16 bgScroll;
     u16 *cursor;
 
-    if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS) {
+    if (gGameMode != GAME_MODE_MULTI_PLAYER_COLLECT_RINGS || PLATFORM_PCFX) {
         if ((gPlayer.moveState & MOVESTATE_GOAL_REACHED) && gSpecialRingCount >= SPECIAL_STAGE_REQUIRED_SP_RING_COUNT) {
             s32 temp, val;
             temp = (gPlayer.moveState & MOVESTATE_4000000) ? 7 : 0xF;
