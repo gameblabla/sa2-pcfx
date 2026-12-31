@@ -24,6 +24,45 @@ def add_frame(anim, variant, width, height, palette, cells):
     frames.append(f'    {{ {anim}, {variant}, {width}, {height}, {first}, {len(pieces)-first}, {pal} }},')
 
 
+# The port's credit joins the copyright notice, above "Licensed by Nintendo" and
+# drawn as that is: dark strokes, a white rim and a soft edge.
+CREDIT, CREDIT_RIGHT, CREDIT_ROWS = 'Port by gameblabla', 232, 8
+GLYPHS = {
+    'P': '####. #...# #...# ####. #.... #.... #.... ..... .....',
+    'o': '..... ..... .###. #...# #...# #...# .###. ..... .....',
+    'r': '.... .... #.## ##.. #... #... #... .... ....',
+    't': '.#. .#. ### .#. .#. .#. .## ... ...',
+    'b': '#.... #.... ####. #...# #...# #...# ####. ..... .....',
+    'y': '..... ..... #...# #...# #...# .#.#. ..#.. ..#.. .#...',
+    'g': '..... ..... .#### #...# #...# #...# .#### ....# .###.',
+    'a': '.... .... ###. ...# .### #..# .### .... ....',
+    'm': '..... ..... ####. #.#.# #.#.# #.#.# #.#.# ..... .....',
+    'e': '..... ..... .###. #...# ##### #.... .###. ..... .....',
+    'l': '# # # # # # # . .',
+    ' ': '.. .. .. .. .. .. .. .. ..',
+}
+
+
+def add_credit(pixels, width, height):
+    """CREDIT_ROWS more rows on top, the last strokes just above the notice."""
+    ink, x = set(), 0
+    for letter in CREDIT:
+        rows = GLYPHS[letter].split()
+        ink |= {(x + i, y) for y, row in enumerate(rows) for i, dot in enumerate(row) if dot == '#'}
+        x += len(rows[0]) + 1
+    left, top = CREDIT_RIGHT - x, CREDIT_ROWS - 1
+    out = bytearray(CREDIT_ROWS * width) + bytearray(pixels)
+    # Palette: 1 black, 2 white, 13 light grey.
+    near = {(i + a, j + b) for i, j in ink for a in (-1, 0, 1) for b in (-1, 0, 1)}
+    edge = {(i + a, j + b) for i, j in near for a, b in ((-1, 0), (1, 0), (0, -1), (0, 1))}
+    for points, color in ((edge, 13), (near, 2), (ink, 1)):
+        for i, j in points:
+            at = (top + j) * width + left + i
+            if color != 13 or not out[at]:
+                out[at] = color
+    return bytes(out), height + CREDIT_ROWS
+
+
 for anim in (830, 831, 832, 868, *range(874, 879)):
     variant = 0
     for _, offset, size, number, width, height, _ in records:
@@ -31,6 +70,8 @@ for anim in (830, 831, 832, 868, *range(874, 879)):
             continue
         palette = archive[offset:offset+32]
         pixels = decode_vdc_frame(archive, offset, size, width, height)
+        if anim == 830:
+            pixels, height = add_credit(pixels, width, height)
         if anim == 832:
             # CreateLensFlareAnimation uses the final graphic twice, at
             # two different scales. Preserve the pivot at the center.

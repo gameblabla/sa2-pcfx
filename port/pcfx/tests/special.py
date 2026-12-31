@@ -21,9 +21,9 @@ addresses = {}
 for line in (directory/'sa2fx.map').read_text().splitlines():
     parts = line.split()
     if parts and parts[-1] in watch:
-        addresses[parts[-1]] = f'ram_0x{int(parts[0], 16):x}'
+        addresses[parts[-1]] = f'0x{int(parts[0], 16):x}'
 assert addresses.keys() == watch
-words = [arg for address in addresses.values() for arg in ('--ram-word', address[4:])]
+words = [arg for address in addresses.values() for arg in ('--ram-word', address)]
 
 
 def check(zone, buttons):
@@ -33,10 +33,12 @@ def check(zone, buttons):
     if not args.replay:
         commands = prefix.with_suffix('.txt')
         # The held buttons pick the zone. Drive and turn once play starts.
-        commands.write_text(f'1690 {buttons}\n2100 NONE\n2300 UP\n2500 UP+RIGHT\n' if buttons else '')
+        drive = (f'WHEN fields >= 200 {buttons}\nWHEN fields >= 310 NONE\nWHEN special_running & 1 NONE\n'
+                 '+90 UP\n+200 UP+RIGHT\n') if buttons else ''
+        commands.write_text('1650 A\n1660 NONE\n' + drive)
         with TemporaryDirectory() as saves:
             subprocess.run(['pcfx-headless', '--bios-dir', args.bios, '--save-dir', seed(saves), '--pcfx',
-                            '--no-fxbmp', '--auto-run', '--frames', '2650' if buttons else '4600',
+                            '--no-fxbmp', '--auto-run', '--frames', '3300' if buttons else '4600', '--elf', directory/'sa2fx.elf',
                             '--commands', commands, '--screenshot', picture, '--ram-csv', trace,
                             *words, directory/'sa2fx.cue'], check=True, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, env=dict(os.environ, PCFXEMU_KING_STRICT_AFFINE='1'))
@@ -69,9 +71,9 @@ def check(zone, buttons):
     # Sky and floor reach every edge, and meet without a gap at the horizon.
     for edge in ((0, 0, 256, 1), (0, 239, 256, 240), (0, 0, 1, 240), (255, 0, 256, 240),
                  (0, 99, 24, 101)):
-        # The outline of a ring may cross it.
+        # The outline of a ring may cross it, or a robot the last line.
         dark = sum(n for n, color in screen.crop(edge).getcolors() if max(color) <= 40)
-        assert dark <= 6, (zone, edge, dark)
+        assert dark <= (64 if edge[1] == 239 else 6), (zone, edge, dark)
     return f'Zone {zone+1}: {result}'
 
 

@@ -44,6 +44,10 @@
 #define READY_LIMIT 600         /* after a reset, until the drive has the disc again */
 #define MAX_RESETS    4
 
+/* Every track ends in 40 sectors of silence (PAD in tools/remaster.py). The drive is told to stop in the second of them, so whatever it still
+ * plays while it stops, or before the head leaves for the start of a loop, is silence, and never the first note of the next track. */
+#define TAIL         38
+
 volatile struct eris_cdda_debug eris_cdda_dbg;      /* not static: tests find it in RAM by its name */
 const volatile struct eris_cdda_debug *eris_cdda_music_debug(void) { return &eris_cdda_dbg; }
 
@@ -160,6 +164,7 @@ static int byte_in(unsigned phase, u8 *byte)
 /* ------------------------------------------------------------- one command */
 static struct {
     u8 want, loop, paused, volume;  /* what the game asked for; want 0 = nothing */
+    u8 hold;                        /* seek, then wait for the release */
     u8 state;                       /* the drive, on the way to `want` */
     u8 halt;                        /* it still plays what nobody wants: a DA is owed */
     u8 reading;                     /* between before_read and after_read */
@@ -332,10 +337,10 @@ int eris_cdda_data_track(void) { return g_data; }
 u32 eris_cdda_track_lba(int track) { return track >= 1 && track <= g_last + 1 ? g_lba[track] : 0; }
 
 /* --------------------------------------------------------------- the music */
-static u32 length(void)                             /* sectors of the wanted track, 0 = not known */
+static u32 length(void)                             /* sectors of the wanted track up to where it is stopped, 0 = not known */
 {
     const u32 a = eris_cdda_track_lba(m.want), z = eris_cdda_track_lba(m.want + 1);
-    return a && z > a ? z - a : 0;
+    return a && z > a + TAIL ? z - a - TAIL : 0;
 }
 static u32 position(void) { return m.from + (m.now - m.t0) * 1251u / 1000u; }      /* 75 sectors a second, 59.94 fields */
 
@@ -453,16 +458,17 @@ static void step(void)                              /* takes an answer, or sends
         break;
     case CDDA_STATE_ARMED:
         /* Mode 4: the drive repeats from the place of the D8, for ever, without us. From further in: once to the end (3), then from the top.
-         * The end is 2 sectors before the next track: a drive that stops late does not play its first note. */
+         * The end is TAIL sectors before the next track. */
+        if (m.hold) return;                         /* the head waits there for eris_cdda_music_release */
         m.state = CDDA_STATE_STARTING;
         m.loops = m.loop && !m.from;
         eris_cdda_dbg.plays++;
-        audio(0xD9, m.loops ? 4 : 3, m.want + 1, -2);
+        audio(0xD9, m.loops ? 4 : 3, m.want + 1, -TAIL);
         if (!m.busy) again();
         break;
     case CDDA_STATE_PLAYING: {
         const u32 at = position();
-        if (!m.loops && n && at + 2u >= n) {        /* played to its end */
+        if (!m.loops && n && at >= n) {        /* played to its end */
             m.from = 0;
             m.state = m.loop ? CDDA_STATE_IDLE : CDDA_STATE_OVER;
         } else if (!before(m.asked) && (m.loops || (n ? at + ASK_END < n : !m.checked))) {
@@ -492,7 +498,7 @@ void eris_cdda_music_pump(void) { eris_cdda_music_pump_fields(m.now + 1u); }
 static void take_over(void)
 {
     leave();
-    m.want = m.paused = m.reading = 0;
+    m.want = m.paused = m.hold = m.reading = 0;
     m.state = CDDA_STATE_IDLE;
     m.from = 0;
     if (m.busy) answered(finish());
@@ -525,17 +531,26 @@ void eris_cdda_music_play(u8 track, int loop)
     loop = loop != 0;
     /* Start always seeks, even on a retry of the same act. MPlay handles continuation. */
     leave();
-    m.want = track; m.loop = (u8)loop; m.paused = 0;
+    m.want = track; m.loop = (u8)loop; m.paused = m.hold = 0;
     m.state = CDDA_STATE_IDLE;
     m.from = 0; m.fails = 0;
     if ((s32)(m.next - m.now) > QUIET) m.next = m.now;      /* (not the last track's REST) */
     apply_volume();                                 /* the old track is silent at once */
 }
 
+/* The next music: the seek is over with before its first note is due. */
+void eris_cdda_music_cue(u8 track, int loop)
+{
+    eris_cdda_music_play(track, loop);
+    m.hold = 1;
+}
+
+void eris_cdda_music_release(void) { m.hold = 0; }
+
 void eris_cdda_music_stop(void)
 {
     leave();
-    m.want = m.paused = 0;
+    m.want = m.paused = m.hold = 0;
     m.state = CDDA_STATE_IDLE;
     m.from = 0;
     apply_volume();
@@ -604,7 +619,7 @@ int eris_cdda_play(u8 start_track, u8 end_track, u8 mode)
         audio(0xD8, 0, start_track, 0);
         st = m.busy ? finish() : NO_ANSWER;         /* here when the head is */
         for (n = 0; !st && n < D9_TRIES; n++) {
-            audio(0xD9, mode, end_track, -2);
+            audio(0xD9, mode, end_track, -TAIL);
             st = m.busy ? finish() : NO_ANSWER;
             if (!st) { m.halt = 0; return 1; }
             if (st == NO_ANSWER) break;

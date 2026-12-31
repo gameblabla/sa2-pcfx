@@ -8,9 +8,8 @@
  * FLOOR_Z is low RAM below 0x7C00, where nothing is linked. It is reached from
  * r0 and shares a DRAM page with the interrupt vectors.
  *   +0x00 saved r10 r11 r12
- *   +0x0C rows of the shown frame, 8 bytes each
+ *   +0x0C rows of the shown frame, 8 bytes each: A B C D
  *   +0x10 offset of the floor's last row, which ends it
- *   +0x14 register list that brings the sky back: value << 16 | register, 0 ends
  */
 FLOOR_Z = 0x7BC0
 FLOOR_FIRST = 121	/* FIRST_ROW in special.h */
@@ -38,43 +37,33 @@ _floor_line_irq:
 	ld.w	FLOOR_Z+0x0C[r0], r10
 	movea	0x38, r11, r11
 	add	r12, r10
-	ld.w	0[r10], r12		/* A | C << 16 */
+	ld.w	0[r10], r12		/* A | B << 16 */
 	out.h	r11, 0x600[r0]
-	add	2, r11
+	add	1, r11
 	out.h	r12, 0x604[r0]
 	shr	16, r12
 	out.h	r11, 0x600[r0]
 	out.h	r12, 0x604[r0]
-	addi	-10, r11, r11		/* 0x30: X scroll, equal to the center X */
+	add	1, r11
+	nop				/* a load right behind a KING write would wait for it */
 	nop
-	ld.w	4[r10], r12		/* X | Y << 16 */
-	out.h	r11, 0x600[r0]
-	out.h	r12, 0x604[r0]
-	addi	12, r11, r11		/* 0x3C, 0x3D: center */
+	ld.w	4[r10], r12		/* C | D << 16 */
 	out.h	r11, 0x600[r0]
 	out.h	r12, 0x604[r0]
 	add	1, r11
 	shr	16, r12
+	mov	3, r10			/* acknowledge and go on */
 	out.h	r11, 0x600[r0]
 	out.h	r12, 0x604[r0]
-	mov	3, r10			/* acknowledge and go on */
 2:	shr	16, r11
 	andi	0x7F, r11, r11
 	out.h	r11, 0x600[r0]
 	out.h	r10, 0xF00[r0]
+	nop
 	ld.w	FLOOR_Z+0x08[r0], r12
 	ld.w	FLOOR_Z+0x00[r0], r10
 	ld.w	FLOOR_Z+0x04[r0], r11
 	reti
 
-3:	ld.w	FLOOR_Z+0x14[r0], r10	/* below the floor */
-	br	5f
-4:	out.h	r12, 0x600[r0]
-	shr	16, r12
-	add	4, r10
-	out.h	r12, 0x604[r0]
-5:	ld.w	0[r10], r12
-	cmp	r0, r12
-	bne	4b
-	mov	r0, r10			/* stop the timer */
+3:	mov	r0, r10			/* below the floor: stop the timer */
 	br	2b

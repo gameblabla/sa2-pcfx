@@ -44,5 +44,9 @@ const s16 gUnknown_080DF9D8[][3] = {
 };
 
 const s16 gSpecialStageScoreTargets[] = {
+#if PLATFORM_PCFX
+    100, 100, 100, 100, 100, 100, 100,
+#else
     300, 300, 300, 300, 300, 300, 300,
+#endif
 };

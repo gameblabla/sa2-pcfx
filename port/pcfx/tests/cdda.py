@@ -8,7 +8,7 @@ import numpy as np
 from scipy.signal import correlate
 
 sys.path.insert(0, 'tools')
-from remaster import ROOT, replacements, CHIP_ONLY
+from remaster import ROOT, replacements, CHIP_ONLY, PAD
 
 sources = replacements(ROOT)
 
@@ -50,7 +50,7 @@ for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
     if song == '33':
         # Five passes of the 16-bar loop after a two-bar intro at 150 BPM.
         # Compare downbeats, allowing for the synth's changing chorus phase.
-        assert 132 * 44100 <= len(samples) < 133 * 44100
+        assert 132 * 44100 <= len(samples) - PAD < 133 * 44100
         period = round(25.6 * 44100)
         for i in range(1, 5):
             join = round(3.2 * 44100) + i * period
@@ -58,6 +58,8 @@ for (binary, number), (song, track, loop, stem) in zip(files[1:], routes):
             after = samples[join:join + 44100, 0]
             assert np.corrcoef(before, after)[0, 1] > .9, (stem, i)
             assert samples[join - 441:join].std() > 100, (stem, i)
+    # The drive stops in here, whatever it plays past the end is silence.
+    assert len(samples) > PAD and not samples[-PAD:].any(), stem
     assert np.abs(samples[:882]).max() > 3, stem  # audible onset within 20 ms
     assert samples.min() > -32768 and samples.max() < 32767, stem
     assert (samples.max(axis=0) > 1024).all(), stem

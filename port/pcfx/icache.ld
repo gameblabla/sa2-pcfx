@@ -2,680 +2,683 @@
 *crt0.o(.text)   /* first: entry code */
 *core.o(.text._Task_8055084)   /* fill 768 bytes */
 . = . + ((0 - (. & 1023)) & 1023);
-*main.o(.text._race_hud)   /* .text._race_hud 456 bytes, 31362 fetches */
+*main.o(.text._hud_commit)   /* .text._hud_commit 138 bytes, 329888 fetches */
+. = . + ((144 - (. & 1023)) & 1023);
+*main.o(.text._bind_racer)   /* .text._bind_racer 150 bytes, 39055 fetches */
+. = . + ((294 - (. & 1023)) & 1023);
+*core.o(.text._OamMalloc)   /* .text._OamMalloc 192 bytes, 155059 fetches */
+. = . + ((488 - (. & 1023)) & 1023);
+*main.o(.text._race_standing)   /* .text._race_standing 252 bytes, 14641 fetches */
+*core.o(.text._m4aSoundMode)   /* fill 2 bytes */
+. = . + ((754 - (. & 1023)) & 1023);
+*core.o(.text._sub_8004010)   /* .text._sub_8004010 616 bytes, 47080 fetches */
+*core.o(.text._CreateMultiplayerLobbyScreen)   /* fill 656 bytes */
+*main.o(.text._PcfxStartStory)   /* fill 8 bytes */
+. = . + ((0 - (. & 1023)) & 1023);
+*main.o(.text._race_hud)   /* .text._race_hud 456 bytes, 31360 fetches */
 . = . + ((456 - (. & 1023)) & 1023);
-*core.o(.text._HandleSpikeMovementUp)   /* .text._HandleSpikeMovementUp 636 bytes, 8640 fetches */
-*core.o(.text._CreateEggFrog)   /* fill 942 bytes */
-. = . + ((0 - (. & 1023)) & 1023);
-*core.o(.text._Task_MultiplayerEventMgr_Receive)   /* .text._Task_MultiplayerEventMgr_Receive 262 bytes, 20480 fetches */
-. = . + ((264 - (. & 1023)) & 1023);
-*libgamefx.a:vdc.o(.text)   /* .text 1490 bytes, 6837 fetches */
-*core.o(.text._CreateEntity_Hammerhead)   /* fill 280 bytes */
-. = . + ((0 - (. & 1023)) & 1023);
-*main.o(.text._race_standing)   /* .text._race_standing 252 bytes, 14640 fetches */
-. = . + ((258 - (. & 1023)) & 1023);
-*core.o(.text._ProcessOamBuffers)   /* .text._ProcessOamBuffers 652 bytes, 195849 fetches */
-. = . + ((914 - (. & 1023)) & 1023);
-*core.o(.text._PcfxSecondDirectory)   /* .text._PcfxSecondDirectory 20 bytes, 2352 fetches */
-. = . + ((936 - (. & 1023)) & 1023);
-*main.o(.text._pose_frame)   /* .text._pose_frame 508 bytes, 15111 fetches */
-*core.o(.text._RenderCannon)   /* fill 592 bytes */
-. = . + ((0 - (. & 1023)) & 1023);
-*core.o(.text._sub_8023260)   /* .text._sub_8023260 110 bytes, 5955 fetches */
-. = . + ((114 - (. & 1023)) & 1023);
-*core.o(.text._PcfxSelectConsole)   /* .text._PcfxSelectConsole 276 bytes, 1109928 fetches */
-. = . + ((398 - (. & 1023)) & 1023);
-*core.o(.text._m4aSoundMain)   /* .text._m4aSoundMain 98 bytes, 3640 fetches */
-. = . + ((496 - (. & 1023)) & 1023);
-*core.o(.text._sub_800DA4C)   /* .text._sub_800DA4C 474 bytes, 17249 fetches */
-. = . + ((972 - (. & 1023)) & 1023);
-*core.o(.text._IwramMalloc)   /* .text._IwramMalloc 148 bytes, 631 fetches */
-*core.o(.text._TimeRecordsScreenCreateCoursesViewUI)   /* fill 912 bytes */
+*main.o(.text._sprite_commit_sat)   /* .text._sprite_commit_sat 200 bytes, 131334 fetches */
+. = . + ((662 - (. & 1023)) & 1023);
+*core.o(.text._Task_BrakingDustEffectRelated)   /* .text._Task_BrakingDustEffectRelated 2 bytes, 440 fetches */
+. = . + ((664 - (. & 1023)) & 1023);
+*main.o(.text._push_band)   /* .text._push_band 98 bytes, 1680 fetches */
+. = . + ((764 - (. & 1023)) & 1023);
+*core.o(.text._DmaWait)   /* .text._DmaWait 26 bytes, 840 fetches */
+. = . + ((790 - (. & 1023)) & 1023);
+*core.o(.text._IntrMain)   /* .text._IntrMain 152 bytes, 2040 fetches */
+. = . + ((944 - (. & 1023)) & 1023);
+*libgamefx.a:contrlr.o(.text)   /* .text 124 bytes, 378314 fetches */
+*core.o(.text._sub_802E49C)   /* fill 964 bytes */
 *main.o(.text._PcfxAudioResume)   /* fill 4 bytes */
 . = . + ((0 - (. & 1023)) & 1023);
+*main.o(.text._raster_blank)   /* .text._raster_blank 346 bytes, 23523 fetches */
+. = . + ((346 - (. & 1023)) & 1023);
+*core.o(.text._GetCourseStepSize)   /* .text._GetCourseStepSize 22 bytes, 960 fetches */
+. = . + ((368 - (. & 1023)) & 1023);
+*core.o(.text._PcfxDemoRunning)   /* .text._PcfxDemoRunning 20 bytes, 600 fetches */
+. = . + ((392 - (. & 1023)) & 1023);
+*core.o(.text._TaskDestroy)   /* .text._TaskDestroy 208 bytes, 450 fetches */
+. = . + ((600 - (. & 1023)) & 1023);
+*core.o(.text._HandleSpikeMovementUp)   /* .text._HandleSpikeMovementUp 636 bytes, 8640 fetches */
+*core.o(.text._UpdatePosition)   /* fill 798 bytes */
+. = . + ((0 - (. & 1023)) & 1023);
+*core.o(.text._ArcTan)   /* .text._ArcTan 78 bytes, 3660 fetches */
+. = . + ((80 - (. & 1023)) & 1023);
+*core.o(.text._Player_TransitionCancelFlyingAndBoost)   /* .text._Player_TransitionCancelFlyingAndBoost 142 bytes, 116 fetches */
+. = . + ((224 - (. & 1023)) & 1023);
+*core.o(.text._sub_8014CC8)   /* .text._sub_8014CC8 508 bytes, 7579 fetches */
+*libgamefx.a:filesys.o(.text._filesys_diskfree)   /* fill 36 bytes */
+. = . + ((770 - (. & 1023)) & 1023);
+*core.o(.text._AwardRing)   /* .text._AwardRing 122 bytes, 54 fetches */
+*main.o(.text._PcfxStartDemo)   /* fill 8 bytes */
+. = . + ((912 - (. & 1023)) & 1023);
+*core.o(.text._sub_8022D6C)   /* .text._sub_8022D6C 420 bytes, 7921 fetches */
+*core.o(.text._Task_8073E20)   /* fill 704 bytes */
+. = . + ((0 - (. & 1023)) & 1023);
+*core.o(.text._Task_StagePaletteLoader)   /* .text._Task_StagePaletteLoader 50 bytes, 3640 fetches */
+. = . + ((50 - (. & 1023)) & 1023);
+*main.o(.text._pcfx_keys)   /* .text._pcfx_keys 108 bytes, 12640 fetches */
+. = . + ((158 - (. & 1023)) & 1023);
+*core.o(.text._Task_MultiplayerEventMgr_Send)   /* .text._Task_MultiplayerEventMgr_Send 306 bytes, 26240 fetches */
+. = . + ((464 - (. & 1023)) & 1023);
+*memory.o(.text._memset)   /* .text._memset 176 bytes, 151062 fetches */
+*core.o(.text._m4aSoundVSyncOff)   /* fill 2 bytes */
+. = . + ((654 - (. & 1023)) & 1023);
+*main.o(.text._race_lookup)   /* .text._race_lookup 194 bytes, 63920 fetches */
+*main.o(.text.unlikely._PcfxCharSelectEnter)   /* fill 4 bytes */
+. = . + ((864 - (. & 1023)) & 1023);
+*cdda.o(.text._position)   /* .text._position 36 bytes, 2520 fetches */
+*core.o(.text._Task_InputRecorder)   /* fill 2 bytes */
+. = . + ((914 - (. & 1023)) & 1023);
+*core.o(.text._act_metatiles)   /* .text._act_metatiles 14 bytes, 1320 fetches */
+. = . + ((928 - (. & 1023)) & 1023);
+*core.o(.text._act_grid)   /* .text._act_grid 18 bytes, 1650 fetches */
+. = . + ((946 - (. & 1023)) & 1023);
+*core.o(.text._Task_RingsScatter_MP_Singlepak)   /* .text._Task_RingsScatter_MP_Singlepak 4 bytes, 320 fetches */
+. = . + ((954 - (. & 1023)) & 1023);
+*core.o(.text._VBlankIntrWait)   /* .text._VBlankIntrWait 160 bytes, 5160 fetches */
+*core.o(.text._Task_FlickeyMain)   /* fill 918 bytes */
+. = . + ((0 - (. & 1023)) & 1023);
+*core.o(.text._Player_TryJump)   /* .text._Player_TryJump 106 bytes, 2571 fetches */
+. = . + ((108 - (. & 1023)) & 1023);
+*core.o(.text._run_game_frame)   /* .text._run_game_frame 98 bytes, 3000 fetches */
+. = . + ((208 - (. & 1023)) & 1023);
+*main.o(.text._write_sprite_palette)   /* .text._write_sprite_palette 256 bytes, 113 fetches */
+. = . + ((466 - (. & 1023)) & 1023);
+*core.o(.text._PcfxReadBlend)   /* .text._PcfxReadBlend 54 bytes, 3920 fetches */
+*core.o(.text._sub_806FB00)   /* fill 2 bytes */
+. = . + ((534 - (. & 1023)) & 1023);
+*core.o(.text._CreateEntity_Ramp)   /* .text._CreateEntity_Ramp 304 bytes, 78 fetches */
+*libgamefx.a:cd.o(.text._eris_cd_reset)   /* fill 22 bytes */
+. = . + ((864 - (. & 1023)) & 1023);
+*libgamefx.a:sound.o(.text)   /* .text 134 bytes, 2276 fetches */
+. = . + ((1010 - (. & 1023)) & 1023);
+*core.o(.text._PcfxSecondDirectory)   /* .text._PcfxSecondDirectory 20 bytes, 2341 fetches */
+*core.o(.text._sub_8045564)   /* fill 1000 bytes */
+*core.o(.text._Task_ResultsScreenSequencePart2)   /* fill 4 bytes */
+. = . + ((0 - (. & 1023)) & 1023);
+*main.o(.text._PcfxAudioStop)   /* .text._PcfxAudioStop 296 bytes, 100 fetches */
+*main.o(.text.unlikely._PcfxLobbyEnter)   /* fill 6 bytes */
+. = . + ((314 - (. & 1023)) & 1023);
+*core.o(.text._RunDMAs)   /* .text._RunDMAs 392 bytes, 25920 fetches */
+. = . + ((710 - (. & 1023)) & 1023);
+*main.o(.text._update)   /* .text._update 272 bytes, 5240 fetches */
+. = . + ((988 - (. & 1023)) & 1023);
+*main.o(.text._run)   /* .text._run 880 bytes, 328763 fetches */
+*libgamefx.a:filesys.o(.text._filesys_load_file)   /* fill 176 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*main.o(.text._screen_fade)   /* .text._screen_fade 370 bytes, 9680 fetches */
+. = . + ((374 - (. & 1023)) & 1023);
+*main.o(.text._race_draw)   /* .text._race_draw 948 bytes, 223469 fetches */
+*libgamefx.a:tetsu.o(.text)   /* fill 722 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*main.o(.text._stage_background)   /* .text._stage_background 584 bytes, 9240 fetches */
+. = . + ((586 - (. & 1023)) & 1023);
+*core.o(.text._Task_UpdateCamera)   /* .text._Task_UpdateCamera 28 bytes, 3520 fetches */
+. = . + ((614 - (. & 1023)) & 1023);
+*core.o(.text._m4aSongNumStop)   /* .text._m4aSongNumStop 114 bytes, 56 fetches */
+*libgamefx.a:filesys.o(.text._filesys_init)   /* fill 40 bytes */
+. = . + ((776 - (. & 1023)) & 1023);
+*core.o(.text._sub_8024B10)   /* .text._sub_8024B10 976 bytes, 60446 fetches */
+*core.o(.text._CreateEntity_Kyura)   /* fill 286 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*main.o(.text._race_band)   /* .text._race_band 90 bytes, 5291 fetches */
+. = . + ((92 - (. & 1023)) & 1023);
+*core.o(.text._sub_8021C4C)   /* .text._sub_8021C4C 410 bytes, 4226 fetches */
+. = . + ((504 - (. & 1023)) & 1023);
+*core.o(.text._Coll_Player_Enemy_Attack)   /* .text._Coll_Player_Enemy_Attack 678 bytes, 7764 fetches */
+*core.o(.text._Task_80426C4)   /* fill 850 bytes */
+*core.o(.text._sub_806D5CC)   /* fill 2 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*main.o(.text._PcfxStageSuspended)   /* .text._PcfxStageSuspended 174 bytes, 4800 fetches */
+. = . + ((176 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_GetTiles)   /* .text._animCmd_GetTiles 118 bytes, 65676 fetches */
+*backup.o(.text._PcfxSelectCard)   /* fill 10 bytes */
+. = . + ((318 - (. & 1023)) & 1023);
+*core.o(.text._sub_8029B0C)   /* .text._sub_8029B0C 88 bytes, 1914 fetches */
+. = . + ((408 - (. & 1023)) & 1023);
+*core.o(.text._sub_801412C)   /* .text._sub_801412C 276 bytes, 4800 fetches */
+. = . + ((688 - (. & 1023)) & 1023);
+*core.o(.text._sub_801EE64)   /* .text._sub_801EE64 308 bytes, 116348 fetches */
+*core.o(.text._TaskDestructor_RingsScatter)   /* fill 10 bytes */
+. = . + ((1018 - (. & 1023)) & 1023);
+*main.o(.text._menu_screen)   /* .text._menu_screen 26 bytes, 840 fetches */
+*core.o(.text._Task_CourseSelectMain)   /* fill 988 bytes */
+*main.o(.text._PcfxMenuPalette)   /* fill 6 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*core.o(.text._Player_TryAttack)   /* .text._Player_TryAttack 86 bytes, 2315 fetches */
+. = . + ((90 - (. & 1023)) & 1023);
+*core.o(.text._take_reset_request)   /* .text._take_reset_request 18 bytes, 600 fetches */
+. = . + ((114 - (. & 1023)) & 1023);
+*core.o(.text._m4aSoundVSync)   /* .text._m4aSoundVSync 2 bytes, 120 fetches */
+. = . + ((120 - (. & 1023)) & 1023);
+*core.o(.text._sub_8024F74)   /* .text._sub_8024F74 708 bytes, 25538 fetches */
+. = . + ((834 - (. & 1023)) & 1023);
+*core.o(.text._sub_8021EE4)   /* .text._sub_8021EE4 326 bytes, 628 fetches */
+*core.o(.text._CreateSpecialStageResultsScreen)   /* fill 876 bytes */
+*core.o(.text._SpecialStageGuardRoboOnDestroy)   /* fill 2 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*core.o(.text._sub_802302C)   /* .text._sub_802302C 202 bytes, 2193 fetches */
+. = . + ((208 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_PlaySoundEffect)   /* .text._animCmd_PlaySoundEffect 38 bytes, 60 fetches */
+. = . + ((248 - (. & 1023)) & 1023);
+*core.o(.text._sub_802203C)   /* .text._sub_802203C 326 bytes, 2188 fetches */
+. = . + ((580 - (. & 1023)) & 1023);
+*core.o(.text._Task_Decoration)   /* .text._Task_Decoration 166 bytes, 4920 fetches */
+*core.o(.text._SeedRng)   /* fill 18 bytes */
+. = . + ((778 - (. & 1023)) & 1023);
+*core.o(.text._sub_8022B18)   /* .text._sub_8022B18 338 bytes, 262 fetches */
+*core.o(.text._AnimateResults)   /* fill 918 bytes */
+*core.o(.text._sub_80714C4)   /* fill 2 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*core.o(.text._Player_TryCrouchOrSpinAttack)   /* .text._Player_TryCrouchOrSpinAttack 150 bytes, 2079 fetches */
+. = . + ((152 - (. & 1023)) & 1023);
+*core.o(.text._Task_8008DCC)   /* .text._Task_8008DCC 2436 bytes, 90414 fetches */
+*pe_soundbox.o(.text._set)   /* fill 474 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*main.o(.text._raster_wait_shown)   /* .text._raster_wait_shown 32 bytes, 840 fetches */
+. = . + ((40 - (. & 1023)) & 1023);
+*main.o(.text._wait_pcfx_field)   /* .text._wait_pcfx_field 534 bytes, 7028468 fetches */
+*pe_soundbox.o(.text._pe_soundbox_over)   /* fill 6 bytes */
+. = . + ((594 - (. & 1023)) & 1023);
+*core.o(.text._Task_BuzzerMain)   /* .text._Task_BuzzerMain 614 bytes, 11013 fetches */
+*core.o(.text._Task_TimeRecordsScreenCreateTimesUI)   /* fill 826 bytes */
+*core.o(.text._sub_8070BEC)   /* fill 2 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*main.o(.text._blend_yuv)   /* .text._blend_yuv 100 bytes, 80 fetches */
+. = . + ((104 - (. & 1023)) & 1023);
+*core.o(.text._Task_ItemBoxMain)   /* .text._Task_ItemBoxMain 224 bytes, 4600 fetches */
+. = . + ((330 - (. & 1023)) & 1023);
+*core.o(.text._Task_RingsScatter_Singleplayer)   /* .text._Task_RingsScatter_Singleplayer 38 bytes, 1200 fetches */
+. = . + ((374 - (. & 1023)) & 1023);
+*main.o(.text._race_cursors)   /* .text._race_cursors 334 bytes, 19010 fetches */
+. = . + ((712 - (. & 1023)) & 1023);
+*core.o(.text._sub_801ED24)   /* .text._sub_801ED24 316 bytes, 63969 fetches */
+*pe_soundbox.o(.text._pe_soundbox_start)   /* fill 1008 bytes */
+*core.o(.text._SpecialStageResultsScreenOnDestroy)   /* fill 2 bytes */
+. = . + ((2 - (. & 1023)) & 1023);
+*core.o(.text._VramMalloc)   /* .text._VramMalloc 134 bytes, 70 fetches */
+. = . + ((144 - (. & 1023)) & 1023);
 *main.o(.text._race_veil)   /* .text._race_veil 100 bytes, 2240 fetches */
+. = . + ((250 - (. & 1023)) & 1023);
+*core.o(.text._UpdateBgAnimationTiles)   /* .text._UpdateBgAnimationTiles 234 bytes, 4400 fetches */
+. = . + ((488 - (. & 1023)) & 1023);
+*main.o(.text._PcfxAudioPlaying)   /* .text._PcfxAudioPlaying 206 bytes, 5653 fetches */
+. = . + ((698 - (. & 1023)) & 1023);
+*core.o(.text._ArcTan2)   /* .text._ArcTan2 194 bytes, 3179 fetches */
+*main.o(.text.unlikely._audio_load_bank)   /* fill 16 bytes */
+. = . + ((920 - (. & 1023)) & 1023);
+*core.o(.text._SpriteVisible)   /* .text._SpriteVisible 174 bytes, 82441 fetches */
+*core.o(.text._CreateEggFrog)   /* fill 942 bytes */
+. = . + ((4 - (. & 1023)) & 1023);
+*core.o(.text._GetInput)   /* .text._GetInput 274 bytes, 63177 fetches */
+. = . + ((280 - (. & 1023)) & 1023);
+*core.o(.text._sub_8018300)   /* .text._sub_8018300 896 bytes, 25155 fetches */
+*core.o(.text._Task_DestructionCutScene3)   /* fill 856 bytes */
+*main.o(.text._PcfxStageBlackout)   /* fill 8 bytes */
+. = . + ((4 - (. & 1023)) & 1023);
+*cdda.o(.text._apply_volume)   /* .text._apply_volume 122 bytes, 6720 fetches */
+. = . + ((128 - (. & 1023)) & 1023);
+*core.o(.text._InitItemBoxGraphics)   /* .text._InitItemBoxGraphics 286 bytes, 1501 fetches */
+. = . + ((428 - (. & 1023)) & 1023);
+*main.o(.text._PcfxVBlankCommit)   /* .text._PcfxVBlankCommit 1404 bytes, 4440 fetches */
+*core.o(.text._Task_MPAttackEffect2)   /* fill 212 bytes */
+. = . + ((8 - (. & 1023)) & 1023);
+*core.o(.text._sub_801E4E4)   /* .text._sub_801E4E4 562 bytes, 59017 fetches */
+*libgamefx.a:filesys.o(.text._filesys_mkdir)   /* fill 36 bytes */
+. = . + ((608 - (. & 1023)) & 1023);
+*main.o(.text._cover_rows)   /* .text._cover_rows 584 bytes, 81655 fetches */
+*main.o(.text._PcfxMenuSprite)   /* fill 846 bytes */
+*core.o(.text._Task_ResultsScreenNewEmeraldSequencePart2)   /* fill 4 bytes */
+. = . + ((8 - (. & 1023)) & 1023);
+*core.o(.text._Player_HandleBoostState)   /* .text._Player_HandleBoostState 182 bytes, 6293 fetches */
+. = . + ((194 - (. & 1023)) & 1023);
+*main.o(.text._audio_pump)   /* .text._audio_pump 976 bytes, 17640 fetches */
+*core.o(.text._sub_804E15C)   /* fill 870 bytes */
+. = . + ((8 - (. & 1023)) & 1023);
+*pe_soundbox.o(.text._pe_soundbox_tick)   /* .text._pe_soundbox_tick 200 bytes, 2800 fetches */
+. = . + ((218 - (. & 1023)) & 1023);
+*main.o(.text._audio_psg_tick)   /* .text._audio_psg_tick 296 bytes, 43786 fetches */
+*libgamefx.a:filesys.o(.text._filesys_remove)   /* fill 36 bytes */
+. = . + ((552 - (. & 1023)) & 1023);
+*core.o(.text._Player_TryMidAirAction)   /* .text._Player_TryMidAirAction 376 bytes, 1380 fetches */
+*main.o(.text._charsel_begin_frame)   /* fill 28 bytes */
+. = . + ((968 - (. & 1023)) & 1023);
+*core.o(.text._Task_RingsMgrMain)   /* .text._Task_RingsMgrMain 970 bytes, 81764 fetches */
+*libgamefx.a:cd.o(.text._cd_wait_status)   /* fill 110 bytes */
+. = . + ((8 - (. & 1023)) & 1023);
+*core.o(.text._Coll_Player_ItemBox)   /* .text._Coll_Player_ItemBox 146 bytes, 2640 fetches */
+. = . + ((154 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_GetPalette_BG)   /* .text._animCmd_GetPalette_BG 132 bytes, 9520 fetches */
+. = . + ((286 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_JumpBack_BG)   /* .text._animCmd_JumpBack_BG 18 bytes, 175 fetches */
+*cdda.o(.text._eris_cdda_first_track)   /* fill 6 bytes */
+. = . + ((322 - (. & 1023)) & 1023);
+*core.o(.text._InputBuffer_NewFrameInput)   /* .text._InputBuffer_NewFrameInput 180 bytes, 17605 fetches */
+. = . + ((504 - (. & 1023)) & 1023);
+*core.o(.text._Player_UpdateHomingPosition)   /* .text._Player_UpdateHomingPosition 276 bytes, 2720 fetches */
+. = . + ((786 - (. & 1023)) & 1023);
+*core.o(.text._sub_8021B08)   /* .text._sub_8021B08 256 bytes, 7772 fetches */
+*core.o(.text._Task_SpotlightBeam)   /* fill 988 bytes */
+*main.o(.text._PcfxStartLocal)   /* fill 12 bytes */
+. = . + ((8 - (. & 1023)) & 1023);
+*core.o(.text._Player_Sonic_TryForwardThrust)   /* .text._Player_Sonic_TryForwardThrust 40 bytes, 563 fetches */
+. = . + ((52 - (. & 1023)) & 1023);
+*core.o(.text._UpdateCamera)   /* .text._UpdateCamera 1346 bytes, 91723 fetches */
+*core.o(.text._Task_PenMove)   /* fill 640 bytes */
+*cdda.o(.text._eris_cdda_last_track)   /* fill 6 bytes */
+. = . + ((10 - (. & 1023)) & 1023);
+*core.o(.text._StageBgUpdate_Zone1Acts12)   /* .text._StageBgUpdate_Zone1Acts12 324 bytes, 178640 fetches */
+. = . + ((336 - (. & 1023)) & 1023);
+*main.o(.text._pose_frame)   /* .text._pose_frame 508 bytes, 15111 fetches */
+*main.o(.text._install_stage_fetch)   /* fill 14 bytes */
+. = . + ((870 - (. & 1023)) & 1023);
+*main.o(.text._draw)   /* .text._draw 3642 bytes, 461382 fetches */
+*core.o(.text._sub_804A1C0)   /* fill 604 bytes */
+*core.o(.text._SpecialStageOnDestroy)   /* fill 2 bytes */
+. = . + ((10 - (. & 1023)) & 1023);
+*core.o(.text._DrawItemBox)   /* .text._DrawItemBox 94 bytes, 3000 fetches */
 . = . + ((104 - (. & 1023)) & 1023);
 *cdda.o(.text._eris_cdda_music_over)   /* .text._eris_cdda_music_over 24 bytes, 1884 fetches */
 . = . + ((128 - (. & 1023)) & 1023);
-*libgamefx.a:sound.o(.text)   /* .text 134 bytes, 2276 fetches */
-*libgamefx.a:cd.o(.text._eris_cd_reset)   /* fill 22 bytes */
-. = . + ((290 - (. & 1023)) & 1023);
-*core.o(.text._sub_802302C)   /* .text._sub_802302C 202 bytes, 2193 fetches */
-. = . + ((492 - (. & 1023)) & 1023);
-*core.o(.text._Task_GameStage)   /* .text._Task_GameStage 782 bytes, 27337 fetches */
-*core.o(.text._sub_80923AC)   /* fill 760 bytes */
-. = . + ((0 - (. & 1023)) & 1023);
-*core.o(.text._Player_TransitionCancelFlyingAndBoost)   /* .text._Player_TransitionCancelFlyingAndBoost 142 bytes, 116 fetches */
-. = . + ((148 - (. & 1023)) & 1023);
-*core.o(.text._Player_HandleGroundMovement)   /* .text._Player_HandleGroundMovement 622 bytes, 7689 fetches */
-. = . + ((776 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_GetTiles)   /* .text._animCmd_GetTiles 118 bytes, 65426 fetches */
-. = . + ((896 - (. & 1023)) & 1023);
-*core.o(.text._sub_801EE64)   /* .text._sub_801EE64 308 bytes, 116350 fetches */
-*core.o(.text._Task_TimeRecordsScreenCreateTimesUI)   /* fill 826 bytes */
-*main.o(.text.unlikely._PcfxCharSelectEnter)   /* fill 4 bytes */
-. = . + ((0 - (. & 1023)) & 1023);
-*main.o(.text._write_sprite_palette)   /* .text._write_sprite_palette 256 bytes, 113 fetches */
-*libgamefx.a:filesys.o(.text._filesys_init)   /* fill 40 bytes */
-. = . + ((296 - (. & 1023)) & 1023);
-*core.o(.text._UpdateScreenDma)   /* .text._UpdateScreenDma 830 bytes, 73812 fetches */
-*core.o(.text._ReceiveRoomEvent_ReachedStageGoal)   /* fill 908 bytes */
-*core.o(.text._m4aSoundMode)   /* fill 2 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._StageBgUpdate_Zone1Acts12)   /* .text._StageBgUpdate_Zone1Acts12 324 bytes, 178642 fetches */
-. = . + ((334 - (. & 1023)) & 1023);
-*main.o(.text._race_cursors)   /* .text._race_cursors 334 bytes, 19011 fetches */
-. = . + ((668 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_JumpBack_BG)   /* .text._animCmd_JumpBack_BG 18 bytes, 175 fetches */
-. = . + ((688 - (. & 1023)) & 1023);
-*core.o(.text._sub_80533B4)   /* .text._sub_80533B4 364 bytes, 147 fetches */
-*core.o(.text._Task_IntroSkyAnim)   /* fill 984 bytes */
-*core.o(.text._m4aSoundVSyncOff)   /* fill 2 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._sub_80246DC)   /* .text._sub_80246DC 348 bytes, 5333 fetches */
-. = . + ((352 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_End)   /* .text._animCmd_End 16 bytes, 92 fetches */
-. = . + ((368 - (. & 1023)) & 1023);
-*core.o(.text._Player_AirInputControls)   /* .text._Player_AirInputControls 160 bytes, 4941 fetches */
-. = . + ((528 - (. & 1023)) & 1023);
-*cdda.o(.text._eris_cdda_music_pump_fields)   /* .text._eris_cdda_music_pump_fields 616 bytes, 20160 fetches */
-*core.o(.text._HandleSpikeMovementHidingDown)   /* fill 888 bytes */
-*main.o(.text.unlikely._PcfxLobbyEnter)   /* fill 6 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*main.o(.text._PcfxStageSuspended)   /* .text._PcfxStageSuspended 174 bytes, 4800 fetches */
-. = . + ((178 - (. & 1023)) & 1023);
-*core.o(.text._sub_80232D0)   /* .text._sub_80232D0 1070 bytes, 42853 fetches */
-*core.o(.text._Task_TimeRecordsScreenCoursesViewMain)   /* fill 788 bytes */
-*core.o(.text._Task_InputRecorder)   /* fill 2 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._Task_LapTriggerInactive)   /* .text._Task_LapTriggerInactive 286 bytes, 4708 fetches */
-. = . + ((296 - (. & 1023)) & 1023);
-*main.o(.text._terrain_update)   /* .text._terrain_update 92 bytes, 600 fetches */
-*main.o(.text._PcfxMenuPalette)   /* fill 6 bytes */
-. = . + ((406 - (. & 1023)) & 1023);
-*core.o(.text._take_reset_request)   /* .text._take_reset_request 18 bytes, 600 fetches */
-. = . + ((424 - (. & 1023)) & 1023);
 *core.o(.text._sub_80229EC)   /* .text._sub_80229EC 338 bytes, 443 fetches */
-. = . + ((764 - (. & 1023)) & 1023);
-*core.o(.text._CollectRemoteRings)   /* .text._CollectRemoteRings 674 bytes, 61230 fetches */
-*core.o(.text._sub_8058264)   /* fill 598 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._PcfxReadBlend)   /* .text._PcfxReadBlend 54 bytes, 3921 fetches */
-. = . + ((56 - (. & 1023)) & 1023);
-*core.o(.text._DmaWait)   /* .text._DmaWait 26 bytes, 840 fetches */
-. = . + ((82 - (. & 1023)) & 1023);
-*main.o(.text._strip)   /* .text._strip 170 bytes, 8454 fetches */
-*cdda.o(.text._eris_cdda_music_stop)   /* fill 36 bytes */
-. = . + ((300 - (. & 1023)) & 1023);
-*core.o(.text._PcfxConsoleExec)   /* .text._PcfxConsoleExec 50 bytes, 4800 fetches */
-. = . + ((360 - (. & 1023)) & 1023);
-*raster.o(.text.raster_irq)   /* .text.raster_irq 488 bytes, 34550 fetches */
-. = . + ((850 - (. & 1023)) & 1023);
-*core.o(.text._Player_HandleInputs)   /* .text._Player_HandleInputs 232 bytes, 11721 fetches */
-*core.o(.text._InitCamera)   /* fill 954 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*cdda.o(.text._position)   /* .text._position 36 bytes, 2800 fetches */
-. = . + ((38 - (. & 1023)) & 1023);
-*core.o(.text._Player_HandleSpriteYOffsetChange)   /* .text._Player_HandleSpriteYOffsetChange 98 bytes, 79 fetches */
-*core.o(.text._sub_806FB00)   /* fill 2 bytes */
-. = . + ((150 - (. & 1023)) & 1023);
-*main.o(.text._menu_screen)   /* .text._menu_screen 26 bytes, 840 fetches */
-. = . + ((178 - (. & 1023)) & 1023);
-*core.o(.text._Task_MapEntity_Toggle_PlayerLayer)   /* .text._Task_MapEntity_Toggle_PlayerLayer 232 bytes, 24633 fetches */
-. = . + ((418 - (. & 1023)) & 1023);
-*core.o(.text._Task_BouncyBarIdle)   /* .text._Task_BouncyBarIdle 458 bytes, 4929 fetches */
-. = . + ((882 - (. & 1023)) & 1023);
-*core.o(.text._BoostEffect_StorePlayerPos)   /* .text._BoostEffect_StorePlayerPos 62 bytes, 7040 fetches */
-*backup.o(.text._PcfxSelectCard)   /* fill 10 bytes */
-. = . + ((966 - (. & 1023)) & 1023);
-*main.o(.text._race_lookup)   /* .text._race_lookup 194 bytes, 64032 fetches */
-*core.o(.text._CreateSpecialStageResultsScreen)   /* fill 876 bytes */
-*core.o(.text._sub_806D5CC)   /* fill 2 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._Player_TryCrouchOrSpinAttack)   /* .text._Player_TryCrouchOrSpinAttack 150 bytes, 2079 fetches */
-. = . + ((160 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_PlaySoundEffect)   /* .text._animCmd_PlaySoundEffect 38 bytes, 60 fetches */
-. = . + ((208 - (. & 1023)) & 1023);
-*core.o(.text._SpriteVisible)   /* .text._SpriteVisible 174 bytes, 82443 fetches */
-. = . + ((382 - (. & 1023)) & 1023);
-*core.o(.text._sub_8021DB8)   /* .text._sub_8021DB8 332 bytes, 2929 fetches */
-. = . + ((720 - (. & 1023)) & 1023);
-*core.o(.text._sub_801412C)   /* .text._sub_801412C 276 bytes, 4802 fetches */
-. = . + ((996 - (. & 1023)) & 1023);
-*core.o(.text._m4aSongNumStop)   /* .text._m4aSongNumStop 114 bytes, 58 fetches */
-*core.o(.text._Task_ScreenMain)   /* fill 924 bytes */
-*core.o(.text._SpecialStageGuardRoboOnDestroy)   /* fill 2 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._Task_Ramp)   /* .text._Task_Ramp 896 bytes, 1512 fetches */
-*core.o(.text._Task_ResultsScreenSequencePart2)   /* fill 4 bytes */
-. = . + ((916 - (. & 1023)) & 1023);
-*main.o(.text._race_art)   /* .text._race_art 878 bytes, 70703 fetches */
-*libgamefx.a:cd.o(.text._eris_scsi_data_in_pseudo)   /* fill 252 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._GetCourseStepSize)   /* .text._GetCourseStepSize 22 bytes, 960 fetches */
-. = . + ((30 - (. & 1023)) & 1023);
-*core.o(.text._sub_8014EFC)   /* .text._sub_8014EFC 440 bytes, 3440 fetches */
-. = . + ((472 - (. & 1023)) & 1023);
-*core.o(.text._sub_800CE94)   /* .text._sub_800CE94 342 bytes, 2614 fetches */
-. = . + ((816 - (. & 1023)) & 1023);
-*core.o(.text._Coll_Player_Enemy_Attack)   /* .text._Coll_Player_Enemy_Attack 678 bytes, 7760 fetches */
-*pe_soundbox.o(.text._pe_fx3_rare)   /* fill 542 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._Coll_Player_Interactable)   /* .text._Coll_Player_Interactable 254 bytes, 672 fetches */
-*core.o(.text._m4aMPlayContinue)   /* fill 36 bytes */
-. = . + ((304 - (. & 1023)) & 1023);
-*core.o(.text._sub_801E4E4)   /* .text._sub_801E4E4 562 bytes, 59018 fetches */
-. = . + ((870 - (. & 1023)) & 1023);
-*core.o(.text._DmaSet)   /* .text._DmaSet 514 bytes, 1526936 fetches */
-*core.o(.text._Task_PlatformBreakParticlesMain)   /* fill 652 bytes */
-*core.o(.text._sub_80714C4)   /* fill 2 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._Task_RingsScatter_MP_Singlepak)   /* .text._Task_RingsScatter_MP_Singlepak 4 bytes, 320 fetches */
-. = . + ((6 - (. & 1023)) & 1023);
-*core.o(.text._RingsScatterSinglepakMain)   /* .text._RingsScatterSinglepakMain 1088 bytes, 41121 fetches */
-*core.o(.text._ApplyItemboxEffect)   /* fill 934 bytes */
-*pe_soundbox.o(.text._pe_soundbox_over)   /* fill 6 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._Task_LapTriggerActive)   /* .text._Task_LapTriggerActive 598 bytes, 147 fetches */
-. = . + ((608 - (. & 1023)) & 1023);
-*main.o(.text._draw)   /* .text._draw 3642 bytes, 489092 fetches */
-*core.o(.text._Task_DestructionCutScene3)   /* fill 856 bytes */
-*core.o(.text._sub_8070BEC)   /* fill 2 bytes */
-. = . + ((2 - (. & 1023)) & 1023);
-*core.o(.text._m4aMPlayPanpotControl)   /* .text._m4aMPlayPanpotControl 72 bytes, 66 fetches */
-. = . + ((74 - (. & 1023)) & 1023);
-*core.o(.text._sub_8021B08)   /* .text._sub_8021B08 256 bytes, 7772 fetches */
-. = . + ((336 - (. & 1023)) & 1023);
-*pe_soundbox.o(.text._pe_soundbox_tick)   /* .text._pe_soundbox_tick 200 bytes, 2800 fetches */
-. = . + ((536 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_GetPalette_BG)   /* .text._animCmd_GetPalette_BG 132 bytes, 9520 fetches */
-. = . + ((668 - (. & 1023)) & 1023);
-*core.o(.text._Player_InitJump)   /* .text._Player_InitJump 290 bytes, 112 fetches */
-*core.o(.text._Task_ResultsScreenNewEmeraldSequencePart2)   /* fill 4 bytes */
-. = . + ((976 - (. & 1023)) & 1023);
-*main.o(.text._PcfxAudioPlaying)   /* .text._PcfxAudioPlaying 206 bytes, 5652 fetches */
-*core.o(.text._Task_802F9F8)   /* fill 856 bytes */
-. = . + ((4 - (. & 1023)) & 1023);
-*libgamefx.a:contrlr.o(.text)   /* .text 124 bytes, 372502 fetches */
-*libgamefx.a:filesys.o(.text._filesys_diskfree)   /* fill 36 bytes */
-. = . + ((170 - (. & 1023)) & 1023);
-*main.o(.text._draw_objects)   /* .text._draw_objects 294 bytes, 6745 fetches */
-. = . + ((464 - (. & 1023)) & 1023);
-*core.o(.text._TaskCreate)   /* .text._TaskCreate 220 bytes, 884 fetches */
-. = . + ((684 - (. & 1023)) & 1023);
-*core.o(.text._PcfxDemoRunning)   /* .text._PcfxDemoRunning 20 bytes, 600 fetches */
-. = . + ((704 - (. & 1023)) & 1023);
-*core.o(.text._sub_8015118)   /* .text._sub_8015118 422 bytes, 8081 fetches */
-*core.o(.text._CreateMultiplayerResultsScreen)   /* fill 902 bytes */
-*main.o(.text._PcfxStartStory)   /* fill 8 bytes */
-. = . + ((4 - (. & 1023)) & 1023);
-*core.o(.text._run_game_frame)   /* .text._run_game_frame 98 bytes, 3000 fetches */
-. = . + ((104 - (. & 1023)) & 1023);
-*core.o(.text._Player_Sonic_TryForwardThrust)   /* .text._Player_Sonic_TryForwardThrust 40 bytes, 563 fetches */
-*core.o(.text._MultiSioStart)   /* fill 36 bytes */
-. = . + ((192 - (. & 1023)) & 1023);
-*main.o(.text._hud_commit)   /* .text._hud_commit 138 bytes, 329800 fetches */
-. = . + ((340 - (. & 1023)) & 1023);
-*main.o(.text.unlikely._main)   /* .text.unlikely._main 1592 bytes, 19139 fetches */
-*libgamefx.a:cd.o(.text._cd_wait_status)   /* fill 110 bytes */
-. = . + ((4 - (. & 1023)) & 1023);
-*core.o(.text._DmaStop)   /* .text._DmaStop 52 bytes, 1560 fetches */
-. = . + ((58 - (. & 1023)) & 1023);
-*core.o(.text._PcfxConsolePresent)   /* .text._PcfxConsolePresent 68 bytes, 6080 fetches */
-. = . + ((126 - (. & 1023)) & 1023);
-*core.o(.text._sub_8029B0C)   /* .text._sub_8029B0C 88 bytes, 1914 fetches */
-. = . + ((220 - (. & 1023)) & 1023);
-*main.o(.text._arena_begin)   /* .text._arena_begin 208 bytes, 159439 fetches */
-. = . + ((434 - (. & 1023)) & 1023);
-*core.o(.text._sub_8022B18)   /* .text._sub_8022B18 338 bytes, 262 fetches */
-. = . + ((776 - (. & 1023)) & 1023);
-*core.o(.text._Task_ItemBoxMain)   /* .text._Task_ItemBoxMain 224 bytes, 4600 fetches */
-. = . + ((1000 - (. & 1023)) & 1023);
-*main.o(.text._update)   /* .text._update 272 bytes, 5252 fetches */
-*core.o(.text._Task_805E480)   /* fill 768 bytes */
-*core.o(.text._SpecialStageResultsScreenOnDestroy)   /* fill 2 bytes */
-. = . + ((6 - (. & 1023)) & 1023);
-*main.o(.text._PcfxVBlankCommit)   /* .text._PcfxVBlankCommit 1154 bytes, 3720 fetches */
-*core.o(.text._sub_804E15C)   /* fill 870 bytes */
-*main.o(.text._PcfxStartLocal)   /* fill 12 bytes */
-. = . + ((8 - (. & 1023)) & 1023);
-*core.o(.text._Player_HandleWalkAnim)   /* .text._Player_HandleWalkAnim 78 bytes, 4488 fetches */
-. = . + ((86 - (. & 1023)) & 1023);
-*core.o(.text._sub_8029AC0)   /* .text._sub_8029AC0 88 bytes, 2530 fetches */
-*cdda.o(.text._eris_cdda_first_track)   /* fill 6 bytes */
-. = . + ((194 - (. & 1023)) & 1023);
-*core.o(.text._TransformSprite)   /* .text._TransformSprite 416 bytes, 20597 fetches */
-. = . + ((616 - (. & 1023)) & 1023);
-*core.o(.text._CreateCollectRingEffect)   /* .text._CreateCollectRingEffect 328 bytes, 424 fetches */
-*main.o(.text._preload_title)   /* fill 22 bytes */
-. = . + ((978 - (. & 1023)) & 1023);
-*core.o(.text._DrawVisibleRings)   /* .text._DrawVisibleRings 798 bytes, 124571 fetches */
-*core.o(.text._Task_TransitionToEscapeSequence)   /* fill 268 bytes */
-. = . + ((8 - (. & 1023)) & 1023);
-*core.o(.text._VramMalloc)   /* .text._VramMalloc 134 bytes, 69 fetches */
-*main.o(.text._gfx_king_set_bat_cg_addr)   /* fill 38 bytes */
-. = . + ((194 - (. & 1023)) & 1023);
-*pe_soundbox.o(.text._pe_soundbox_effect)   /* .text._pe_soundbox_effect 252 bytes, 18011 fetches */
-. = . + ((450 - (. & 1023)) & 1023);
-*core.o(.text._PcfxReadStage)   /* .text._PcfxReadStage 676 bytes, 82626 fetches */
-*core.o(.text._Task_SpikesLeftRightMain)   /* fill 900 bytes */
-*main.o(.text.unlikely._audio_load_bank)   /* fill 16 bytes */
-. = . + ((8 - (. & 1023)) & 1023);
-*core.o(.text._m4aMPlayVolumeControl)   /* .text._m4aMPlayVolumeControl 74 bytes, 66 fetches */
-. = . + ((84 - (. & 1023)) & 1023);
-*core.o(.text._PcfxLinkExec)   /* .text._PcfxLinkExec 188 bytes, 14560 fetches */
-*main.o(.text._PcfxTitleRequest)   /* fill 20 bytes */
-. = . + ((304 - (. & 1023)) & 1023);
-*main.o(.text._audio_psg_tick)   /* .text._audio_psg_tick 296 bytes, 39674 fetches */
-*main.o(.text._PcfxSceneGlow)   /* fill 20 bytes */
-. = . + ((632 - (. & 1023)) & 1023);
-*main.o(.text._bind_racer)   /* .text._bind_racer 150 bytes, 39132 fetches */
-. = . + ((782 - (. & 1023)) & 1023);
-*core.o(.text._Task_BuzzerMain)   /* .text._Task_BuzzerMain 614 bytes, 11012 fetches */
-*core.o(.text._CreateMultiplayerLobbyScreen)   /* fill 656 bytes */
-. = . + ((16 - (. & 1023)) & 1023);
-*core.o(.text._Task_StagePaletteLoader)   /* .text._Task_StagePaletteLoader 50 bytes, 3640 fetches */
-. = . + ((70 - (. & 1023)) & 1023);
-*core.o(.text._VBlankIntr)   /* .text._VBlankIntr 552 bytes, 11640 fetches */
-. = . + ((632 - (. & 1023)) & 1023);
-*main.o(.text._PcfxSceneBackground)   /* .text._PcfxSceneBackground 1080 bytes, 27280 fetches */
-*main.o(.text.unlikely._PcfxSpecialStageEnter)   /* fill 340 bytes */
-. = . + ((16 - (. & 1023)) & 1023);
-*main.o(.text._push_band)   /* .text._push_band 98 bytes, 1680 fetches */
-. = . + ((122 - (. & 1023)) & 1023);
-*core.o(.text._sub_8029BB8)   /* .text._sub_8029BB8 252 bytes, 5633 fetches */
-. = . + ((380 - (. & 1023)) & 1023);
-*core.o(.text._sub_8021C4C)   /* .text._sub_8021C4C 410 bytes, 4226 fetches */
-. = . + ((792 - (. & 1023)) & 1023);
-*core.o(.text._DisplaySprite)   /* .text._DisplaySprite 920 bytes, 351888 fetches */
-*core.o(.text._CreateEntity_Madillo)   /* fill 342 bytes */
-. = . + ((18 - (. & 1023)) & 1023);
-*core.o(.text._ArcTan2)   /* .text._ArcTan2 194 bytes, 3179 fetches */
-*main.o(.text._PcfxStartDemo)   /* fill 8 bytes */
-. = . + ((232 - (. & 1023)) & 1023);
-*core.o(.text._sub_8024B10)   /* .text._sub_8024B10 976 bytes, 60448 fetches */
-*main.o(.text._PcfxMenuSprite)   /* fill 846 bytes */
-. = . + ((18 - (. & 1023)) & 1023);
-*core.o(.text._sub_8021BE0)   /* .text._sub_8021BE0 120 bytes, 30 fetches */
-*main.o(.text._read32)   /* fill 42 bytes */
-. = . + ((194 - (. & 1023)) & 1023);
-*main.o(.text._palette_blank)   /* .text._palette_blank 214 bytes, 363 fetches */
-*core.o(.text._SpecialStageOnDestroy)   /* fill 2 bytes */
-. = . + ((422 - (. & 1023)) & 1023);
-*core.o(.text._ClearOamBufferDma)   /* .text._ClearOamBufferDma 258 bytes, 27501 fetches */
-. = . + ((690 - (. & 1023)) & 1023);
-*core.o(.text._CheckItemBoxPlayerCollision)   /* .text._CheckItemBoxPlayerCollision 132 bytes, 3960 fetches */
-. = . + ((824 - (. & 1023)) & 1023);
-*core.o(.text._sub_8016D20)   /* .text._sub_8016D20 752 bytes, 2160 fetches */
-*libgamefx.a:filesys_asm.o(.text)   /* fill 492 bytes */
-. = . + ((22 - (. & 1023)) & 1023);
+. = . + ((478 - (. & 1023)) & 1023);
+*core.o(.text._DmaSet)   /* .text._DmaSet 514 bytes, 1526937 fetches */
+*main.o(.text.unlikely._race_fade_field)   /* fill 30 bytes */
+. = . + ((10 - (. & 1023)) & 1023);
+*core.o(.text._sub_801707C)   /* .text._sub_801707C 1648 bytes, 2381 fetches */
+*main.o(.text.unlikely._PcfxCutsceneEnter)   /* fill 390 bytes */
+. = . + ((14 - (. & 1023)) & 1023);
 *core.o(.text._Task_StageWaterTask)   /* .text._Task_StageWaterTask 526 bytes, 7000 fetches */
-. = . + ((554 - (. & 1023)) & 1023);
-*core.o(.text._PcfxLinkPresent)   /* .text._PcfxLinkPresent 380 bytes, 28482 fetches */
-. = . + ((936 - (. & 1023)) & 1023);
-*core.o(.text._ArcTan)   /* .text._ArcTan 78 bytes, 3660 fetches */
-. = . + ((1016 - (. & 1023)) & 1023);
-*core.o(.text._act_grid)   /* .text._act_grid 18 bytes, 1650 fetches */
-*main.o(.text._PcfxStageBlackout)   /* fill 8 bytes */
-. = . + ((32 - (. & 1023)) & 1023);
-*core.o(.text._DrawBackground)   /* .text._DrawBackground 372 bytes, 49280 fetches */
-*cdda.o(.text._eris_cdda_last_track)   /* fill 6 bytes */
-. = . + ((422 - (. & 1023)) & 1023);
-*main.o(.text._present_scroll)   /* .text._present_scroll 1302 bytes, 9840 fetches */
-*core.o(.text._Player_Cream_Flying)   /* fill 344 bytes */
-. = . + ((32 - (. & 1023)) & 1023);
-*core.o(.text._MPlayStart)   /* .text._MPlayStart 54 bytes, 3594 fetches */
-. = . + ((88 - (. & 1023)) & 1023);
-*main.o(.text._race_pad)   /* .text._race_pad 102 bytes, 8640 fetches */
-*core.o(.text._CreateMultiplayerSinglePakResultsScreen)   /* fill 6 bytes */
-. = . + ((210 - (. & 1023)) & 1023);
-*core.o(.text._GetInput)   /* .text._GetInput 274 bytes, 61038 fetches */
-. = . + ((486 - (. & 1023)) & 1023);
-*main.o(.text._PcfxAudioTrigger)   /* .text._PcfxAudioTrigger 1628 bytes, 41437 fetches */
-*core.o(.text._Task_BossRunManagerMain)   /* fill 976 bytes */
-. = . + ((32 - (. & 1023)) & 1023);
-*core.o(.text._sub_8023128)   /* .text._sub_8023128 178 bytes, 3071 fetches */
-*core.o(.text._CourseSelectionScreenOnDestroy)   /* fill 8 bytes */
-. = . + ((232 - (. & 1023)) & 1023);
-*core.o(.text._Player_HandleBoostState)   /* .text._Player_HandleBoostState 182 bytes, 6293 fetches */
-. = . + ((424 - (. & 1023)) & 1023);
-*core.o(.text._sub_8022C44)   /* .text._sub_8022C44 320 bytes, 196 fetches */
-. = . + ((746 - (. & 1023)) & 1023);
-*memory.o(.text._memset)   /* .text._memset 176 bytes, 160600 fetches */
-. = . + ((922 - (. & 1023)) & 1023);
-*core.o(.text._Task_UpdateCamera)   /* .text._Task_UpdateCamera 28 bytes, 3520 fetches */
-*main.o(.text._install_stage_fetch)   /* fill 14 bytes */
-. = . + ((978 - (. & 1023)) & 1023);
-*core.o(.text._Task_BrakingDustEffectRelated)   /* .text._Task_BrakingDustEffectRelated 2 bytes, 440 fetches */
-*core.o(.text._TaskDestructor_RingsScatter)   /* fill 10 bytes */
-. = . + ((1002 - (. & 1023)) & 1023);
-*main.o(.text._race_draw)   /* .text._race_draw 948 bytes, 223250 fetches */
-*main.o(.text.unlikely._show_boot_screen)   /* fill 116 bytes */
-. = . + ((32 - (. & 1023)) & 1023);
-*core.o(.text._Player_TryMidAirAction)   /* .text._Player_TryMidAirAction 376 bytes, 1380 fetches */
+. = . + ((552 - (. & 1023)) & 1023);
+*core.o(.text._m4aMPlayPanpotControl)   /* .text._m4aMPlayPanpotControl 72 bytes, 60 fetches */
+. = . + ((626 - (. & 1023)) & 1023);
+*core.o(.text._sub_8021BE0)   /* .text._sub_8021BE0 120 bytes, 30 fetches */
+*cdda.o(.text._eris_cdda_music_stop)   /* fill 36 bytes */
+. = . + ((796 - (. & 1023)) & 1023);
+*core.o(.text._VBlankIntr)   /* .text._VBlankIntr 552 bytes, 11520 fetches */
+*core.o(.text._sub_804655C)   /* fill 700 bytes */
 *core.o(.text._sub_8050BD8)   /* fill 4 bytes */
-*core.o(.text._TaskDestructor_BossRunManager)   /* fill 2 bytes */
-. = . + ((426 - (. & 1023)) & 1023);
-*main.o(.text._wait_pcfx_field)   /* .text._wait_pcfx_field 534 bytes, 8057163 fetches */
-*libgamefx.a:filesys.o(.text._filesys_mkdir)   /* fill 36 bytes */
-. = . + ((1002 - (. & 1023)) & 1023);
-*core.o(.text._act_metatiles)   /* .text._act_metatiles 14 bytes, 1320 fetches */
-. = . + ((1018 - (. & 1023)) & 1023);
-*core.o(.text._Player_Idle)   /* .text._Player_Idle 424 bytes, 18330 fetches */
-*core.o(.text._RenderScoresAnim)   /* fill 624 bytes */
-. = . + ((32 - (. & 1023)) & 1023);
-*core.o(.text._sub_8022F58)   /* .text._sub_8022F58 114 bytes, 34 fetches */
-*libgamefx.a:cd.o(.text._cd_drain)   /* fill 88 bytes */
-. = . + ((234 - (. & 1023)) & 1023);
-*core.o(.text._VBlankIntrWait)   /* .text._VBlankIntrWait 160 bytes, 5160 fetches */
-*libgamefx.a:filesys.o(.text._filesys_remove)   /* fill 36 bytes */
-. = . + ((442 - (. & 1023)) & 1023);
-*core.o(.text._sub_801707C)   /* .text._sub_801707C 1648 bytes, 2380 fetches */
-*core.o(.text._sub_8045564)   /* fill 1000 bytes */
-*core.o(.text._sub_8050DC4)   /* fill 2 bytes */
-. = . + ((34 - (. & 1023)) & 1023);
-*main.o(.text._race_companion_frame)   /* .text._race_companion_frame 110 bytes, 7434 fetches */
-*main.o(.text._start_from_title)   /* fill 82 bytes */
-. = . + ((238 - (. & 1023)) & 1023);
-*core.o(.text._Player_Jumping)   /* .text._Player_Jumping 464 bytes, 8418 fetches */
-. = . + ((706 - (. & 1023)) & 1023);
-*core.o(.text._Task_StageMusicManager)   /* .text._Task_StageMusicManager 622 bytes, 25522 fetches */
-*core.o(.text._Player_Knuckles_Glide_MainUpdate)   /* fill 748 bytes */
-*core.o(.text._TaskDestructor_80743B8)   /* fill 2 bytes */
-. = . + ((42 - (. & 1023)) & 1023);
-*core.o(.text._sub_8014350)   /* .text._sub_8014350 314 bytes, 4962 fetches */
-. = . + ((360 - (. & 1023)) & 1023);
-*main.o(.text._raster_blank)   /* .text._raster_blank 346 bytes, 23523 fetches */
-. = . + ((710 - (. & 1023)) & 1023);
-*core.o(.text._BoostEffect_StorePlayerState)   /* .text._BoostEffect_StorePlayerState 114 bytes, 12763 fetches */
-*core.o(.text._sub_8050BE4)   /* fill 4 bytes */
-. = . + ((840 - (. & 1023)) & 1023);
-*core.o(.text._Task_CollectRingEffect)   /* .text._Task_CollectRingEffect 166 bytes, 4968 fetches */
-. = . + ((1012 - (. & 1023)) & 1023);
-*core.o(.text._UpdateCamera)   /* .text._UpdateCamera 1346 bytes, 91724 fetches */
-*core.o(.text._sub_8057348)   /* fill 742 bytes */
-*core.o(.text._sub_80729D4)   /* fill 2 bytes */
-. = . + ((46 - (. & 1023)) & 1023);
-*core.o(.text._Task_MultiplayerEventMgr_Send)   /* .text._Task_MultiplayerEventMgr_Send 306 bytes, 26242 fetches */
-*core.o(.text._TaskDestructor_RingsMgr)   /* fill 20 bytes */
-. = . + ((384 - (. & 1023)) & 1023);
-*core.o(.text._sub_802203C)   /* .text._sub_802203C 326 bytes, 2188 fetches */
-. = . + ((720 - (. & 1023)) & 1023);
-*core.o(.text._Player_TouchGround)   /* .text._Player_TouchGround 186 bytes, 43 fetches */
-. = . + ((920 - (. & 1023)) & 1023);
-*core.o(.text._sub_801ED24)   /* .text._sub_801ED24 316 bytes, 63968 fetches */
-*core.o(.text._Task_OptionsScreenFadeOutToDeleteScreen)   /* fill 842 bytes */
-*core.o(.text._sub_8050BF0)   /* fill 4 bytes */
-. = . + ((48 - (. & 1023)) & 1023);
-*core.o(.text._sub_8018300)   /* .text._sub_8018300 896 bytes, 25155 fetches */
-*libc.a:lib_a-memcmp.o(.text)   /* fill 68 bytes */
-. = . + ((1020 - (. & 1023)) & 1023);
-*cdda.o(.text._apply_volume)   /* .text._apply_volume 122 bytes, 6720 fetches */
-*core.o(.text._Task_804AB24)   /* fill 946 bytes */
-. = . + ((54 - (. & 1023)) & 1023);
-*core.o(.text._IntrMain)   /* .text._IntrMain 152 bytes, 2040 fetches */
-*core.o(.text._TaskDestructor_SpawnAirBubbles)   /* fill 20 bytes */
-. = . + ((240 - (. & 1023)) & 1023);
-*main.o(.text._run)   /* .text._run 880 bytes, 328764 fetches */
-*core.o(.text._sub_8041D34)   /* fill 976 bytes */
-. = . + ((60 - (. & 1023)) & 1023);
-*main.o(.text._audio_pump)   /* .text._audio_pump 976 bytes, 18760 fetches */
-*main.o(.text._menu_wedge_commit)   /* fill 38 bytes */
-. = . + ((62 - (. & 1023)) & 1023);
-*core.o(.text._AwardRing)   /* .text._AwardRing 122 bytes, 54 fetches */
-*main.o(.text._draw_mode)   /* fill 116 bytes */
-. = . + ((312 - (. & 1023)) & 1023);
-*main.o(.text._race_runners)   /* .text._race_runners 598 bytes, 226803 fetches */
-. = . + ((924 - (. & 1023)) & 1023);
-*core.o(.text._Player_HandleWater)   /* .text._Player_HandleWater 680 bytes, 15841 fetches */
-*main.o(.text.unlikely._charsel_load_bg)   /* fill 504 bytes */
-. = . + ((72 - (. & 1023)) & 1023);
-*core.o(.text._ProcessVramGraphicsCopyQueue)   /* .text._ProcessVramGraphicsCopyQueue 298 bytes, 12320 fetches */
-*core.o(.text._sub_8072FD4)   /* fill 2 bytes */
-. = . + ((386 - (. & 1023)) & 1023);
-*core.o(.text._sub_8021EE4)   /* .text._sub_8021EE4 326 bytes, 628 fetches */
-*core.o(.text._sub_8050DF8)   /* fill 4 bytes */
-. = . + ((728 - (. & 1023)) & 1023);
-*main.o(.text._sprite_commit_sat)   /* .text._sprite_commit_sat 200 bytes, 131364 fetches */
-*libgamefx.a:filesys.o(.text._filesys_load_file)   /* fill 176 bytes */
-. = . + ((80 - (. & 1023)) & 1023);
-*libgamefx.a:llvm_rt.o(.text)   /* .text 22 bytes, 34764 fetches */
-. = . + ((108 - (. & 1023)) & 1023);
-*main.o(.text._PcfxAudioStop)   /* .text._PcfxAudioStop 292 bytes, 100 fetches */
-*main.o(.text._PcfxSpecialStageExit)   /* fill 30 bytes */
-. = . + ((442 - (. & 1023)) & 1023);
-*main.o(.text._audio_stop_psg)   /* .text._audio_stop_psg 206 bytes, 156 fetches */
-. = . + ((656 - (. & 1023)) & 1023);
-*core.o(.text._sub_801EF94)   /* .text._sub_801EF94 232 bytes, 138756 fetches */
-. = . + ((888 - (. & 1023)) & 1023);
-*core.o(.text._Task_PlayerMain)   /* .text._Task_PlayerMain 796 bytes, 40278 fetches */
-*core.o(.text._sub_806DEA4)   /* fill 432 bytes */
-. = . + ((80 - (. & 1023)) & 1023);
-*main.o(.text._pcfx_keys)   /* .text._pcfx_keys 108 bytes, 11641 fetches */
-*core.o(.text._sub_8015500)   /* fill 114 bytes */
-. = . + ((314 - (. & 1023)) & 1023);
-*core.o(.text._CallPlayerTransition)   /* .text._CallPlayerTransition 590 bytes, 4867 fetches */
-*core.o(.text._Task_ResultsScreenSequencePart1)   /* fill 192 bytes */
-. = . + ((84 - (. & 1023)) & 1023);
-*core.o(.text._sub_8023748)   /* .text._sub_8023748 344 bytes, 4400 fetches */
-*core.o(.text._SeedRng)   /* fill 18 bytes */
-. = . + ((458 - (. & 1023)) & 1023);
-*core.o(.text._Coll_Player_Platform)   /* .text._Coll_Player_Platform 286 bytes, 4960 fetches */
-. = . + ((748 - (. & 1023)) & 1023);
-*core.o(.text._TaskMainDummy1)   /* .text._TaskMainDummy1 2 bytes, 440 fetches */
-. = . + ((750 - (. & 1023)) & 1023);
-*core.o(.text._TaskMainDummy2)   /* .text._TaskMainDummy2 2 bytes, 440 fetches */
-. = . + ((752 - (. & 1023)) & 1023);
-*core.o(.text._Task_RingsMgrMain)   /* .text._Task_RingsMgrMain 970 bytes, 81762 fetches */
-*core.o(.text._Task_8060D34)   /* fill 400 bytes */
-*core.o(.text._TaskDestructor_Interactable094)   /* fill 2 bytes */
-. = . + ((90 - (. & 1023)) & 1023);
-*main.o(.text._draw_object_list)   /* .text._draw_object_list 2206 bytes, 673903 fetches */
-*core.o(.text._Task_80426C4)   /* fill 850 bytes */
-*core.o(.text._TaskDestructor_NoteBlock)   /* fill 4 bytes */
-. = . + ((92 - (. & 1023)) & 1023);
-*main.o(.text._place_object)   /* .text._place_object 1072 bytes, 40503 fetches */
-*core.o(.text._sub_802E49C)   /* fill 964 bytes */
-*core.o(.text._PlayerFn_Cmd_HandlePhysics)   /* fill 4 bytes */
-*core.o(.text._TaskDestructor_Interactable093)   /* fill 2 bytes */
-. = . + ((98 - (. & 1023)) & 1023);
-*core.o(.text._sub_80228C0)   /* .text._sub_80228C0 338 bytes, 13874 fetches */
+. = . + ((16 - (. & 1023)) & 1023);
+*core.o(.text._m4aSoundMain)   /* .text._m4aSoundMain 98 bytes, 4480 fetches */
+. = . + ((122 - (. & 1023)) & 1023);
+*main.o(.text._race_view)   /* .text._race_view 1010 bytes, 62552 fetches */
+*core.o(.text._TimeRecordsScreenCreateCoursesViewUI)   /* fill 912 bytes */
 *core.o(.text._TaskDestructor_BrakingDustEffectRelated)   /* fill 10 bytes */
-. = . + ((458 - (. & 1023)) & 1023);
-*core.o(.text._sub_80039E4)   /* .text._sub_80039E4 12 bytes, 1760 fetches */
-. = . + ((474 - (. & 1023)) & 1023);
-*core.o(.text._DrawItemBox)   /* .text._DrawItemBox 94 bytes, 3000 fetches */
-*core.o(.text._animCmd_8_BG)   /* fill 14 bytes */
-. = . + ((594 - (. & 1023)) & 1023);
-*core.o(.text._sub_8018120)   /* .text._sub_8018120 228 bytes, 3040 fetches */
+. = . + ((18 - (. & 1023)) & 1023);
+*core.o(.text._PcfxReadStage)   /* .text._PcfxReadStage 676 bytes, 82627 fetches */
+*core.o(.text._sub_8050BE4)   /* fill 4 bytes */
+. = . + ((712 - (. & 1023)) & 1023);
+*core.o(.text._DmaStop)   /* .text._DmaStop 52 bytes, 1560 fetches */
+*main.o(.text.unlikely._cutscene_ease)   /* fill 28 bytes */
+. = . + ((804 - (. & 1023)) & 1023);
+*main.o(.text._arena_take)   /* .text._arena_take 392 bytes, 13148 fetches */
+*core.o(.text._Task_802F9F8)   /* fill 856 bytes */
+*core.o(.text._CourseSelectionScreenOnDestroy)   /* fill 8 bytes */
+. = . + ((24 - (. & 1023)) & 1023);
+*main.o(.text._sprite_queue)   /* .text._sprite_queue 352 bytes, 593291 fetches */
+. = . + ((376 - (. & 1023)) & 1023);
+*core.o(.text._Task_PlayerMain)   /* .text._Task_PlayerMain 796 bytes, 40275 fetches */
+*core.o(.text._HandleSpikeMovementHidingDown)   /* fill 888 bytes */
+. = . + ((24 - (. & 1023)) & 1023);
+*core.o(.text._m4aSongNumStart)   /* .text._m4aSongNumStart 38 bytes, 110 fetches */
+. = . + ((64 - (. & 1023)) & 1023);
+*core.o(.text._sub_802486C)   /* .text._sub_802486C 404 bytes, 17619 fetches */
+. = . + ((480 - (. & 1023)) & 1023);
+*core.o(.text._DisplaySprite)   /* .text._DisplaySprite 920 bytes, 351721 fetches */
+*core.o(.text._Player_Rolling)   /* fill 656 bytes */
+*cdda.o(.text._eris_cdda_music_release)   /* fill 6 bytes */
+. = . + ((26 - (. & 1023)) & 1023);
+*core.o(.text._ProcessVramGraphicsCopyQueue)   /* .text._ProcessVramGraphicsCopyQueue 298 bytes, 12760 fetches */
+. = . + ((336 - (. & 1023)) & 1023);
+*core.o(.text._Player_Uncurl)   /* .text._Player_Uncurl 416 bytes, 7253 fetches */
+*main.o(.text._chip_music_stop)   /* fill 46 bytes */
+. = . + ((810 - (. & 1023)) & 1023);
+*core.o(.text._UpdateScreenDma)   /* .text._UpdateScreenDma 830 bytes, 79816 fetches */
+*core.o(.text._CreateEntity_Koura)   /* fill 422 bytes */
+. = . + ((26 - (. & 1023)) & 1023);
+*core.o(.text._sub_80246DC)   /* .text._sub_80246DC 348 bytes, 5334 fetches */
+. = . + ((376 - (. & 1023)) & 1023);
+*main.o(.text._race_pad)   /* .text._race_pad 102 bytes, 8640 fetches */
+. = . + ((482 - (. & 1023)) & 1023);
+*main.o(.text._race_companion_frame)   /* .text._race_companion_frame 110 bytes, 7453 fetches */
+*core.o(.text._CreateMultiplayerSinglePakResultsScreen)   /* fill 6 bytes */
+. = . + ((610 - (. & 1023)) & 1023);
+*core.o(.text._Player_Idle)   /* .text._Player_Idle 424 bytes, 18332 fetches */
+*core.o(.text._TaskDestructor_BossRunManager)   /* fill 2 bytes */
+. = . + ((26 - (. & 1023)) & 1023);
+*core.o(.text._m4aMPlayVolumeControl)   /* .text._m4aMPlayVolumeControl 74 bytes, 66 fetches */
+. = . + ((100 - (. & 1023)) & 1023);
+*core.o(.text._Player_HandleGroundMovement)   /* .text._Player_HandleGroundMovement 622 bytes, 7689 fetches */
+. = . + ((724 - (. & 1023)) & 1023);
+*core.o(.text._sub_8016D20)   /* .text._sub_8016D20 752 bytes, 2160 fetches */
+*core.o(.text._HandleCannonBombTrigger)   /* fill 588 bytes */
+. = . + ((28 - (. & 1023)) & 1023);
+*core.o(.text._TasksExec)   /* .text._TasksExec 260 bytes, 154497 fetches */
+. = . + ((292 - (. & 1023)) & 1023);
+*core.o(.text._Task_GameStage)   /* .text._Task_GameStage 782 bytes, 27344 fetches */
+*core.o(.text._Task_IntroSkyAnim)   /* fill 984 bytes */
+*core.o(.text._sub_8050BF0)   /* fill 4 bytes */
+. = . + ((28 - (. & 1023)) & 1023);
+*core.o(.text._PcfxLinkExec)   /* .text._PcfxLinkExec 188 bytes, 14560 fetches */
+. = . + ((224 - (. & 1023)) & 1023);
+*core.o(.text._Player_TouchGround)   /* .text._Player_TouchGround 186 bytes, 43 fetches */
+. = . + ((410 - (. & 1023)) & 1023);
+*core.o(.text._Task_StageUIMain)   /* .text._Task_StageUIMain 2152 bytes, 75720 fetches */
+*main.o(.text.unlikely._chip_play)   /* fill 522 bytes */
+. = . + ((28 - (. & 1023)) & 1023);
+*core.o(.text._IwramMalloc)   /* .text._IwramMalloc 148 bytes, 631 fetches */
+. = . + ((176 - (. & 1023)) & 1023);
+*core.o(.text._sub_8023128)   /* .text._sub_8023128 178 bytes, 3071 fetches */
+*core.o(.text._sub_8050DF8)   /* fill 4 bytes */
+*core.o(.text._TaskDestructor_NoteBlock)   /* fill 4 bytes */
+. = . + ((376 - (. & 1023)) & 1023);
+*libgamefx.a:vdc.o(.text)   /* .text 1490 bytes, 6812 fetches */
+*core.o(.text._CreateFlyingAnimal)   /* fill 198 bytes */
+. = . + ((30 - (. & 1023)) & 1023);
+*core.o(.text._Player_HandleSpriteYOffsetChange)   /* .text._Player_HandleSpriteYOffsetChange 98 bytes, 79 fetches */
+. = . + ((128 - (. & 1023)) & 1023);
+*core.o(.text._sub_8022C44)   /* .text._sub_8022C44 320 bytes, 196 fetches */
+. = . + ((448 - (. & 1023)) & 1023);
+*main.o(.text._race_runners)   /* .text._race_runners 598 bytes, 226759 fetches */
+*core.o(.text._PlayerFn_Cmd_HandlePhysics)   /* fill 4 bytes */
+. = . + ((40 - (. & 1023)) & 1023);
+*libgamefx.a:llvm_rt.o(.text)   /* .text 22 bytes, 34763 fetches */
+. = . + ((64 - (. & 1023)) & 1023);
+*core.o(.text._Player_HandleWalkAnim)   /* .text._Player_HandleWalkAnim 78 bytes, 4488 fetches */
+. = . + ((148 - (. & 1023)) & 1023);
+*core.o(.text._PcfxConsolePresent)   /* .text._PcfxConsolePresent 68 bytes, 5440 fetches */
+. = . + ((228 - (. & 1023)) & 1023);
+*cdda.o(.text._eris_cdda_music_pump_fields)   /* .text._eris_cdda_music_pump_fields 636 bytes, 20720 fetches */
 *core.o(.text._CallSetStageSpawnPos)   /* fill 4 bytes */
+*core.o(.text._sub_8050DC4)   /* fill 2 bytes */
+*core.o(.text._TaskDestructor_80743B8)   /* fill 2 bytes */
+. = . + ((886 - (. & 1023)) & 1023);
+*core.o(.text._sub_80232D0)   /* .text._sub_80232D0 1070 bytes, 42849 fetches */
+*core.o(.text._Player_Cream_InitFlying)   /* fill 126 bytes */
+. = . + ((46 - (. & 1023)) & 1023);
+*main.o(.text._arena_begin)   /* .text._arena_begin 208 bytes, 159440 fetches */
+. = . + ((260 - (. & 1023)) & 1023);
+*core.o(.text._ClearOamBufferDma)   /* .text._ClearOamBufferDma 258 bytes, 29040 fetches */
+*main.o(.text._preload_title)   /* fill 22 bytes */
+. = . + ((554 - (. & 1023)) & 1023);
+*pe_soundbox.o(.text._pe_soundbox_effect)   /* .text._pe_soundbox_effect 252 bytes, 18011 fetches */
+*main.o(.text._PcfxRecordScroll)   /* fill 70 bytes */
+. = . + ((890 - (. & 1023)) & 1023);
+*core.o(.text._ProcessOamBuffers)   /* .text._ProcessOamBuffers 652 bytes, 195827 fetches */
+*core.o(.text._sub_8051928)   /* fill 544 bytes */
+. = . + ((52 - (. & 1023)) & 1023);
+*core.o(.text._Player_AirInputControls)   /* .text._Player_AirInputControls 160 bytes, 4941 fetches */
+*core.o(.text._sub_80729D4)   /* fill 2 bytes */
+*core.o(.text._sub_8072FD4)   /* fill 2 bytes */
+. = . + ((230 - (. & 1023)) & 1023);
+*core.o(.text._sub_8029AC0)   /* .text._sub_8029AC0 88 bytes, 2530 fetches */
+. = . + ((322 - (. & 1023)) & 1023);
+*core.o(.text._sub_8022190)   /* .text._sub_8022190 118 bytes, 3958 fetches */
+. = . + ((446 - (. & 1023)) & 1023);
+*main.o(.text._audio_stop_psg)   /* .text._audio_stop_psg 206 bytes, 156 fetches */
+*core.o(.text._TaskDestructor_Interactable094)   /* fill 2 bytes */
+. = . + ((666 - (. & 1023)) & 1023);
+*main.o(.text._strip)   /* .text._strip 170 bytes, 8454 fetches */
+*core.o(.text._Player_8013B6C)   /* fill 72 bytes */
+. = . + ((920 - (. & 1023)) & 1023);
+*core.o(.text._sub_8023260)   /* .text._sub_8023260 110 bytes, 5954 fetches */
+*core.o(.text._m4aMPlayFadeOut)   /* fill 34 bytes */
+. = . + ((54 - (. & 1023)) & 1023);
+*core.o(.text._Player_InitUncurl)   /* .text._Player_InitUncurl 192 bytes, 34 fetches */
+*core.o(.text._TaskDestructor_Interactable093)   /* fill 2 bytes */
+. = . + ((262 - (. & 1023)) & 1023);
+*core.o(.text._PcfxConsoleExec)   /* .text._PcfxConsoleExec 50 bytes, 4161 fetches */
+*core.o(.text._animCmd_End_BG)   /* fill 16 bytes */
+. = . + ((340 - (. & 1023)) & 1023);
+*main.o(.text._race_art)   /* .text._race_art 878 bytes, 70583 fetches */
+*core.o(.text._LoadSaveGame)   /* fill 866 bytes */
 *core.o(.text._TaskDestructor_GravityToggle)   /* fill 2 bytes */
-. = . + ((844 - (. & 1023)) & 1023);
-*main.o(.text._screen_fade)   /* .text._screen_fade 370 bytes, 9000 fetches */
-*libgamefx.a:cd.o(.text._cd_drain_to_bus_free)   /* fill 152 bytes */
+*core.o(.text._TaskDestructor_HalfPipe)   /* fill 2 bytes */
+. = . + ((58 - (. & 1023)) & 1023);
+*core.o(.text._PcfxSelectConsole)   /* .text._PcfxSelectConsole 276 bytes, 1109929 fetches */
+. = . + ((344 - (. & 1023)) & 1023);
+*main.o(.text._present_scroll)   /* .text._present_scroll 1302 bytes, 9840 fetches */
+*core.o(.text._sub_8045368)   /* fill 446 bytes */
+. = . + ((58 - (. & 1023)) & 1023);
+*core.o(.text._CheckItemBoxPlayerCollision)   /* .text._CheckItemBoxPlayerCollision 132 bytes, 3960 fetches */
+. = . + ((194 - (. & 1023)) & 1023);
+*core.o(.text._Player_ApplyBoostPhysics)   /* .text._Player_ApplyBoostPhysics 90 bytes, 8429 fetches */
+*main.o(.text.unlikely._cutscene_load)   /* fill 50 bytes */
 . = . + ((346 - (. & 1023)) & 1023);
+*core.o(.text._Task_LapTriggerActive)   /* .text._Task_LapTriggerActive 598 bytes, 147 fetches */
+*core.o(.text._Player_Cream_InitMidAirChaoAttack)   /* fill 126 bytes */
+. = . + ((58 - (. & 1023)) & 1023);
 *core.o(.text._sub_801E6D4)   /* .text._sub_801E6D4 1314 bytes, 1572 fetches */
 *core.o(.text._Task_804AD68)   /* fill 724 bytes */
+. = . + ((60 - (. & 1023)) & 1023);
+*core.o(.text._TaskCreate)   /* .text._TaskCreate 220 bytes, 884 fetches */
+. = . + ((280 - (. & 1023)) & 1023);
+*core.o(.text._sub_800CE94)   /* .text._sub_800CE94 342 bytes, 2614 fetches */
+. = . + ((628 - (. & 1023)) & 1023);
+*core.o(.text._UpdateSpriteAnimation)   /* .text._UpdateSpriteAnimation 404 bytes, 132295 fetches */
+*main.o(.text._pose_address)   /* fill 46 bytes */
+. = . + ((66 - (. & 1023)) & 1023);
+*core.o(.text._Player_HandleInputs)   /* .text._Player_HandleInputs 232 bytes, 11722 fetches */
+*core.o(.text._m4aMPlayContinue)   /* fill 36 bytes */
 . = . + ((348 - (. & 1023)) & 1023);
-*core.o(.text._TasksExec)   /* .text._TasksExec 260 bytes, 154498 fetches */
-*main.o(.text._PcfxMenuWedge)   /* fill 12 bytes */
-. = . + ((632 - (. & 1023)) & 1023);
-*core.o(.text._UpdateBgAnimationTiles)   /* .text._UpdateBgAnimationTiles 234 bytes, 4400 fetches */
-*core.o(.text._TaskDestructor_HalfPipe)   /* fill 2 bytes */
+*main.o(.text._raster_start)   /* .text._raster_start 132 bytes, 1680 fetches */
 *core.o(.text._TaskDestructor_SlowingSnow)   /* fill 2 bytes */
-. = . + ((888 - (. & 1023)) & 1023);
-*core.o(.text._Task_Decoration)   /* .text._Task_Decoration 166 bytes, 4920 fetches */
-*core.o(.text._sub_805C504)   /* fill 418 bytes */
-. = . + ((462 - (. & 1023)) & 1023);
-*core.o(.text._Task_SpikesUpMain)   /* .text._Task_SpikesUpMain 342 bytes, 10200 fetches */
-. = . + ((808 - (. & 1023)) & 1023);
-*core.o(.text._Player_UpdateHomingPosition)   /* .text._Player_UpdateHomingPosition 276 bytes, 2720 fetches */
-*core.o(.text._Task_807EA8C)   /* fill 392 bytes */
-. = . + ((464 - (. & 1023)) & 1023);
-*core.o(.text._m4aMPlayImmInit)   /* .text._m4aMPlayImmInit 196 bytes, 210 fetches */
-. = . + ((660 - (. & 1023)) & 1023);
-*main.o(.text._stage_background)   /* .text._stage_background 584 bytes, 9240 fetches */
-*memory.o(.text._memcpy)   /* fill 244 bytes */
-. = . + ((476 - (. & 1023)) & 1023);
-*core.o(.text._UpdateSpriteAnimation)   /* .text._UpdateSpriteAnimation 404 bytes, 132101 fetches */
+. = . + ((494 - (. & 1023)) & 1023);
+*core.o(.text._PcfxLinkProgress)   /* .text._PcfxLinkProgress 40 bytes, 1920 fetches */
 *core.o(.text._sub_8078688)   /* fill 2 bytes */
-. = . + ((896 - (. & 1023)) & 1023);
-*core.o(.text._sub_8022D6C)   /* .text._sub_8022D6C 420 bytes, 7920 fetches */
-*core.o(.text._Task_InitComponents)   /* fill 178 bytes */
-. = . + ((482 - (. & 1023)) & 1023);
-*core.o(.text._InputBuffer_NewFrameInput)   /* .text._InputBuffer_NewFrameInput 180 bytes, 17605 fetches */
-. = . + ((664 - (. & 1023)) & 1023);
-*core.o(.text._Task_8008DCC)   /* .text._Task_8008DCC 2436 bytes, 90541 fetches */
-*core.o(.text._sub_806E1AC)   /* fill 448 bytes */
-. = . + ((488 - (. & 1023)) & 1023);
-*core.o(.text._Coll_Player_ItemBox)   /* .text._Coll_Player_ItemBox 146 bytes, 2640 fetches */
 *core.o(.text._TaskDestructor_Interactable105)   /* fill 2 bytes */
 *core.o(.text._TaskDestructor_Chord)   /* fill 2 bytes */
+. = . + ((558 - (. & 1023)) & 1023);
+*main.o(.text._race_frame)   /* .text._race_frame 884 bytes, 3320898 fetches */
+*core.o(.text._StageBgUpdate_Zone6Acts12)   /* fill 656 bytes */
 *core.o(.text._TaskDestructor_GermanFlute)   /* fill 2 bytes */
-. = . + ((658 - (. & 1023)) & 1023);
-*main.o(.text._race_band)   /* .text._race_band 90 bytes, 5290 fetches */
+. = . + ((66 - (. & 1023)) & 1023);
+*core.o(.text._CallPlayerTransition)   /* .text._CallPlayerTransition 590 bytes, 4868 fetches */
 *core.o(.text._TaskDestructor_FrenchHorn)   /* fill 2 bytes */
 *core.o(.text._TaskDestructor_PipeHorn)   /* fill 2 bytes */
-. = . + ((768 - (. & 1023)) & 1023);
-*main.o(.text._sprite_queue)   /* .text._sprite_queue 352 bytes, 593648 fetches */
-*core.o(.text._CreateEntity_FlyingHandle)   /* fill 380 bytes */
-. = . + ((488 - (. & 1023)) & 1023);
-*core.o(.text._Task_RingsScatter_MP_Multipak)   /* .text._Task_RingsScatter_MP_Multipak 38 bytes, 1600 fetches */
-. = . + ((526 - (. & 1023)) & 1023);
-*core.o(.text._Player_InitUncurl)   /* .text._Player_InitUncurl 192 bytes, 34 fetches */
-. = . + ((730 - (. & 1023)) & 1023);
-*core.o(.text._Task_80159C8)   /* .text._Task_80159C8 492 bytes, 40921 fetches */
-*main.o(.text._begin_screen_load)   /* fill 278 bytes */
-. = . + ((490 - (. & 1023)) & 1023);
-*core.o(.text._RingsScatterMultipak_NormalGravity)   /* .text._RingsScatterMultipak_NormalGravity 1068 bytes, 40642 fetches */
-*core.o(.text._CreateSpecialStageUI)   /* fill 956 bytes */
+. = . + ((674 - (. & 1023)) & 1023);
+*core.o(.text._DrawBackground)   /* .text._DrawBackground 372 bytes, 50160 fetches */
+*core.o(.text._m4aMPlayFadeOutTemporarily)   /* fill 34 bytes */
+. = . + ((70 - (. & 1023)) & 1023);
+*core.o(.text._sub_8021DB8)   /* .text._sub_8021DB8 332 bytes, 2929 fetches */
+. = . + ((402 - (. & 1023)) & 1023);
+*core.o(.text._Task_CreateMultiplayerPlayer)   /* .text._Task_CreateMultiplayerPlayer 2558 bytes, 160204 fetches */
+*cdda.o(.text._leave)   /* fill 174 bytes */
+. = . + ((74 - (. & 1023)) & 1023);
+*core.o(.text._Coll_Player_Platform)   /* .text._Coll_Player_Platform 286 bytes, 4960 fetches */
 *core.o(.text._TaskDestructor_Keyboard)   /* fill 2 bytes */
+. = . + ((376 - (. & 1023)) & 1023);
+*main.o(.text._draw_objects)   /* .text._draw_objects 310 bytes, 6492 fetches */
+. = . + ((690 - (. & 1023)) & 1023);
+*main.o(.text._race_scroll)   /* .text._race_scroll 592 bytes, 22226 fetches */
+*core.o(.text._StartMultiPakConnect)   /* fill 824 bytes */
 *core.o(.text._TaskDestructor_Interactable_MusicPlant_Note_Sphere)   /* fill 2 bytes */
+. = . + ((74 - (. & 1023)) & 1023);
+*main.o(.text._palette_blank)   /* .text._palette_blank 214 bytes, 363 fetches */
+*main.o(.text._PcfxRestoreStream)   /* fill 52 bytes */
+. = . + ((352 - (. & 1023)) & 1023);
+*core.o(.text._Player_InitJump)   /* .text._Player_InitJump 290 bytes, 112 fetches */
+*core.o(.text._CreateEntity_Launcher_Left_GDown)   /* fill 22 bytes */
+. = . + ((678 - (. & 1023)) & 1023);
+*core.o(.text._Player_Jumping)   /* .text._Player_Jumping 464 bytes, 8418 fetches */
+*core.o(.text._CreateSpecialStageUI)   /* fill 956 bytes */
+*main.o(.text._PcfxMenuWedge)   /* fill 12 bytes */
+. = . + ((76 - (. & 1023)) & 1023);
+*core.o(.text._sub_80039E4)   /* .text._sub_80039E4 12 bytes, 1320 fetches */
+. = . + ((94 - (. & 1023)) & 1023);
+*core.o(.text._Task_SpikesUpMain)   /* .text._Task_SpikesUpMain 342 bytes, 10200 fetches */
 *core.o(.text._TaskDestructor_GiantPropeller)   /* fill 2 bytes */
-. = . + ((490 - (. & 1023)) & 1023);
-*core.o(.text._UpdateSpriteAnimation_BG)   /* .text._UpdateSpriteAnimation_BG 402 bytes, 21211 fetches */
-*core.o(.text._PackSaveSectorData)   /* fill 612 bytes */
-. = . + ((492 - (. & 1023)) & 1023);
-*core.o(.text._Coll_Player_Entity_HitboxN)   /* .text._Coll_Player_Entity_HitboxN 154 bytes, 5380 fetches */
 *core.o(.text._TaskDestructor_Interactable085)   /* fill 2 bytes */
 *core.o(.text._OptionsScreenTaskDestroyHandler)   /* fill 2 bytes */
-. = . + ((666 - (. & 1023)) & 1023);
-*core.o(.text._Player_TryAttack)   /* .text._Player_TryAttack 86 bytes, 2315 fetches */
-*core.o(.text._animCmd_10_BG)   /* fill 14 bytes */
-. = . + ((778 - (. & 1023)) & 1023);
-*core.o(.text._InputBuffer_HandleFrameInput)   /* .text._InputBuffer_HandleFrameInput 316 bytes, 24186 fetches */
-*main.o(.text._draw_title_frame)   /* fill 408 bytes */
-. = . + ((492 - (. & 1023)) & 1023);
-*core.o(.text._sub_800D0A0)   /* .text._sub_800D0A0 4 bytes, 265 fetches */
-. = . + ((496 - (. & 1023)) & 1023);
-*core.o(.text._m4aSoundVSync)   /* .text._m4aSoundVSync 2 bytes, 120 fetches */
-. = . + ((498 - (. & 1023)) & 1023);
-*core.o(.text._Task_CreateMultiplayerPlayer)   /* .text._Task_CreateMultiplayerPlayer 2558 bytes, 160206 fetches */
-*core.o(.text._sub_8089E54)   /* fill 498 bytes */
-. = . + ((494 - (. & 1023)) & 1023);
-*core.o(.text._EngineMainLoop)   /* .text._EngineMainLoop 1056 bytes, 7440 fetches */
-*core.o(.text._Task_804A9D8)   /* fill 982 bytes */
-. = . + ((498 - (. & 1023)) & 1023);
-*core.o(.text._m4aSongNumStart)   /* .text._m4aSongNumStart 38 bytes, 110 fetches */
-. = . + ((544 - (. & 1023)) & 1023);
-*core.o(.text._sub_8004010)   /* .text._sub_8004010 616 bytes, 46200 fetches */
-*main.o(.text.unlikely._share_poses)   /* fill 356 bytes */
-. = . + ((504 - (. & 1023)) & 1023);
-*core.o(.text._sub_802486C)   /* .text._sub_802486C 404 bytes, 17619 fetches */
-*core.o(.text._SoundTestScreenRenderUI)   /* fill 610 bytes */
-. = . + ((506 - (. & 1023)) & 1023);
-*core.o(.text._RunDMAs)   /* .text._RunDMAs 392 bytes, 25920 fetches */
-*core.o(.text._Task_CreateAeroEggBombMain)   /* fill 622 bytes */
-. = . + ((510 - (. & 1023)) & 1023);
-*core.o(.text._Player_ApplyBoostPhysics)   /* .text._Player_ApplyBoostPhysics 90 bytes, 8429 fetches */
-*main.o(.text.unlikely._cutscene_bank)   /* fill 82 bytes */
-. = . + ((694 - (. & 1023)) & 1023);
-*core.o(.text._OamMalloc)   /* .text._OamMalloc 192 bytes, 155098 fetches */
-*core.o(.text._Task_PhysicsMain)   /* fill 636 bytes */
-. = . + ((512 - (. & 1023)) & 1023);
-*core.o(.text._RingsScatterSingleplayer_NormalGravity)   /* .text._RingsScatterSingleplayer_NormalGravity 1082 bytes, 30840 fetches */
-*core.o(.text._Player_Spindash)   /* fill 932 bytes */
-*core.o(.text._VCountIntr)   /* fill 24 bytes */
-. = . + ((516 - (. & 1023)) & 1023);
-*main.o(.text._race_frame)   /* .text._race_frame 884 bytes, 3143795 fetches */
-*libgamefx.a:filesys.o(.text._filesys_save_file)   /* fill 146 bytes */
-. = . + ((524 - (. & 1023)) & 1023);
-*main.o(.text._cover_rows)   /* .text._cover_rows 584 bytes, 81655 fetches */
-*main.o(.text.unlikely._audio_jingle_load)   /* fill 428 bytes */
-. = . + ((524 - (. & 1023)) & 1023);
-*core.o(.text._Task_BouncyBarLaunch)   /* .text._Task_BouncyBarLaunch 356 bytes, 2877 fetches */
-*core.o(.text._Player_Rolling)   /* fill 656 bytes */
+. = . + ((458 - (. & 1023)) & 1023);
+*core.o(.text._TransformSprite)   /* .text._TransformSprite 416 bytes, 20597 fetches */
+*main.o(.text._PcfxTitleBackground)   /* fill 218 bytes */
+. = . + ((82 - (. & 1023)) & 1023);
+*core.o(.text._m4aMPlayImmInit)   /* .text._m4aMPlayImmInit 196 bytes, 216 fetches */
+. = . + ((282 - (. & 1023)) & 1023);
+*core.o(.text._PcfxLinkPresent)   /* .text._PcfxLinkPresent 380 bytes, 28484 fetches */
 *core.o(.text._TaskDestructor_Dummy)   /* fill 2 bytes */
+. = . + ((680 - (. & 1023)) & 1023);
+*raster.o(.text.raster_irq)   /* .text.raster_irq 488 bytes, 34550 fetches */
+*core.o(.text._InitCamera)   /* fill 954 bytes */
 *core.o(.text._sub_8091680)   /* fill 2 bytes */
-. = . + ((530 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_AddHitbox)   /* .text._animCmd_AddHitbox 196 bytes, 5520 fetches */
-. = . + ((732 - (. & 1023)) & 1023);
-*main.o(.text._arena_take)   /* .text._arena_take 392 bytes, 13211 fetches */
-*core.o(.text._sub_808665C)   /* fill 418 bytes */
-. = . + ((530 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_JumpBack)   /* .text._animCmd_JumpBack 18 bytes, 500 fetches */
-. = . + ((560 - (. & 1023)) & 1023);
-*core.o(.text._Player_Uncurl)   /* .text._Player_Uncurl 416 bytes, 7252 fetches */
-*core.o(.text._Task_KyuraMain)   /* fill 566 bytes */
-. = . + ((532 - (. & 1023)) & 1023);
-*main.o(.text._clip_sat)   /* .text._clip_sat 1650 bytes, 833645 fetches */
-*core.o(.text._Task_YadoMain)   /* fill 396 bytes */
-. = . + ((544 - (. & 1023)) & 1023);
-*core.o(.text._PlayerTouchingTrigger)   /* .text._PlayerTouchingTrigger 118 bytes, 2404 fetches */
-*core.o(.text._AgbMain)   /* fill 20 bytes */
-. = . + ((696 - (. & 1023)) & 1023);
-*core.o(.text._sub_8002B20)   /* .text._sub_8002B20 228 bytes, 24229 fetches */
-*core.o(.text._RenderEggBomberTank)   /* fill 634 bytes */
-. = . + ((546 - (. & 1023)) & 1023);
-*main.o(.text._race_view)   /* .text._race_view 1010 bytes, 62550 fetches */
 *core.o(.text._TaskDestructor_80945A0)   /* fill 2 bytes */
-. = . + ((546 - (. & 1023)) & 1023);
-*core.o(.text._animCmd_GetPalette)   /* .text._animCmd_GetPalette 132 bytes, 7220 fetches */
+. = . + ((94 - (. & 1023)) & 1023);
+*core.o(.text._PcfxStartSong)   /* .text._PcfxStartSong 254 bytes, 805 fetches */
+*core.o(.text._SpecialStageResultsScreenNewEmeraldSequence)   /* fill 18 bytes */
+. = . + ((378 - (. & 1023)) & 1023);
+*main.o(.text._draw_object_list)   /* .text._draw_object_list 2266 bytes, 659477 fetches */
+*main.o(.text.unlikely._display)   /* fill 512 bytes */
+. = . + ((96 - (. & 1023)) & 1023);
+*core.o(.text._sub_8023748)   /* .text._sub_8023748 344 bytes, 4400 fetches */
+*core.o(.text._sub_8085698)   /* fill 52 bytes */
+. = . + ((504 - (. & 1023)) & 1023);
+*core.o(.text._sub_80533B4)   /* .text._sub_80533B4 364 bytes, 147 fetches */
+*libgamefx.a:cd.o(.text._eris_scsi_data_in_pseudo)   /* fill 252 bytes */
+. = . + ((96 - (. & 1023)) & 1023);
+*core.o(.text._Task_BouncyBarLaunch)   /* .text._Task_BouncyBarLaunch 356 bytes, 2877 fetches */
+*main.o(.text._read32)   /* fill 42 bytes */
+. = . + ((506 - (. & 1023)) & 1023);
+*core.o(.text._BoostEffect_StorePlayerState)   /* .text._BoostEffect_StorePlayerState 114 bytes, 12763 fetches */
+*libgamefx.a:filesys_asm.o(.text)   /* fill 492 bytes */
+. = . + ((98 - (. & 1023)) & 1023);
+*core.o(.text._InputBuffer_HandleFrameInput)   /* .text._InputBuffer_HandleFrameInput 316 bytes, 24184 fetches */
 *core.o(.text._sub_8091480)   /* fill 2 bytes */
-. = . + ((696 - (. & 1023)) & 1023);
-*core.o(.text._sub_8014CC8)   /* .text._sub_8014CC8 508 bytes, 7579 fetches */
-*core.o(.text._Task_802EE78)   /* fill 354 bytes */
-. = . + ((546 - (. & 1023)) & 1023);
-*core.o(.text._sub_8022190)   /* .text._sub_8022190 118 bytes, 3958 fetches */
-*core.o(.text._Timer0Intr)   /* fill 24 bytes */
-. = . + ((700 - (. & 1023)) & 1023);
-*main.o(.text._blend_yuv)   /* .text._blend_yuv 100 bytes, 48 fetches */
-. = . + ((800 - (. & 1023)) & 1023);
+. = . + ((430 - (. & 1023)) & 1023);
+*core.o(.text._RingsScatterSinglepakMain)   /* .text._RingsScatterSinglepakMain 1088 bytes, 41121 fetches */
+*core.o(.text._Task_MadilloMain)   /* fill 614 bytes */
+. = . + ((98 - (. & 1023)) & 1023);
+*core.o(.text._BoostEffect_StorePlayerPos)   /* .text._BoostEffect_StorePlayerPos 62 bytes, 7040 fetches */
+. = . + ((162 - (. & 1023)) & 1023);
+*core.o(.text._RingsScatterMultipak_NormalGravity)   /* .text._RingsScatterMultipak_NormalGravity 1068 bytes, 40643 fetches */
+*core.o(.text._CreateMultiplayerResultsScreen)   /* fill 902 bytes */
+. = . + ((100 - (. & 1023)) & 1023);
+*core.o(.text._Coll_Player_Entity_HitboxN)   /* .text._Coll_Player_Entity_HitboxN 154 bytes, 5380 fetches */
+. = . + ((268 - (. & 1023)) & 1023);
+*core.o(.text._EngineMainLoop)   /* .text._EngineMainLoop 1056 bytes, 6960 fetches */
+*core.o(.text._sub_8091044)   /* fill 834 bytes */
+. = . + ((122 - (. & 1023)) & 1023);
+*main.o(.text._terrain_update)   /* .text._terrain_update 92 bytes, 720 fetches */
+*core.o(.text._TaskDestructor_8015B50)   /* fill 12 bytes */
+. = . + ((240 - (. & 1023)) & 1023);
+*core.o(.text._sub_800DA4C)   /* .text._sub_800DA4C 474 bytes, 17249 fetches */
+*core.o(.text._sub_805C30C)   /* fill 424 bytes */
+. = . + ((128 - (. & 1023)) & 1023);
+*core.o(.text._sub_8022F58)   /* .text._sub_8022F58 114 bytes, 34 fetches */
+. = . + ((242 - (. & 1023)) & 1023);
+*core.o(.text._sub_8029BB8)   /* .text._sub_8029BB8 252 bytes, 5633 fetches */
+. = . + ((506 - (. & 1023)) & 1023);
+*core.o(.text._sub_8014350)   /* .text._sub_8014350 314 bytes, 4961 fetches */
+*core.o(.text._Task_PlayerDied)   /* fill 322 bytes */
+. = . + ((130 - (. & 1023)) & 1023);
+*core.o(.text._sub_80228C0)   /* .text._sub_80228C0 338 bytes, 13875 fetches */
+*main.o(.text._PcfxTitleSprite)   /* fill 32 bytes */
+. = . + ((512 - (. & 1023)) & 1023);
 *core.o(.text._IwramFree)   /* .text._IwramFree 130 bytes, 652 fetches */
-*core.o(.text._Task_PenMove)   /* fill 640 bytes */
-. = . + ((560 - (. & 1023)) & 1023);
-*core.o(.text._Player_TryJump)   /* .text._Player_TryJump 106 bytes, 2571 fetches */
-*core.o(.text._sub_8085968)   /* fill 98 bytes */
-. = . + ((778 - (. & 1023)) & 1023);
-*core.o(.text._Task_RingsScatter_Singleplayer)   /* .text._Task_RingsScatter_Singleplayer 38 bytes, 1200 fetches */
-. = . + ((820 - (. & 1023)) & 1023);
-*main.o(.text._raster_start)   /* .text._raster_start 132 bytes, 1680 fetches */
-*core.o(.text._CreateTitleScreen)   /* fill 622 bytes */
-. = . + ((562 - (. & 1023)) & 1023);
-*core.o(.text._Task_StageUIMain)   /* .text._Task_StageUIMain 2152 bytes, 75720 fetches */
-*main.o(.text.unlikely._race_fade_step)   /* fill 104 bytes */
-. = . + ((784 - (. & 1023)) & 1023);
-*core.o(.text._sub_8024F74)   /* .text._sub_8024F74 708 bytes, 25542 fetches */
-*main.o(.text.unlikely._cutscene_fade)   /* fill 304 bytes */
-. = . + ((784 - (. & 1023)) & 1023);
-*core.o(.text._PcfxStartSong)   /* .text._PcfxStartSong 254 bytes, 799 fetches */
-*main.o(.text._fade_prepare)   /* fill 758 bytes */
+*core.o(.text._sub_804BC44)   /* fill 520 bytes */
+. = . + ((152 - (. & 1023)) & 1023);
+*main.o(.text._PcfxAudioTrigger)   /* .text._PcfxAudioTrigger 1840 bytes, 40650 fetches */
+*core.o(.text._sub_8014A68)   /* fill 196 bytes */
+. = . + ((152 - (. & 1023)) & 1023);
+*core.o(.text._RingsScatterSingleplayer_NormalGravity)   /* .text._RingsScatterSingleplayer_NormalGravity 1082 bytes, 30840 fetches */
+*core.o(.text._Task_804AB24)   /* fill 946 bytes */
 *core.o(.text._sub_808E9F8)   /* fill 2 bytes */
-. = . + ((792 - (. & 1023)) & 1023);
-*core.o(.text._InitItemBoxGraphics)   /* .text._InitItemBoxGraphics 286 bytes, 1501 fetches */
-*libgamefx.a:tetsu.o(.text)   /* fill 722 bytes */
+. = . + ((152 - (. & 1023)) & 1023);
+*core.o(.text._Task_MultiplayerEventMgr_Receive)   /* .text._Task_MultiplayerEventMgr_Receive 262 bytes, 20481 fetches */
 *core.o(.text._sub_8092800)   /* fill 2 bytes */
+. = . + ((432 - (. & 1023)) & 1023);
+*core.o(.text._sub_801EF94)   /* .text._sub_801EF94 232 bytes, 138795 fetches */
+*core.o(.text._InitTitleScreenUI)   /* fill 500 bytes */
+. = . + ((152 - (. & 1023)) & 1023);
+*core.o(.text._Task_CollectRingEffect)   /* .text._Task_CollectRingEffect 166 bytes, 4969 fetches */
+*main.o(.text._upload)   /* fill 48 bytes */
+. = . + ((380 - (. & 1023)) & 1023);
+*main.o(.text._place_object)   /* .text._place_object 1072 bytes, 40503 fetches */
+*core.o(.text._Task_Keyboard)   /* fill 734 bytes */
+. = . + ((152 - (. & 1023)) & 1023);
+*core.o(.text._PlayerTouchingTrigger)   /* .text._PlayerTouchingTrigger 118 bytes, 2404 fetches */
+. = . + ((274 - (. & 1023)) & 1023);
+*core.o(.text._sub_8002B20)   /* .text._sub_8002B20 228 bytes, 25088 fetches */
+*backup.o(.text._PcfxCardAvailable)   /* fill 46 bytes */
+. = . + ((562 - (. & 1023)) & 1023);
+*core.o(.text._DrawVisibleRings)   /* .text._DrawVisibleRings 798 bytes, 124571 fetches */
+*core.o(.text._sub_8047E28)   /* fill 822 bytes */
 *core.o(.text._sub_808F148)   /* fill 2 bytes */
-. = . + ((800 - (. & 1023)) & 1023);
-*core.o(.text._TaskDestroy)   /* .text._TaskDestroy 208 bytes, 450 fetches */
-*core.o(.text._sub_804F1EC)   /* fill 806 bytes */
-. = . + ((802 - (. & 1023)) & 1023);
-*main.o(.text._race_scroll)   /* .text._race_scroll 592 bytes, 22223 fetches */
-*core.o(.text._sub_80148B8)   /* fill 426 bytes */
-. = . + ((810 - (. & 1023)) & 1023);
-*core.o(.text._PcfxLinkProgress)   /* .text._PcfxLinkProgress 40 bytes, 1920 fetches */
-. = . + ((850 - (. & 1023)) & 1023);
-*core.o(.text._CreateEntity_Ramp)   /* .text._CreateEntity_Ramp 304 bytes, 78 fetches */
-*core.o(.text._sub_804655C)   /* fill 700 bytes */
-. = . + ((844 - (. & 1023)) & 1023);
-*main.o(.text._raster_wait_shown)   /* .text._raster_wait_shown 32 bytes, 720 fetches */
+. = . + ((152 - (. & 1023)) & 1023);
+*core.o(.text._Task_RingsScatter_MP_Multipak)   /* .text._Task_RingsScatter_MP_Multipak 38 bytes, 1600 fetches */
+. = . + ((202 - (. & 1023)) & 1023);
+*core.o(.text._Task_MapEntity_Toggle_PlayerLayer)   /* .text._Task_MapEntity_Toggle_PlayerLayer 232 bytes, 24634 fetches */
+. = . + ((434 - (. & 1023)) & 1023);
+*core.o(.text._TaskMainDummy2)   /* .text._TaskMainDummy2 2 bytes, 440 fetches */
+*core.o(.text._sub_8015500)   /* fill 114 bytes */
+. = . + ((562 - (. & 1023)) & 1023);
+*core.o(.text._Task_80159C8)   /* .text._Task_80159C8 492 bytes, 40923 fetches */
+*main.o(.text._audio_jingle_end)   /* fill 110 bytes */
+. = . + ((154 - (. & 1023)) & 1023);
+*core.o(.text._sub_8014EFC)   /* .text._sub_8014EFC 440 bytes, 3440 fetches */
+*core.o(.text._sub_8093F9C)   /* fill 2 bytes */
+. = . + ((610 - (. & 1023)) & 1023);
+*core.o(.text._sub_8018120)   /* .text._sub_8018120 228 bytes, 3040 fetches */
+*core.o(.text._sub_804BAC0)   /* fill 326 bytes */
+. = . + ((154 - (. & 1023)) & 1023);
+*core.o(.text._Coll_Player_Interactable)   /* .text._Coll_Player_Interactable 254 bytes, 672 fetches */
+. = . + ((410 - (. & 1023)) & 1023);
+*core.o(.text._Task_StageMusicManager)   /* .text._Task_StageMusicManager 622 bytes, 25523 fetches */
+*libgamefx.a:filesys.o(.text._filesys_save_file)   /* fill 146 bytes */
+. = . + ((156 - (. & 1023)) & 1023);
+*core.o(.text._CollectRemoteRings)   /* .text._CollectRemoteRings 674 bytes, 61228 fetches */
+*core.o(.text._Task_DestructionCutScene1)   /* fill 336 bytes */
+. = . + ((156 - (. & 1023)) & 1023);
+*core.o(.text._UpdateSpriteAnimation_BG)   /* .text._UpdateSpriteAnimation_BG 402 bytes, 20091 fetches */
+*main.o(.text.unlikely._pose_extent)   /* fill 40 bytes */
+. = . + ((612 - (. & 1023)) & 1023);
+*main.o(.text._clip_sat)   /* .text._clip_sat 1650 bytes, 829717 fetches */
+*core.o(.text._ApplyItemboxEffect)   /* fill 934 bytes */
+*core.o(.text._LanguageScreenCreateBackgroundsUI)   /* fill 16 bytes */
+*core.o(.text._TaskDestroy_CreditsEndCutScene)   /* fill 2 bytes */
+. = . + ((158 - (. & 1023)) & 1023);
+*core.o(.text._Task_Ramp)   /* .text._Task_Ramp 896 bytes, 1512 fetches */
+*core.o(.text._animCmd_GetTiles_BG)   /* fill 118 bytes */
+. = . + ((162 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_GetPalette)   /* .text._animCmd_GetPalette 132 bytes, 7240 fetches */
+*libgamefx.a:cd.o(.text._cd_drain)   /* fill 88 bytes */
+. = . + ((382 - (. & 1023)) & 1023);
+*main.o(.text.unlikely._main)   /* .text.unlikely._main 1592 bytes, 19937 fetches */
+*core.o(.text._CreateTailsTailSwipeEffect)   /* fill 222 bytes */
+. = . + ((162 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_JumpBack)   /* .text._animCmd_JumpBack 18 bytes, 510 fetches */
+. = . + ((184 - (. & 1023)) & 1023);
+*core.o(.text._Player_HandleWater)   /* .text._Player_HandleWater 680 bytes, 15842 fetches */
+*core.o(.text._Task_UnlockCutSceneNewPathAnim)   /* fill 318 bytes */
+. = . + ((170 - (. & 1023)) & 1023);
+*main.o(.text._PcfxSceneBackground)   /* .text._PcfxSceneBackground 930 bytes, 27280 fetches */
+*main.o(.text._start_from_title)   /* fill 82 bytes */
+. = . + ((170 - (. & 1023)) & 1023);
+*core.o(.text._Task_BouncyBarIdle)   /* .text._Task_BouncyBarIdle 458 bytes, 4929 fetches */
+*core.o(.text._sub_807CCBC)   /* fill 560 bytes */
+. = . + ((176 - (. & 1023)) & 1023);
+*core.o(.text._sub_800D0A0)   /* .text._sub_800D0A0 4 bytes, 265 fetches */
+*core.o(.text._Random)   /* fill 48 bytes */
+. = . + ((240 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_End)   /* .text._animCmd_End 16 bytes, 92 fetches */
+*core.o(.text._animCmd_8_BG)   /* fill 14 bytes */
+. = . + ((282 - (. & 1023)) & 1023);
+*core.o(.text._MPlayStart)   /* .text._MPlayStart 54 bytes, 3588 fetches */
+*core.o(.text._MultiSioStart)   /* fill 36 bytes */
+. = . + ((384 - (. & 1023)) & 1023);
+*core.o(.text._CreateCollectRingEffect)   /* .text._CreateCollectRingEffect 328 bytes, 424 fetches */
+*core.o(.text._Task_Interactable_Booster)   /* fill 478 bytes */
+. = . + ((178 - (. & 1023)) & 1023);
+*core.o(.text._Task_LapTriggerInactive)   /* .text._Task_LapTriggerInactive 286 bytes, 4709 fetches */
+*core.o(.text._Task_TimeRecordsScreenCoursesViewMain)   /* fill 788 bytes */
+*core.o(.text._TaskDestroy_CreditsCutScene)   /* fill 2 bytes */
+. = . + ((242 - (. & 1023)) & 1023);
+*core.o(.text._animCmd_AddHitbox)   /* .text._animCmd_AddHitbox 196 bytes, 5520 fetches */
+*core.o(.text._Player_Spindash)   /* fill 932 bytes */
+*cdda.o(.text._kreg)   /* fill 40 bytes */
+. = . + ((400 - (. & 1023)) & 1023);
+*core.o(.text._sub_8015118)   /* .text._sub_8015118 422 bytes, 8081 fetches */
+*main.o(.text._PcfxCharSelectSprite)   /* fill 620 bytes */
+. = . + ((432 - (. & 1023)) & 1023);
+*core.o(.text._TaskMainDummy1)   /* .text._TaskMainDummy1 2 bytes, 440 fetches */

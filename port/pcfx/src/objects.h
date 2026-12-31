@@ -10,7 +10,7 @@ typedef struct {
     unsigned key;
     u16 first;
     u8 count, palette, width, height;
-    u16 reserved;
+    u16 mirror;
 } ObjectFrame;
 
 typedef struct {
@@ -51,7 +51,7 @@ static COLD int install_objects(const u8 *bank, unsigned bytes, int resident)
     arena_forget();
     unsigned frames = read32(bank), pieces = read32(bank+4);
     unsigned palettes = read32(bank+8), patterns = read32(bank+12);
-    if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > OBJECT_LIMIT) return 0;
+    if (frames > 2048 || pieces > 8192 || palettes > 32 || patterns > (resident ? 2048u : OBJECT_LIMIT)) return 0;
     unsigned desc = 16 + frames*sizeof(ObjectFrame) + pieces*sizeof(ObjectPiece) + palettes*32;
     if (desc > sizeof screen_bank - 8192 || desc + patterns*128 > bytes) return 0;
     u8 *dir = screen_bank+8192;
@@ -248,8 +248,12 @@ static void draw_object_list(const StageView *view)
             if (matrix == 30) {
                 key += (view->matrices[30] & 15) << 20;
             } else {
-                unsigned pose = inverse > 682 ? 3 : inverse > 410 ? 2 : inverse > 293 ? 1
-                    : inverse < 209 && matrix != 31 ? 4 : 0;
+                const u16 *bounds = matrix == 31 ? robot_bounds : ring_bounds;
+                unsigned last = matrix == 31 ? sizeof robot_bounds / 2 : sizeof ring_bounds / 2;
+                unsigned pose = 0;
+                while (pose < last && inverse > bounds[pose]) pose++;
+                // Pose 0 is the full size, which unscaled sprites use too.
+                if (pose <= POSE_FULL_SIZE) pose = pose == POSE_FULL_SIZE ? 0 : pose + 1;
                 key += pose << 20;
             }
         }
@@ -274,7 +278,7 @@ static void draw_object_list(const StageView *view)
             if (hw_pal < 0) { DROP(DROP_PALETTE); continue; }
         }
         unsigned flip = (entry[2]>>11)&3;
-        if (jump || projected) flip = 0;
+        if (jump || projected) flip = f->mirror;
         else if (entry[2]&1) {
             // Mirrors and half turns need no extra art. Other angles do.
             unsigned pose = view->matrices[(entry[2]>>8)&31];
@@ -307,9 +311,11 @@ static void draw_objects(const StageView *view, int camera, int cx, int cy)
     if (camera) oam_count = 0;
     draw_object_list(view);
     if (scene_active) {
-        // No terrain to hide behind. Drop the priority notes.
+        // No terrain to hide behind. Drop the priority notes. The special
+        // stages' sky is a VDC background, behind the sprites.
+        unsigned front = special_active ? 0x80 : 0;
         for (int chip = 0; chip < 2; chip++)
-            for (unsigned i = 0; i < sprite_count[chip]; i++) sprite_sat[chip][i][3] &= ~0x30;
+            for (unsigned i = 0; i < sprite_count[chip]; i++) sprite_sat[chip][i][3] = (u16)((sprite_sat[chip][i][3] & ~0x30u) | front);
     } else {
         clip_sat(VDC0, 0, 0, 0, cx, cy);
         clip_sat(VDC1, 0, VDC_MAX_PATTERNS - 32 + (fields & 1)*16, 16, cx, cy);

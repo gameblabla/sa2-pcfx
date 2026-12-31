@@ -23,6 +23,10 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/tilemaps.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/special.h"
+#endif
+
 #define MAX_POINTS 99900
 
 // TODO(Jace): Should this be in global.h?
@@ -416,6 +420,9 @@ void sub_806C158(void)
             m4aSongNumStart(MUS_CHAOS_EMERALD);
             stage->unk5C7 = 1;
             stage->unk5C8 = -106;
+#if PLATFORM_PCFX
+            PcfxAudioCue(MUS_SPECIAL_STAGE_RESULT);
+#endif
         } else {
             m4aSongNumStart(MUS_SPECIAL_STAGE_RESULT);
             stage->unk5C7 = 0;

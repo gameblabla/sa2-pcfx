@@ -115,7 +115,9 @@ Task *CreateSpecialStageWorld(struct SpecialStage *stage)
 }
 
 #if PLATFORM_PCFX
-typedef struct { s16 scale, side, ahead; } SpecialFloorDepth;
+// Texels a pixel (Q14), texels from the camera (Q8), the row's factor of B and D
+// and 2^32 over it.
+typedef struct { s16 scale, factor; s32 ahead, inverse; } SpecialFloorDepth;
 #endif
 
 void sub_806E7C0(struct SpecialStageWorld *world)
@@ -170,9 +172,11 @@ void sub_806E7C0(struct SpecialStageWorld *world)
         world->bgTransforms = depth;
         for (i = SPECIAL_FLOOR_TOP; i < SPECIAL_FLOOR_END; i++, depth++) {
             s32 scaled = world->qPerspectiveTable[i] * worldScale;
-            depth->scale = Q_16_16_TO_INT(scaled);
-            depth->side = Q_16_16_TO_INT((0 - stage->cameraOriginX) * I(scaled));
-            depth->ahead = Q_16_16_TO_INT((i - stage->cameraHeight) * I(scaled) * 2);
+            depth->scale = scaled >> 10;
+            // The GBA rounds this to whole texels, six pixels wide down here.
+            depth->ahead = I((i - stage->cameraHeight) * I(scaled) * 2);
+            depth->factor = SPECIAL_FLOOR_PIVOT - i;
+            depth->inverse = 0xFFFFFFFFu / (u32)depth->factor;
         }
     }
 #else
@@ -232,6 +236,13 @@ void sub_806E94C(struct SpecialStageWorld *world)
 }
 
 #if PLATFORM_PCFX
+// B or D that starts a row at a texel (Q8). The floor repeats after 2^18.
+static inline s16 FloorStart(s32 texel, const SpecialFloorDepth *depth)
+{
+    s32 start = (s32)((u32)texel << 14) >> 14;
+    return -(s32)(((s64)(start + (depth->factor >> 1)) * depth->inverse) >> 32);
+}
+
 void sub_806EA04(void)
 {
     struct SpecialStageWorld *world = TASK_DATA(gCurTask);
@@ -241,20 +252,22 @@ void sub_806EA04(void)
     if (row != NULL) {
         const SpecialFloorDepth *depth = world->bgTransforms;
         const SpecialFloorDepth *end = depth + SPECIAL_FLOOR_END - SPECIAL_FLOOR_TOP;
-        s32 sin = SIN(stage->cameraRotX) * 4;
-        s32 cos = COS(stage->cameraRotX) * 4;
-        s32 cameraX = stage->q16CameraX;
-        s32 cameraY = stage->q16CameraY;
+        s32 sin = SIN(stage->cameraRotX);
+        s32 cos = COS(stage->cameraRotX);
+        s32 cameraX = I(stage->q16CameraX);
+        s32 cameraY = I(stage->q16CameraY);
 
         for (; depth < end; depth++, row++) {
-            s32 pa = (depth->scale * cos) >> 16;
-            s32 pc = (depth->scale * -sin) >> 16;
-            s32 x = I(depth->ahead * sin + depth->side * cos + cameraX);
-            s32 y = I(depth->ahead * cos - depth->side * sin + cameraY);
+            s32 pa = (depth->scale * cos + (1 << 19)) >> 20;
+            s32 pc = (depth->scale * -sin + (1 << 19)) >> 20;
+            // From the middle of the picture, so that rounding the steps
+            // moves the edges of the rows least.
+            s32 x = ((depth->ahead * sin) >> 14) + cameraX - pa * DISPLAY_CENTER_X;
+            s32 y = ((depth->ahead * cos) >> 14) + cameraY - pc * DISPLAY_CENTER_X;
             row->a = pa;
+            row->b = FloorStart(x, depth);
             row->c = pc;
-            row->x = ((x + 128) >> 8) & 1023;
-            row->y = ((y + 128) >> 8) & 1023;
+            row->d = FloorStart(y, depth);
         }
     }
 

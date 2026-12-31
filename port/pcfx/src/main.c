@@ -237,7 +237,7 @@ static void reveal_menu(u16 backdrop)
 // one, so turning sprites off is not enough to forget the old screen.
 static void blank_sprites(void)
 {
-    vdc_layers[VDC1] = VDC_CR_SB;
+    vdc_layers[VDC0] = vdc_layers[VDC1] = VDC_CR_SB;
     for (int chip = 0; chip < 2; chip++) {
         vdc_setreg(chip ? VDC1 : VDC0, VDC_REG_CR, 0);
         vdc_set_vram_write(chip ? VDC1 : VDC0, 0xff00);
@@ -311,7 +311,7 @@ COLD int PcfxPrepareStage(unsigned level)
         return 0;
     }
     if (!clouds_resident && !load_clouds()) { errors |= 0x400; return 0; }
-    audio_jingle_load();
+    audio_jingle_load(0);
     // Course select can start an act without returning through title_menu.
     // Its KING program skips BG2 and its sprite palettes replace both VDCs'.
     install_stage_fetch();

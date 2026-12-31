@@ -103,16 +103,23 @@ static void audio_psg_tick(unsigned ch)
 
 #include "chip_pcm.h"
 
-/* Invincibility, drowning and the 1-Up play over the music, which stays loaded:
- * the CD-DA track runs on in silence, and a chiptune waits at its place. */
+/* Invincibility, drowning, the 1-Up and the special stages' jingles play over the
+ * music, which stays loaded: the CD-DA track runs on in silence, and a chiptune
+ * waits at its place. */
+void eris_cdda_music_cue(u8 track, int loop);
+void eris_cdda_music_release(void);
+enum { AUDIO_SPECIAL_BYTES = 3 * 2048 };
+static u8 *audio_special;           /* a special stage's jingles, while it lasts */
+static unsigned audio_covered;      /* the music under the special stages' jingle */
+static unsigned audio_cued;         /* the CD-DA track that waits for its start */
 static unsigned audio_jingle;
 static PeBoxPlace audio_jingle_place;
 static __typeof__(chip_lane) audio_jingle_lane;     /* the music's, set aside */
 static unsigned audio_jingle_kram;
 /* Where each resident jingle's clips are, and the rate they were loaded at. */
-enum { JINGLE_SAMPLED = 3 };
+enum { JINGLE_SAMPLED = 4 };
 static unsigned audio_jingle_clips[JINGLE_SAMPLED], audio_jingle_half = ~0u;
-static const u16 audio_jingle_songs[JINGLE_SAMPLED] = { CHIP_INVINCIBILITY, CHIP_DROWNING, CHIP_FANFARE };
+static const u16 audio_jingle_songs[JINGLE_SAMPLED] = { CHIP_INVINCIBILITY, CHIP_DROWNING, CHIP_FANFARE, CHIP_ACHIEVEMENT };
 
 /* Assert reset across -HSYNC. Reset the common nibble phase only
  * when idle, otherwise preserve the other channel's predictor. */
@@ -258,7 +265,9 @@ static const u8 *audio_jingle_data(unsigned song)
 {
     return song == CHIP_ONE_UP ? chip_one_up : song == CHIP_DROWNING ? chip_drowning
         : song == CHIP_INVINCIBILITY ? chip_invincibility : song == CHIP_FANFARE ? chip_fanfare
-        : song == CHIP_VS_SUCCESS ? chip_vs_success : song == CHIP_VS_MISS ? chip_vs_miss : 0;
+        : song == CHIP_VS_SUCCESS ? chip_vs_success : song == CHIP_VS_MISS ? chip_vs_miss
+        : audio_special && song == CHIP_ACHIEVEMENT ? audio_special
+        : audio_special && song == CHIP_CHAOS_EMERALD ? audio_special + 2048 : 0;
 }
 
 static void audio_jingle_start(unsigned song)
@@ -305,7 +314,7 @@ void PcfxAudioStop(unsigned song)
     if (audio_music_song && (!song || song == audio_music_song)) {
         if (chip_song) chip_music_stop();
         else eris_cdda_music_stop();
-        audio_music_song = 0;
+        audio_music_song = audio_cued = 0;
     }
     audio_stop_psg(song);
     if (!audio_sfx_ok) return;
@@ -335,9 +344,10 @@ int PcfxAudioPlaying(unsigned song)
 }
 
 // A stage load: fetch the jingles' clips while the drive is ours anyway.
-static COLD void audio_jingle_load(void)
+static COLD void audio_jingle_load(u8 *special)
 {
     audio_jingle_end();
+    audio_special = 0;
     audio_jingle_half = ~0u;
     if (!audio_sfx_ok || !BINARY_LBA_CHIP_BIN) return;
     if (chip_song) { chip_music_stop(); audio_music_song = 0; } // chip_data stages
@@ -345,6 +355,7 @@ static COLD void audio_jingle_load(void)
     for (unsigned n = 0; n < JINGLE_SAMPLED; n++) {
         audio_jingle_clips[n] = 0;
         unsigned fanfare = audio_jingle_songs[n] == CHIP_FANFARE;
+        if ((audio_jingle_songs[n] == CHIP_ACHIEVEMENT) != !!special) continue;
         if (fanfare && !PcfxLocal) continue; // The objects' patterns are there.
         for (unsigned i = 0; i < sizeof chip_tracks / sizeof chip_tracks[0]; i++) {
             if (chip_tracks[i].song != audio_jingle_songs[n]) continue;
@@ -360,6 +371,15 @@ static COLD void audio_jingle_load(void)
         }
     }
     audio_jingle_half = half;
+    if (!special) return;
+    for (unsigned i = 0; i < sizeof chip_tracks / sizeof chip_tracks[0]; i++) {
+        unsigned emerald = chip_tracks[i].song == CHIP_CHAOS_EMERALD;
+        if (!emerald && chip_tracks[i].song != CHIP_ACHIEVEMENT) continue;
+        u8 *program = special + emerald * 2048;
+        if (chip_tracks[i].count > 1 + emerald
+            || !load_bank(BINARY_LBA_CHIP_BIN + chip_tracks[i].sector, program, program + chip_tracks[i].count * 2048)) return;
+    }
+    audio_special = special;
 }
 
 static COLD void chip_play(unsigned i)
@@ -387,25 +407,48 @@ static COLD void chip_play(unsigned i)
     audio_music_song = chip_song = song;
 }
 
+static int audio_cdda_index(unsigned song_id)
+{
+    if (!chip_mode && audio_cdda_ok)
+        for (unsigned i = 0; i < sizeof cdda_tracks / sizeof cdda_tracks[0]; i++)
+            if (cdda_tracks[i].song_id == song_id) return (int)i;
+    return -1;
+}
+
+/* The game knows what follows the jingle: let the drive seek under it. */
+void PcfxAudioCue(unsigned song_id)
+{
+    int i = audio_cdda_index(song_id);
+    if (i < 0 || !audio_jingle || chip_song || song_id == audio_music_song) return;
+    if (cdda_tracks[i].track > eris_cdda_last_track()) return;
+    eris_cdda_music_cue(cdda_tracks[i].track, cdda_tracks[i].loop);
+    audio_music_song = audio_cued = song_id;
+}
+
 void PcfxAudioTrigger(unsigned song_id)
 {
     if (audio_jingle_data(song_id)) {
+        /* The emerald's comes after the stage's music has ended. */
+        if (song_id == CHIP_CHAOS_EMERALD && audio_music_song) PcfxAudioStop(audio_music_song);
         audio_jingle_start(song_id);
+        audio_covered = song_id == CHIP_ACHIEVEMENT ? audio_music_song : 0;
         return;
     }
-    if (!chip_mode && audio_cdda_ok) {
-        for (unsigned i = 0; i < sizeof cdda_tracks / sizeof cdda_tracks[0]; i++) {
-            if (cdda_tracks[i].song_id == song_id) {
-                int track = cdda_tracks[i].track;
-                if (track <= eris_cdda_last_track()) {
-                    audio_jingle_end();
-                    chip_music_stop();
-                    audio_music_song = song_id;
-                    eris_cdda_music_play(track, cdda_tracks[i].loop);
-                } else break;
-                return;
-            }
-        }
+    if (audio_music_song == song_id && (audio_cued == song_id || audio_covered == song_id)) {
+        /* Ready, or still running under the jingle: no seek and no read. */
+        audio_jingle_end();
+        if (audio_cued) eris_cdda_music_release();
+        audio_cued = audio_covered = 0;
+        return;
+    }
+    int cdda = audio_cdda_index(song_id);
+    if (cdda >= 0 && cdda_tracks[cdda].track <= eris_cdda_last_track()) {
+        audio_jingle_end();
+        chip_music_stop();
+        audio_music_song = song_id;
+        audio_cued = audio_covered = 0;
+        eris_cdda_music_play(cdda_tracks[cdda].track, cdda_tracks[cdda].loop);
+        return;
     }
     for (unsigned i = 0; i < sizeof chip_tracks / sizeof chip_tracks[0]; i++) {
         if (chip_tracks[i].song != song_id) continue;

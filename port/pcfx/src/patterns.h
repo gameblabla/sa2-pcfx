@@ -30,6 +30,8 @@ static const u16 *overflow_ram;
 #endif
 static u16 slot_keys[CACHE_SLOTS];
 static u16 slot_gen[CACHE_SLOTS];
+// The slot of each streamed pattern, 0xff if none.
+static unsigned char pattern_slot[2048 - FIXED_OBJECTS];
 static unsigned short cache_gen;
 static unsigned fixed_count;
 static unsigned cache_hits, cache_misses, cache_evictions;
@@ -38,6 +40,7 @@ static inline void vram_cache_reset(void)
 {
     memset(slot_keys, 0xff, sizeof slot_keys);
     memset(slot_gen, 0, sizeof slot_gen);
+    memset(pattern_slot, 0xff, sizeof pattern_slot);
     cache_gen = 1;
     cache_hits = cache_misses = cache_evictions = 0;
 }
@@ -60,13 +63,11 @@ static unsigned visible_pattern(unsigned pattern)
     if (pattern < fixed_count)
         return OBJECT_BASE + pattern;
 
-    /* Fast path: find already-resident slot. */
-    for (unsigned i = 0; i < CACHE_SLOTS; i++) {
-        if (slot_keys[i] == pattern) {
-            slot_gen[i] = cache_gen;
-            cache_hits++;
-            return OBJECT_BASE + FIXED_OBJECTS + i;
-        }
+    unsigned resident = pattern_slot[pattern - FIXED_OBJECTS];
+    if (resident < CACHE_SLOTS) {
+        slot_gen[resident] = cache_gen;
+        cache_hits++;
+        return OBJECT_BASE + FIXED_OBJECTS + resident;
     }
 
     /* Cache miss: prefer empty slot, then oldest slot not in active/prev SATB. */
@@ -92,8 +93,10 @@ static unsigned visible_pattern(unsigned pattern)
     }
 
     if (!found_empty && !best_score) return NO_PATTERN;
-    if (!found_empty)
+    if (!found_empty) {
         cache_evictions++;
+        pattern_slot[slot_keys[victim] - FIXED_OBJECTS] = 0xff;
+    }
     cache_misses++;
 
     unsigned slot = OBJECT_BASE + FIXED_OBJECTS + victim;
@@ -119,6 +122,7 @@ static unsigned visible_pattern(unsigned pattern)
         vdc_vram_put(VDC1, src[i]);
 #endif
     slot_keys[victim] = (u16)pattern;
+    pattern_slot[pattern - FIXED_OBJECTS] = (unsigned char)victim;
     slot_gen[victim] = cache_gen;
     return slot;
 }

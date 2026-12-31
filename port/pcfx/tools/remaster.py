@@ -359,6 +359,10 @@ def decode_recording(src, raw):
         return max(0, active[0] - 220), min(len(stream), active[-1] + 441)
 
 
+# Silence for the drive to stop in: TAIL in src/cdda.c.
+PAD = 40 * 588
+
+
 def render(job):
     song, src, name, tmp = job
     mid, raw = tmp / (name + '.mid'), tmp / (name + '.wav')
@@ -384,7 +388,7 @@ def render(job):
             skip = max(0, round((float(end[1]) - .005) * 44100))
         stop = round((length + 1.25) * 44100)
         fade = 44100
-    frames = (stop - skip + 587) // 588 * 588
+    frames = (stop - skip + 587) // 588 * 588 + PAD
     # The supplied boss mix has short, dense hits. Tame the higher crest
     # factor of the MIDI kit after level matching, without limiting the MP3.
     ceiling = .84 if recording else .44 if song in BOSS_MUSIC else .65

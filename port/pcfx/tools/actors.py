@@ -67,7 +67,7 @@ def pattern_id(patterns, piece):
     return patterns[piece]
 
 
-def make_bank(selected, records, archive):
+def make_bank(selected, records, archive, blocks=256):
     frames, palettes, patterns = [], {}, {}
     # Reserve aligned, contiguous VDC patterns for multi-cell HuC6270 sprites
     # (bosses, START banner, etc.). These stay strictly below FIXED_OBJECTS (840).
@@ -96,7 +96,7 @@ def make_bank(selected, records, archive):
         multicell = allow_multicell(anim, w, h)
         # Only pack non-16x16 shapes when it keeps resident blocks well under 840.
         # Reserve extra headroom for boss banks so everything pins cleanly.
-        block_budget = 808 if 628 <= anim < 724 else 256
+        block_budget = 808 if 628 <= anim < 724 else blocks
         for code, x, y, cells in tile(archive[off+32:off+32+size], w, h, multicell):
             block, count = b''.join(cells), len(cells)
             if code and (block in block_ids or used_pats + count <= block_budget):

@@ -34,6 +34,8 @@ enum { SCENE_CG_WORDS = 0x4000 };
 static int special_pending, special_running;
 static void special_commit(void);
 static void special_stop(void);
+static void special_palette(void);
+enum { SPECIAL_SKY_PATTERNS = (SPECIAL_SKY_TILES + 3) / 4 };
 static int scene_loaded = -1;
 static u8 scene_buffer[2], scene_flip[2], scene_depth[2];
 static int scene_mode = -1, scene_mode_next;
@@ -147,6 +149,8 @@ void PcfxSceneBackground(unsigned bg, unsigned id)
 {
     if (!scene_active || bg > 2) return;
     unsigned plane = bg != 0;
+    // PcfxSpecialStageEnter has loaded the zone's sky with its floor.
+    if (special_active && !plane) { special_palette(); return; }
     const u8 *maps = level_start + scenes[scene_loaded].sprites, *data = 0;
     for (unsigned i = 0; i < read32(maps); i++)
         if (read32(maps + 4 + i*8) == id) data = maps + read32(maps + 8 + i*8);
@@ -161,19 +165,6 @@ void PcfxSceneBackground(unsigned bg, unsigned id)
         source += 16;
     }
     const u16 *map = source, *cg = map + ((w * h + 1) & ~1u);
-    if (special_active && !plane) {
-        scene_pal[0] = 0x0088;
-        // A 256px sky repeated across the affine plane, down to the horizon.
-        static const u16 clear[16];
-        upload(0x6000, cg, size);
-        upload(0x6000 + size/2, clear, sizeof clear);
-        king_set_kram_write(0x24000, 1);
-        king_kram_stream();
-        for (unsigned y = 0; y < 128; y++)
-            for (unsigned x = 0; x < 128; x++)
-                king_kram_put(y <= 12 ? map[(y+1)*32 + (x&31)] : size/32);
-        return;
-    }
     if (special_active) special_stop();
     // Back buffer. 256-color characters count in units of their own size.
     unsigned next = scene_buffer[plane] ^ 1, unit = depth * 4;
@@ -240,6 +231,6 @@ static void scene_draw(StageView *view)
     }
     sprite_begin();
     oam_scan(view, object_left, object_top);
-    arena_begin(VDC0_PLAYER, fields & 1);
+    arena_begin(VDC0_PLAYER + (special_active ? SPECIAL_SKY_PATTERNS : 0), fields & 1);
     draw_objects(view, 0, 0, 0);
 }

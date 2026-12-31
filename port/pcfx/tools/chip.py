@@ -50,6 +50,8 @@ TITLE_SONGS = {1, 2}
 ONE_UP = 407
 RESIDENT = {29: 'INVINCIBILITY', 31: 'DROWNING', ONE_UP: 'ONE_UP',
             411: 'FANFARE', 413: 'VS_SUCCESS', 414: 'VS_MISS'}
+# These are loaded with a special stage: other music follows within seconds.
+SPECIAL = {53: 'ACHIEVEMENT', 56: 'CHAOS_EMERALD'}
 # KRAM words for invincibility's clips, which share the stage's gap with drowning's.
 RESIDENT_ROOM = {29: 0x5800}
 ROOM, TITLE_ROOM = 0x8000, 0x6400
@@ -1001,6 +1003,7 @@ if __name__ == '__main__':
         + ''.join(f'enum {{ CHIP_{name} = {song} }};\n'
                   f'static const unsigned char chip_{name.lower()}[] __attribute__((aligned(4))) = {{\n    '
                   + ', '.join(map(str, resident[song])) + '\n};\n' for song, name in RESIDENT.items())
+        + ''.join(f'enum {{ CHIP_{name} = {song} }};\n' for song, name in SPECIAL.items())
         + '/* The song and its ADPCM lane at `pcm`, then the clips at 15.7 and 7.9 kHz. */\n'
         'static const struct { u16 song, sector, pcm; u8 count, clips[2]; } chip_tracks[] = {\n'
         + '\n'.join(rows) + '\n};\n')

@@ -11,6 +11,10 @@
 #include "constants/sa2/songs.h"
 #include "constants/sa2/text.h"
 
+#if PLATFORM_PCFX
+#include "platform/pcfx/special.h"
+#endif
+
 void RenderTime(void);
 void RenderRingCounters(void);
 void RenderMultiplier(void);
@@ -302,6 +306,12 @@ void UpdateRingCounters(void)
             m4aSongNumStart(MUS_ACHIEVEMENT);
             stage->unk5C7 = 1;
             stage->unk5C8 = 120;
+#if PLATFORM_PCFX
+            // Two seconds from now. See Task_SpecialStageMain.
+            if (stage->timeHundreds == 0 && (stage->timeTens < 3 || (stage->timeTens == 3 && stage->timeUnits < 2))) {
+                PcfxAudioCue(MUS_SPECIAL_STAGE_PINCH);
+            }
+#endif
 
             s = &ui->unk154;
             s->graphics.anim = 0x378;

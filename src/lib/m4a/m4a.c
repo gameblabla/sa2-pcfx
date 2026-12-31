@@ -150,6 +150,7 @@ __attribute__((weak)) void PcfxAudioTrigger(unsigned song_id) { (void)song_id; }
 __attribute__((weak)) int PcfxAudioPlaying(unsigned song_id) { (void)song_id; return 0; }
 __attribute__((weak)) void PcfxAudioStop(unsigned song_id) { (void)song_id; }
 __attribute__((weak)) void PcfxAudioResume(void) {}
+__attribute__((weak)) void PcfxAudioCue(unsigned song_id) { (void)song_id; }
 
 static void PcfxStartSong(struct MP2KPlayerState *player, unsigned song, int restart)
 {

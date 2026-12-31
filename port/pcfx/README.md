@@ -194,7 +194,8 @@ reserved zeros), 256 Tetsu colors, one KING BAT word per cell and the
 converted pattern frames. The largest bank uses 43008 bytes of a 48 KiB
 slot. The player loads ID 113 for Leaf Forest clouds, 261 for the title
 background, 262 for the water palette, 263 for the flare and 264 or 265
-for the logo. The title packer also converts 96 and 97 to VDC credits.
+for the logo. The title packer also converts 96 and 97 to VDC credits
+and draws the port's credit into the copyright notice.
 
 The separate graphics bank contains actor graphics and HUD frames. The VDC
 uses the engine’s extended OAM and tile keys for the score, timer, ring count
@@ -436,11 +437,14 @@ Special stages fill the 256×240 picture. The perspective is the GBA's, moved do
 have a 1.5 times larger size for that nearer floor. The C tasks share the port's
 extended OAM layout. KING BG0 uses a 1024×1024 affine BAT during
 play. The two halves of its microprogram fetch characters and BAT entries
-from opposite KRAM banks. At the horizon a raster interrupt changes the
-16-color sky to the 256-color floor and starts the timer at one interrupt per
+from opposite KRAM banks. KING shows the floor and nothing else: changing its mode
+or addresses at the horizon spoils a line on a console, so the sky is VDC0's
+background. A raster interrupt at the horizon starts the timer at one interrupt per
 scanline. `src/floor.S`, after FE_game's handler, then copies one prepared row
-per line to KING and puts the sky back after the last. The world task writes
-those rows (A, C and origin, 8 bytes a line) straight into a double buffer in
+per line to KING: the matrix A, B, C and D, while scroll and center stay fixed.
+B and D carry the row's start with its fraction. Rounded to whole texels, as on
+the GBA, the edges of the near rows were off by up to six pixels. The world task
+writes those rows (8 bytes a line) straight into a double buffer in
 the inactive player directory. Its depth products are computed once per stage.
 VBlank swaps the buffers, and a table repeats if a tick ever misses a field.
 A rotated BG0 takes every KRAM slot during the picture, which makes one KRAM
@@ -448,10 +452,18 @@ read cost some 160 clocks. Sprite patterns outside VDC1 therefore come from the
 scene bank in RAM. Special stages run one game tick per field.
 The intro and results use the scene renderer without its black frame.
 
-The special-stage scene banks contain character poses, four sizes of rings,
-shadows, sparkles and the guard robot, and sixteen arrow directions.
-The sky and floor share Tetsu's background palette. The final 48 KiB of
-the act window stages the floor read from screens.bin.
+The special-stage scene banks contain character poses, eight sizes of rings,
+twelve of the guard robot, shadows, sparkles and sixteen arrow directions. The
+sizes are scaled offline (`ROBOT_SIZES` and `RING_SIZES` in `tools/scenes.py`), and
+mirrored poses share their twin's patterns. The large robots stay in VDC1.
+The sky and floor share Tetsu's background palette. The final 50 KiB of the act
+window stages a zone's record from scenes.bin: palette, floor and sky.
+
+Every special stage asks for 100 rings instead of the GBA's 300
+(`gSpecialStageScoreTargets`). The jingles for reaching them and for the emerald are
+chiptunes in CD-DA mode too. They are loaded with the stage, so they need no CD read:
+the stage's track runs on in silence under the first, and the drive already seeks to
+the music that follows (`PcfxAudioCue`).
 
 Run these from port/pcfx with pcfx-headless on PATH. The emulator tests
 use temporary save directories. Pass --bios to override ~/.mednafen/pcfx.rom.
@@ -493,6 +505,10 @@ These tests do not establish controller-only clearability or emerald collection.
 The separate special-stage check drives and turns in every zone, fails if more
 than one field passes without a game tick, and checks the capture and return
 path.
+
+Each CD-DA track ends in 40 sectors of silence, and the drive is told to stop in the
+second of them (`PAD` in `tools/remaster.py`, `TAIL` in `src/cdda.c`). A drive that
+stops early or late then neither cuts a sounding note nor plays the next track.
 
 `src/cdda.c` is libgamefx's music manager with Rusty's hand-over: a command
 goes to the drive in steps, so asking for the disc position misses no field.
