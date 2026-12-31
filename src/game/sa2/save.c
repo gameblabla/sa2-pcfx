@@ -91,6 +91,7 @@ static bool16 StringEquals(u16 *string1, u16 *string2, s16 length);
 #if PLATFORM_PCFX
 #define NUM_SAVE_SECTORS 2
 static s16 sVerifiedSlot = -1;
+extern void PcfxBackupInit(void);
 extern int PcfxReadSave(unsigned slot, void *dest, unsigned size);
 extern int PcfxWriteSave(unsigned slot, const void *src, unsigned size);
 extern int PcfxEraseSave(unsigned slot);
@@ -913,6 +914,7 @@ void SaveInit(void)
 {
 #if PLATFORM_PCFX
     sVerifiedSlot = -1;
+    PcfxBackupInit();
 #endif
     gLoadedSaveGame = EwramMalloc(sizeof(SaveGame));
     gLastWrittenSaveGame = EwramMalloc(sizeof(SaveGame));

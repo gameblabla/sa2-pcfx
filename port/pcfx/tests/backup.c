@@ -17,7 +17,7 @@ static int slot(const char *path)
     return strstr(path, "SAVE1") != NULL;
 }
 
-int filesys_init(void *scratch, unsigned size) { return !scratch || size < 1024 ? -1 : 0; }
+int filesys_init(void *scratch, unsigned size) { return !scratch || size < 8192 ? -30 : 0; }
 int filesys_mkdir(const char *path) { return strcmp(path, "/SRAM/SA2") ? -1 : 0; }
 int filesys_load_file(const char *path, void *dest, unsigned size, unsigned *got)
 {
@@ -50,6 +50,10 @@ int main(void)
     boot();
     assert(!SaveGameExists());
     assert(NewSaveGame());
+    gLoadedSaveGame->difficultyLevel = 1;
+    gLoadedSaveGame->timeLimitDisabled = TRUE;
+    gLoadedSaveGame->language = 3;
+    gLoadedSaveGame->buttonConfig = (struct ButtonConfig){ B_BUTTON, R_BUTTON, A_BUTTON };
     gLoadedSaveGame->score = 125;
     assert(WriteSaveGame());
     gLoadedSaveGame->score = 500;
@@ -59,6 +63,10 @@ int main(void)
     assert(WriteSaveGame() && writes == 4);
     boot();
     assert(SaveGameExists() && LoadSaveGame() && gLoadedSaveGame->score == 500);
+    assert(gLoadedSaveGame->difficultyLevel == 1 && gLoadedSaveGame->timeLimitDisabled);
+    assert(gLoadedSaveGame->language == 3);
+    assert(gLoadedSaveGame->buttonConfig.jump == B_BUTTON && gLoadedSaveGame->buttonConfig.attack == R_BUTTON
+           && gLoadedSaveGame->buttonConfig.trick == A_BUTTON);
     files[0][24] ^= 1;
     boot();
     assert(LoadSaveGame() && gLoadedSaveGame->score == 125);
