@@ -105,7 +105,8 @@ static COLD int load_racers(unsigned index)
             }
             for (; i < part; i++) {
                 unsigned address = pose_address(next++);
-                if (address) upload(address, source + i*64, 128);
+                if (!address) return 0; // The pages are full.
+                upload(address, source + i*64, 128);
             }
             sector += part/16;
             left -= part;
@@ -654,6 +655,17 @@ static void race_frame(void)
     HBlankBand *bands = 0, *band = 0;
     for (unsigned id = 0; id < 2; id++) {
         PcfxLinkExec(id);
+#ifdef PCFX_TEST_ITEMS
+        // Player 1 uses each versus item: attack, confusion, brake, warp.
+        if (!id && fields % 300 == 0 && fields >= 300 && fields <= 1200) {
+            extern unsigned char *CreateRoomEvent(void);
+            static const unsigned char effects[] = { 3, 0, 2, 1 };
+            unsigned char *event = CreateRoomEvent();
+            event[0] = 6; // ROOMEVENT_TYPE_ITEMEFFECT_APPLIED
+            event[1] = effects[fields / 300 - 1];
+            event[2] = 1;
+        }
+#endif
 #ifdef PCFX_TEST_WARP
         if (fields == 300 && !id) {
             // Put player 1 just before the goal: x, y in world pixels.

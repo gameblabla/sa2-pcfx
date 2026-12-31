@@ -231,6 +231,7 @@ def pack_character(records, archive, anim_lo, anim_hi, rot_anims, rot_steps, com
     # CD. Those modes have no bosses, cutscenes or special stages.
     priority = {i for i, r in enumerate(char_recs) if r[3] - anim_lo not in STORY_ANIMS}
     priority.update(rot_dir[(rot_steps + 1)//2::rot_steps + 1])
+    priority.update(range(comp_first, comp_first + comp_count))
     shared = {pieces[j] & 0x1fff for f in priority
               for j in range(frames[2*f+1], frames[2*f+3], 2)}
     order = sorted(range(len(dictionary)), key=lambda i: i not in shared)
