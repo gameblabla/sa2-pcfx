@@ -173,7 +173,9 @@ static void Task_SinglePlayerMenuMain(void);
 
 static void Task_StartTitleScreenDemo(void);
 static void Task_HandleTitleScreenExit(void);
+#if !PLATFORM_PCFX
 static void LoadTinyChaoGarden(void);
+#endif
 
 static void CreateMenuItemTransition(Sprite *, u8);
 
@@ -202,6 +204,13 @@ static void BirdAnimEnd(void);
 #define MENU_ITEM_TINY_CHAO_GARDEN 5
 
 #define SPECIAL_MENU_INDEX_MULTI_PLAYER 4
+
+// Tiny Chao Garden is a GBA multiboot program, which the PC-FX cannot run.
+#if PLATFORM_PCFX
+#define SHOW_CHAO_GARDEN FALSE
+#else
+#define SHOW_CHAO_GARDEN (LOADED_SAVE->chaoGardenUnlocked)
+#endif
 
 #define PlayModeMenuIndex(item) (item - MENU_ITEM_SINGLE_PLAYER)
 #define PlayModeMenuItem(index) (MENU_ITEM_SINGLE_PLAYER + index)
@@ -634,7 +643,7 @@ static void InitTitleScreenUI(TitleScreen *titleScreen)
         if (menuItemId < SinglePlayerMenuItem(0)) {
             // PlayModeMenu positions
             s->y = (PlayModeMenuIndex(menuItemId) * 18) + DISPLAY_CENTER_Y + 16;
-        } else if (LOADED_SAVE->chaoGardenUnlocked) {
+        } else if (SHOW_CHAO_GARDEN) {
             // SinglePlayerMenu positions if we have the chao garden available
             s->y = (SinglePlayerMenuIndex(menuItemId) * 16) + DISPLAY_CENTER_Y + 16;
         } else {
@@ -1176,7 +1185,7 @@ static void Task_SinglePlayerSelectedTransitionAnim(void)
         CreateMenuItemTransition(&menuItems[MENU_ITEM_TIME_ATTACK], TRANSITION_IN);
         CreateMenuItemTransition(&menuItems[MENU_ITEM_OPTIONS], TRANSITION_IN);
 
-        if (LOADED_SAVE->chaoGardenUnlocked) {
+        if (SHOW_CHAO_GARDEN) {
             CreateMenuItemTransition(&menuItems[MENU_ITEM_TINY_CHAO_GARDEN], TRANSITION_IN);
         }
     }
@@ -1214,7 +1223,7 @@ static void Task_SinglePlayerMenuMain(void)
     u8 menuIndex;
 
     u8 numMenuItems = 3;
-    if (LOADED_SAVE->chaoGardenUnlocked) {
+    if (SHOW_CHAO_GARDEN) {
         numMenuItems = 4;
     }
 
@@ -1250,9 +1259,11 @@ static void Task_SinglePlayerMenuMain(void)
     if (gPressedKeys & A_BUTTON) {
         fade = &titleScreen->fade;
         fade->bldCnt = (BLDCNT_EFFECT_DARKEN | BLDCNT_TGT1_ALL | BLDCNT_TGT2_ALL);
+#if !PLATFORM_PCFX
         if (titleScreen->menuCursor == SinglePlayerMenuIndex(MENU_ITEM_TINY_CHAO_GARDEN)) {
             fade->bldCnt = (BLDCNT_EFFECT_LIGHTEN | BLDCNT_TGT1_ALL | BLDCNT_TGT2_ALL);
         }
+#endif
         fade->speed = 0x100;
         fade->brightness = 0;
         fade->flags = SCREEN_FADE_FLAG_LIGHTEN;
@@ -1301,6 +1312,7 @@ static void Task_HandleTitleScreenExit(void)
                 gGameMode = GAME_MODE_SINGLE_PLAYER;
                 CreateOptionsScreen(0);
                 break;
+#if !PLATFORM_PCFX
             case SinglePlayerMenuIndex(MENU_ITEM_TINY_CHAO_GARDEN):
 #if PORTABLE
                 CreateUnusedLevelSelect();
@@ -1308,6 +1320,7 @@ static void Task_HandleTitleScreenExit(void)
                 LoadTinyChaoGarden();
 #endif
                 break;
+#endif
             case SPECIAL_MENU_INDEX_MULTI_PLAYER:
                 gGameMode = GAME_MODE_MULTI_PLAYER;
                 ApplyGameStageSettings();
@@ -1442,7 +1455,7 @@ static void Task_JumpToSinglePlayerMenu(void)
     ScreenFade *fade;
 
     u8 numMenuItems = 3;
-    if (LOADED_SAVE->chaoGardenUnlocked) {
+    if (SHOW_CHAO_GARDEN) {
         numMenuItems = 4;
     }
 
@@ -1783,6 +1796,7 @@ static void Task_LensFlareAnim(void)
     };
 }
 
+#if !PLATFORM_PCFX
 #include "../chao_garden/include/language.h"
 #include "../chao_garden/include/program_params.h"
 static void LoadTinyChaoGarden(void)
@@ -1834,6 +1848,7 @@ static void LoadTinyChaoGarden(void)
     TinyChaoGardenConfig[2] = ((Random() + gFrameCount) << 8) + Random();
     SoftResetExram(0);
 }
+#endif
 
 void CreateTitleScreenAndSkipIntro(void)
 {

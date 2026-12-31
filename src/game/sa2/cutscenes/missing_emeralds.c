@@ -91,6 +91,20 @@ void CreateMissingChaosEmaraldsCutScene(void)
     ScreenFade *fade = NULL;
 
 #if PLATFORM_PCFX
+    // The first unlock is Tiny Chao Garden, which this port does not have.
+    if (LOADED_SAVE->chaosEmeralds[gSelectedCharacter] & CHAOS_EMERALDS_COMPLETED) {
+        u8 completed = 0;
+
+        for (i = 0; i < 4; i++) {
+            if (LOADED_SAVE->completedCharacters[i]) {
+                completed++;
+            }
+        }
+        if (completed == 1) {
+            CreateTitleScreen();
+            return;
+        }
+    }
     PcfxSceneEnter(PCFX_SCENE_MESSAGES);
 #endif
     gDispCnt = 0x1040;
