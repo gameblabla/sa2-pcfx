@@ -207,7 +207,7 @@ static void GenerateNewSaveGame(SaveGame *gameState)
 
     gameState->id = 0;
     gameState->unlockedCharacters = CHARACTER_BIT(CHARACTER_SONIC);
-    gameState->difficultyLevel = 0;
+    gameState->difficultyLevel = DIFFICULTY_EASY;
     gameState->timeLimitDisabled = 0;
 #ifdef JAPAN
     gameState->language = LANG_JAPANESE;

@@ -107,5 +107,7 @@
 #define MAX_COURSE_TIME        (TIME(10, 0))
 
 #define SPECIAL_STAGE_REQUIRED_SP_RING_COUNT 7
+// On Easy, this many rings at the goal also lead to the Special Stage
+#define SPECIAL_STAGE_EASY_RING_COUNT 50
 
 #endif // GUARD_ZONES_H

@@ -246,8 +246,7 @@ static void draw_mode(void)
 
 static void draw_zone(unsigned zone)
 {
-    if (!PcfxZoneCleared(zone)) menu_blank(5 + 3*zone, 3);
-    else menu_rows(5 + 3*zone, RACE_ZONES + (3*zone + (race_level/4 == zone ? race_level%4 : 2))*3, 3);
+    menu_rows(5 + 3*zone, RACE_ZONES + (3*zone + (race_level/4 == zone ? race_level%4 : 2))*3, 3);
 }
 
 static void draw_racer(unsigned id, int ready)
@@ -387,7 +386,7 @@ static COLD int race_menus(void)
         if (page == ZONE && (first & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT))) {
             unsigned zone = race_level/4, old = zone;
             if (first & (KEY_LEFT | KEY_RIGHT)) race_level ^= 1;
-            else do zone = (zone + (first & KEY_UP ? 6 : 1)) % 7; while (!PcfxZoneCleared(zone));
+            else zone = (zone + (first & KEY_UP ? 6 : 1)) % 7;
             race_level = zone*4 + race_level%4;
             draw_zone(old);
             draw_zone(zone);

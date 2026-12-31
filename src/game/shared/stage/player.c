@@ -7921,6 +7921,11 @@ void Player_InitReachedGoal(Player *p)
     } else {
         if (gGameMode == GAME_MODE_TIME_ATTACK)
             gSpecialRingCount = SPECIAL_STAGE_REQUIRED_SP_RING_COUNT;
+#if (GAME == GAME_SA2)
+        // Counted as a full set, so that every check for the Special Stage agrees.
+        else if (gDifficultyLevel == DIFFICULTY_EASY && gRingCount >= SPECIAL_STAGE_EASY_RING_COUNT)
+            gSpecialRingCount = SPECIAL_STAGE_REQUIRED_SP_RING_COUNT;
+#endif
 
         if ((gPlayer.moveState & MOVESTATE_GOAL_REACHED) && (gSpecialRingCount >= SPECIAL_STAGE_REQUIRED_SP_RING_COUNT)) {
             Player_InitSpecialStageTransition(p);

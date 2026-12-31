@@ -25,4 +25,3 @@ void PcfxLinkCheer(void);
 void PcfxLinkPresent(unsigned id, LinkView *view);
 unsigned PcfxLinkProgress(int x);
 unsigned char *PcfxSecondDirectory(void);
-unsigned PcfxZoneCleared(unsigned zone);

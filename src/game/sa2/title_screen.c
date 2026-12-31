@@ -105,6 +105,9 @@ typedef struct {
     u16 animFrame;
     u16 startScreenTimer;
     u8 menuCursor;
+#if PLATFORM_PCFX
+    u8 selectPresses; // Toward the character cheat
+#endif
 
     u16 unusedBuffer[16];
 } TitleScreen; /* size 0xF64 */
@@ -349,6 +352,9 @@ void CreateTitleScreen(void)
 
     titleScreen->menuCursor = 0;
     titleScreen->startScreenTimer = 0;
+#if PLATFORM_PCFX
+    titleScreen->selectPresses = 0;
+#endif
 
     titleScreen->animFrame = 0;
     titleScreen->qWaveBgAffineYOffset = Q(0.125);
@@ -413,6 +419,9 @@ static void CreateTitleScreenWithoutIntro(TitleScreen *titleScreen)
     titleScreen->wavesTopOffset = 2;
     titleScreen->menuCursor = 0;
     titleScreen->startScreenTimer = 0;
+#if PLATFORM_PCFX
+    titleScreen->selectPresses = 0;
+#endif
     titleScreen->animFrame = 0;
     titleScreen->qWaveBgAffineYOffset = Q(0.125);
     titleScreen->introTransitionStep = 0;
@@ -1047,6 +1056,18 @@ static void Task_PressStartMenuMain(void)
         titleScreen->animFrame = 0;
     }
     DisplaySprite(&titleScreen->copyrightText);
+
+#if PLATFORM_PCFX
+    // Cheat: SELECT five times unlocks every character.
+    if (gPressedKeys & SELECT_BUTTON) {
+        titleScreen->startScreenTimer = 0; // The demo waits.
+        if (++titleScreen->selectPresses == 5) {
+            LOADED_SAVE->unlockedCharacters = MAIN_CHARACTERS | CHARACTER_BIT(CHARACTER_AMY);
+            WriteSaveGame();
+            m4aSongNumStart(SE_SELECT);
+        }
+    }
+#endif
 
     if (gPressedKeys & START_BUTTON) {
         m4aSongNumStart(SE_SELECT);

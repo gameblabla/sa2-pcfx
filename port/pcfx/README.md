@@ -24,12 +24,15 @@ it. SELECT closes the inspector.
 This cycles through 23 resident maps, including boss arenas. Run
 `make swap-check` to verify the Act 1 to Act 2 transition in emulator RAM.
 
+A new save starts on Easy. On Easy, reaching the goal of an act with 50 rings
+leads to the Special Stage, as seven special rings do. Pressing SELECT five
+times at the title's "press start" unlocks every character for single player.
+
 Multiplayer on the title is for two pads on one PC-FX, in split screen: a
 256x120 view each, with a line between them. Player 1 picks the mode.
 
 - Zone Race: both pick a runner. Once both have confirmed, or after 20 seconds,
-  player 1 picks an act of any cleared zone
-  (Leaf Forest is always open). First to the goal within ten minutes wins. Item
+  player 1 picks an act of any zone. First to the goal within ten minutes wins. Item
   boxes hold SA2's versus items too. The icons on the line show the progress.
 - Ring Hunt: Sonic against Cream in SA2's circular Single Pak arena. Most rings
   after three minutes wins, and a hit scatters ten of the rival's rings. The

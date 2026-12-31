@@ -205,13 +205,4 @@ void PcfxLinkPresent(unsigned id, LinkView *view)
         view->other_tile = ((u8 *)other->s.graphics.dest - OBJ_VRAM0) / TILE_SIZE_4BPP;
     }
 }
-
-// Only zones that somebody has cleared are open. The first one always is.
-unsigned PcfxZoneCleared(unsigned zone)
-{
-    unsigned best = 0;
-    for (unsigned i = 0; i < NUM_CHARACTERS; i++)
-        if (LOADED_SAVE->unlockedLevels[i] > best) best = LOADED_SAVE->unlockedLevels[i];
-    return !zone || best >= LEVEL_INDEX(zone + 1, ACT_1);
-}
 #endif
